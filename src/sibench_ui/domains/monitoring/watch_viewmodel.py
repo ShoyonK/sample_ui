@@ -95,8 +95,7 @@ class WatchListViewModel(BaseViewModel):
                 "writable": access.writable, "selected": item.name in self._selection,
             })
         self._model.set_items(rows)
-        self._update(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}")
-        self.changed.emit()
+        self._update_always(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}")
 
     def _selected_names(self) -> List[str]:
         return [i.name for i in self._watch.items if i.name in self._selection]

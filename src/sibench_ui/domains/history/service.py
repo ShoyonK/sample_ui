@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import json
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional
@@ -35,6 +36,23 @@ class HistoryEntry:
         if self.field:
             op["field"] = self.field
         return op
+
+
+def export_json(entries: List[HistoryEntry]) -> str:
+    """Req 9 "Save Selected...": register, operation and value, and the field for a write."""
+    records = []
+    for e in entries:
+        record: Dict[str, Any] = {"register": e.register, "operation": e.operation.lower(), "value": e.value}
+        if e.operation == WRITE:
+            record["field"] = e.field
+        records.append(record)
+    return json.dumps(records, indent=2)
+
+
+def code_ops(entries: List[HistoryEntry]) -> List[Dict[str, Any]]:
+    """The entries as operations for code generation (req 16): a write as itself, a read as a register read."""
+    return [e.as_op() if e.operation == WRITE else {"type": "register_read", "register": e.register}
+            for e in entries]
 
 
 class HistoryLog:

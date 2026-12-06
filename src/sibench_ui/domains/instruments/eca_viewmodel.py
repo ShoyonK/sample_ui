@@ -14,7 +14,7 @@ from sibench_ui.core.instruments import parse_float as number
 from sibench_ui.domains.instruments.instrument_viewmodel import InstrumentViewModel, instrument_properties
 from sibench_ui.models.instruments import Capture
 from sibench_ui.models.station import CaptureSpec, EDGES
-from sibench_ui.shared.interactions import InteractionService
+from sibench_ui.shared.interactions import InteractionService, save_file
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import DictListModel, qprop
 from sibench_ui.state.station import StationState
@@ -268,15 +268,5 @@ class EcaViewModel(InstrumentViewModel):
         if capture is None:
             return
         suggested = f"eca_capture_{'_'.join(capture.channels).lower()}.csv"
-
-        def chosen(path: Optional[str]) -> None:
-            if not path:
-                return
-            try:
-                self._service.save_csv(Path(path))
-            except OSError as exc:
-                self._interactions.toast("error", f"Couldn't save {Path(path).name}: {exc.strerror or exc}")
-                return
-            self._interactions.toast("success", f"Saved {Path(path).name}")
-
-        self._interactions.choose_save_file("Save ECA capture", suggested, "CSV files (*.csv)").then(chosen)
+        save_file(self._interactions, "Save ECA capture", suggested, "CSV files (*.csv)", self._service.save_csv,
+                  lambda path: f"Saved {Path(path).name}")

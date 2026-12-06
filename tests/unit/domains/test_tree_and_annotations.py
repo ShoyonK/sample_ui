@@ -176,3 +176,14 @@ def test_favorites_are_listed_alphabetically(harness):
     shown = [r["fullName"] for r in harness.shell.favorites.model.items]
     assert shown == sorted(shown) and shown[0] == "AGC.EN"
     assert harness.services.favorites.names[-1] == "AGC.EN"  # the saved order is untouched
+
+
+def test_the_tree_searches_once_typing_pauses(harness):
+    from sibench_ui.domains.registers.tree_viewmodels import SEARCH_DEBOUNCE_MS
+    tree = harness.shell.tree
+    tree.setSearchText("lp")
+    tree.setSearchText("lpmode")
+    harness.scheduler.advance(SEARCH_DEBOUNCE_MS - 1)
+    assert tree.searchText == ""          # still typing
+    harness.scheduler.advance(1)
+    assert tree.searchText == "lpmode"    # one search, for the last text

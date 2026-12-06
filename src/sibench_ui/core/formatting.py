@@ -37,7 +37,7 @@ def format_value(value: int, fmt: ValueFormat = ValueFormat.HEX, width: int = 32
         digits = f"{value:0{width}b}"
         groups = [digits[i:i + 8] for i in range(0, len(digits), 8)]
         return "0b" + "_".join(groups)
-    return f"0x{value:0{max(1, width // 4)}X}"
+    return f"0x{value:0{max(1, (width + 3) // 4)}X}"
 
 
 def parse_seconds(text: str) -> Optional[float]:

@@ -447,8 +447,8 @@ sections.append(class_diagram(
     "`domains/shell/pages.py` holds the page table (key, title, icon, QML file). `with_children()` turns "
     "every registered ViewModel into a constant `app.<name>` property. `app/commands.py` builds the Ctrl+K list.",
     ["sibench_ui.app.container:ServiceContainer", f"{D}.shell.viewmodels:ShellViewModel",
-     f"{D}.shell.viewmodels:StateViewModel", f"{D}.shell.command_palette:CommandPaletteViewModel",
-     f"{D}.shell.dock:DockViewModel", f"{D}.shell.windows:WindowsViewModel"],
+     f"{D}.shell.viewmodels:StateViewModel", f"{D}.shell.command_palette_viewmodel:CommandPaletteViewModel",
+     f"{D}.shell.dock_viewmodel:DockViewModel", f"{D}.shell.windows_viewmodel:WindowsViewModel"],
     extra=["    class pages_py {", "        <<module domains/shell/pages.py>>", "        +PAGES List~Dict~",
            "        +page_source(key: str) str", "    }",
            "    class commands_py {", "        <<module app/commands.py>>",
@@ -491,7 +491,7 @@ sections.append(class_diagram(
      f"{D}.automation.recorder:ActionRecorder", "sibench_ui.gateway.activities:ActivityTracker",
      "sibench_ui.core.ops:OpKind", f"{D}.automation.actions_viewmodel:ActionsViewModel",
      f"{D}.automation.sequences_viewmodel:SequencesViewModel",
-     f"{D}.automation.action_editor:ActionEditorViewModel"],
+     f"{D}.automation.action_editor_viewmodel:ActionEditorViewModel"],
     extra=["    class ops_py {", "        <<module core/ops.py>>", "        +KINDS Dict~str,OpKind~",
            "        +op_kind(op: Op) str", "        +describe_op(op: Op) str",
            "        +code_lines(op: Op, functions: Functions) List~str~",
@@ -564,9 +564,11 @@ PAGE = {
     "Actions and sequences": ["ActionsViewModel", "SequencesViewModel"],
     "Diffs": ["DumpsViewModel"],
     "Radio": ["LpwPhyViewModel", "WifiPhyViewModel", "PrsViewModel"],
+    "DUT control": ["DutControlViewModel"],
     "Instruments": ["InstrumentViewModel", "SignalGeneratorViewModel", "RfSwitchViewModel", "ChamberViewModel",
                     "EcaViewModel"],
-    "Advanced": ["ConsoleViewModel", "CustomFunctionsViewModel", "DutControlViewModel", "MemoryViewModel"],
+    "Advanced": ["ConsoleViewModel", "CustomFunctionsViewModel", "MemoryViewModel"],
+    "Tests": ["StationTestsViewModel"],
     "Connection and settings": ["ConnectionViewModel", "DisconnectRecoveryViewModel", "FaultRecoveryViewModel",
                                 "SystemInfoViewModel", "HardwareConfigViewModel"],
 }
@@ -581,7 +583,10 @@ def nid(s):
     return re.sub(r"\W", "_", s)
 
 
-NS_ORDER = ["sys", "dut", "registers", "rf", "automation", "activity", "instruments", "memory", "advanced"]
+NS_ORDER = ["sys", "dut", "registers", "rf", "automation", "activity", "tests", "instruments", "memory", "advanced"]
+assert {e.split(".")[0] for e in all_eps} <= set(NS_ORDER), "an API group is missing from NS_ORDER"
+for ns in NS_ORDER:   # a group that no screen reaches means the trace lost it (as registers.* once did)
+    assert any(e.split(".")[0] == ns for es in vm_eps.values() for e in es) or ns == "sys", f"no screen calls {ns}.*"
 ov = ["```mermaid", "flowchart LR"]
 for page in PAGE:
     ov.append(f'    {nid(page)}["{page}"]')

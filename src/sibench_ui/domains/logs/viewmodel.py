@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
-from sibench_ui.domains.logs.service import LogService
+from sibench_ui.domains.logs.service import MAX_LINES, LogService
 from sibench_ui.models.station import LogLine
 from sibench_ui.shared.interactions import InteractionService, save_text
 from sibench_ui.shared.qt import pyqtProperty
@@ -44,6 +44,7 @@ class LogViewModel(BaseViewModel):
         self._popped_out = False
         self._match_text = ""
         self._has_matches = False
+        self._texts: Dict[int, Tuple[LogLine, str]] = {}
         log.added.connect(lambda _: self._rebuild())
         log.cleared.connect(self._rebuild)
         self._rebuild()
@@ -65,17 +66,28 @@ class LogViewModel(BaseViewModel):
     def model(self) -> DictListModel:
         return self._model
 
+    def _text(self, line: LogLine) -> str:
+        """format_line, remembered per line: a rebuild runs on every new line and would format them all again."""
+        cached = self._texts.get(id(line))
+        if cached is None or cached[0] is not line:   # `is`: an id can be reused once its line is gone
+            cached = self._texts[id(line)] = (line, format_line(line))
+        return cached[1]
+
     def _rebuild(self) -> None:
+        if len(self._texts) > 2 * MAX_LINES:   # forget lines the service has dropped
+            alive = {id(line) for line in self._log.lines}
+            self._texts = {key: value for key, value in self._texts.items() if key in alive}
         query = self._search.lower()
         lines = [line for line in self._log.lines if self._enabled[_GROUP.get(line.level, "info")]][-VISIBLE_LINES:]
-        texts = [format_line(line) for line in lines]
+        texts = [self._text(line) for line in lines]
         self._matches = [i for i, text in enumerate(texts) if query and query in text.lower()]
+        matched = set(self._matches)
         if self._current >= len(self._matches):
             self._current = len(self._matches) - 1
         if self._matches and self._current < 0:
             self._current = len(self._matches) - 1  # start at the newest match
         current_row = self._matches[self._current] if self._matches else -1
-        self._model.set_items([{"text": text, "level": line.level, "match": i in self._matches,
+        self._model.set_items([{"text": text, "level": line.level, "match": i in matched,
                                 "current": i == current_row} for i, (line, text) in enumerate(zip(lines, texts))])
         if not query:
             match_text = ""
@@ -83,8 +95,7 @@ class LogViewModel(BaseViewModel):
             match_text = "no matches"
         else:
             match_text = f"{self._current + 1} of {len(self._matches)}"
-        self._update(match_text=match_text, has_matches=bool(self._matches))
-        self.changed.emit()
+        self._update_always(match_text=match_text, has_matches=bool(self._matches))
 
     # ---- filters and search ----------------------------------------------------------------------
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from sibench_ui.gateway.call import Call
+from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.port import RegistersPort
 from sibench_ui.shared.error_presenter import ErrorPresenter
 from sibench_ui.state.station import StationState
@@ -15,32 +16,50 @@ WATCH_MAX_S = 60.0
 
 
 class WatchSubscription:
-    """At most one registers.watch subscription; start() replaces the previous one."""
+    """At most one registers.watch subscription; start() replaces the previous one.
+
+    It counts as active from start() on, while registers.watch is still out, so a second change made meanwhile
+    (e.g. removing several rows) restarts it rather than seeing it stopped. An answer to a start that was since
+    stopped or replaced is unwatched rather than adopted.
+    """
 
     def __init__(self, gateway: RegistersPort, state: StationState, errors: ErrorPresenter) -> None:
         self._gateway = gateway
         self._state = state
         self._errors = errors
         self.sub_id: Optional[str] = None
+        self._starting = False
+        self._generation = 0   # bumped by every start/stop/forget; an answer from an older one is stale
 
     @property
     def active(self) -> bool:
-        return self.sub_id is not None
+        return self.sub_id is not None or self._starting
 
     def start(self, registers: List[str], interval_s: float, context: str) -> Call[str]:
         self.stop()
+        generation = self._generation
+        self._starting = True
 
         def started(sub_id: str) -> None:
-            self.sub_id = sub_id
+            if generation != self._generation:
+                self._gateway.unwatch(sub_id)
+                return
+            self._starting, self.sub_id = False, sub_id
 
-        return self._gateway.watch(self._state.position, registers, interval_s).then(
-            started, lambda e: self._errors.present(e, context))
+        def failed(error: ApiError) -> None:
+            if generation == self._generation:
+                self._starting = False
+                self._errors.present(error, context)
+
+        return self._gateway.watch(self._state.position, registers, interval_s).then(started, failed)
 
     def stop(self) -> None:
-        if self.sub_id:
-            self._gateway.unwatch(self.sub_id)
-            self.sub_id = None
+        sub_id = self.sub_id
+        self.forget()
+        if sub_id:
+            self._gateway.unwatch(sub_id)
 
     def forget(self) -> None:
         """The station dropped the subscription (e.g. DUT disconnect); don't unwatch it."""
-        self.sub_id = None
+        self._generation += 1
+        self.sub_id, self._starting = None, False

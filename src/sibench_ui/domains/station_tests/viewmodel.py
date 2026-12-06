@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 from typing import List, Optional, Set, Tuple
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.station_tests.service import StationTestService, TestResult, TestRun
-from sibench_ui.shared.interactions import InteractionService
+from sibench_ui.shared.interactions import InteractionService, save_file
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, DictListModel, clock_text, qprop
 from sibench_ui.state.station import StationState
@@ -111,17 +110,9 @@ class StationTestsViewModel(BaseViewModel):
         if run is None:
             return
 
-        def chosen(path: Optional[str]) -> None:
-            if not path:
-                return
-            try:
-                self._tests.export(Path(path))
-                self._interactions.toast("success", f"Saved results to {path}")
-            except OSError as exc:
-                self._interactions.toast("error", f"Couldn't save: {exc}")
-
         suggested = time.strftime("sibench_tests_%Y%m%d_%H%M%S.json", time.localtime(run.started))
-        self._interactions.choose_save_file("Export test results", suggested, "JSON files (*.json)").then(chosen)
+        save_file(self._interactions, "Export test results", suggested, "JSON files (*.json)", self._tests.export,
+                  lambda path: f"Saved results to {path}")
 
     def _rebuild(self) -> None:
         self._catalogue.set_items([{"id": t.id, "name": t.name, "checked": t.id in self._checked}

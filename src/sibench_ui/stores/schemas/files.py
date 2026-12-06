@@ -9,9 +9,10 @@ from __future__ import annotations
 from typing import Any, Dict, List, Literal, Type
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from typing_extensions import Annotated
 
 from sibench_ui.core.formula import validate as formula_problem
+from sibench_ui.core.instruments import FREQ_RANGE_MHZ, POWER_RANGE_DBM, parse_hex
+from sibench_ui.core.memory import address_problem
 from sibench_ui.stores.schemas.common import NonEmpty, RegisterName, RegisterOrField
 from sibench_ui.stores.schemas.report import (Report, expect_dict, expect_list, validate_entry,
                                             validate_with_defaults)
@@ -184,18 +185,26 @@ class SignalGeneratorModel(BaseModel):
     model_config = ConfigDict(extra="ignore")
     sg_type: NonEmpty = "PacketSrw"
     input_config_name: str = "BLE_1M"
-    frequency_mhz: float = Field(2440.0, gt=0, le=6000)
-    power_dbm: float = Field(0.0, ge=-150, le=30)
+    frequency_mhz: float = Field(2440.0, ge=FREQ_RANGE_MHZ[0], le=FREQ_RANGE_MHZ[1])   # the form's own limits
+    power_dbm: float = Field(0.0, ge=POWER_RANGE_DBM[0], le=POWER_RANGE_DBM[1])
     overrides: Dict[str, Any] = {}
 
 
 class BlePacketModel(BaseModel):
     """Req 26 "Persistence File" (~/.sibench/ble_packet.json)."""
     model_config = ConfigDict(extra="ignore")
-    access_address: Annotated[str, Field(pattern=r"^(0[xX])?[0-9a-fA-F]{1,8}$")] = "0x8E89BED6"
-    crc_init: Annotated[str, Field(pattern=r"^(0[xX])?[0-9a-fA-F]{1,6}$")] = "0x555555"
+    access_address: str = "0x8E89BED6"
+    crc_init: str = "0x555555"
     whitening_init: int = Field(37, ge=0, le=127)
-    preamble: Annotated[str, Field(pattern=r"^(0[xX])?[0-9a-fA-F]{1,2}$")] = "0xAA"
+    preamble: str = "0xAA"
+
+    @field_validator("access_address", "crc_init", "preamble")
+    @classmethod
+    def _fits(cls, value: str, info: Any) -> str:   # the form's own check (core/instruments.py)
+        bits = {"access_address": 32, "crc_init": 24, "preamble": 8}[info.field_name]
+        if parse_hex(value, bits) is None:
+            raise ValueError(f"must be a {bits}-bit hex value")
+        return value
 
 
 def clean_signal_generator(raw: Any, report: Report) -> Dict[str, Any]:
@@ -209,7 +218,15 @@ def clean_ble_packet(raw: Any, report: Report) -> Dict[str, Any]:
 class MemoryViewerModel(BaseModel):
     """Req 19 "Persistence File" (~/.sibench/memory_viewer.json)."""
     model_config = ConfigDict(extra="ignore")
-    last_address: Annotated[str, Field(pattern=r"^\s*((0[xX])?[0-9a-fA-F_]{1,10}|\d{1,10})\s*$")] = "0x20000000"
+    last_address: str = "0x20000000"
+
+    @field_validator("last_address")
+    @classmethod
+    def _address(cls, value: str) -> str:   # the viewer's own check (core/memory.py)
+        problem = address_problem(value)
+        if problem:
+            raise ValueError(problem)
+        return value
 
 
 def clean_memory_viewer(raw: Any, report: Report) -> Dict[str, Any]:

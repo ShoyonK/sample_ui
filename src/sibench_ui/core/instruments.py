@@ -107,7 +107,8 @@ def siggen_action_name(s: SiggenSettings) -> str:
 BLE_DEFAULTS = {"access_address": "0x8E89BED6", "crc_init": "0x555555", "whitening_init": 37, "preamble": "0xAA"}
 
 
-def _hex(text: str, bits: int) -> Optional[int]:
+def parse_hex(text: str, bits: int) -> Optional[int]:
+    """Hex text (0x optional) that fits in `bits`, or None."""
     t = text.strip().lower()
     t = t[2:] if t.startswith("0x") else t
     if not t or any(c not in "0123456789abcdef" for c in t):
@@ -119,16 +120,16 @@ def _hex(text: str, bits: int) -> Optional[int]:
 def ble_problems(access_address: str, crc_init: str, whitening: str, preamble: str) -> Dict[str, str]:
     """Validates the BLE packet form. Returns QML field name -> message for every invalid field."""
     errors: Dict[str, str] = {}
-    if _hex(access_address, 32) is None:
+    if parse_hex(access_address, 32) is None:
         errors["accessAddress"] = "A 32-bit hex value, like 0x8E89BED6"
-    if _hex(crc_init, 24) is None:
+    if parse_hex(crc_init, 24) is None:
         errors["crcInit"] = "A 24-bit hex value, like 0x555555"
     try:
         if not 0 <= int(whitening.strip()) <= 127:
             raise ValueError
     except ValueError:
         errors["whitening"] = "A whole number from 0 to 127"
-    if _hex(preamble, 8) is None:
+    if parse_hex(preamble, 8) is None:
         errors["preamble"] = "An 8-bit hex value, like 0xAA"
     return errors
 
@@ -137,7 +138,7 @@ def parse_ble(access_address: str, crc_init: str, whitening: str, preamble: str)
     """The packet the form describes, or None while any field is invalid."""
     if ble_problems(access_address, crc_init, whitening, preamble):
         return None
-    aa, crc, pre = _hex(access_address, 32), _hex(crc_init, 24), _hex(preamble, 8)
+    aa, crc, pre = parse_hex(access_address, 32), parse_hex(crc_init, 24), parse_hex(preamble, 8)
     assert aa is not None and crc is not None and pre is not None
     return BlePacket(aa, crc, int(whitening.strip()), pre)
 

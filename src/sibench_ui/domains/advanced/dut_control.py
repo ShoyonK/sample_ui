@@ -52,11 +52,24 @@ class DutControlService:
         self.changed.emit()
         position = self._state.position
 
+        def stale() -> bool:
+            """The DUT changed or disconnected while this was out: load the one shown now instead."""
+            if position == self._state.position and self._state.connected:
+                return False
+            self.loading = False
+            self.changed.emit()
+            self.load()
+            return True
+
         def done(tree: ApiTree) -> None:
+            if stale():
+                return
             self.loading, self.tree, self.tree_position = False, tree, position
             self.changed.emit()
 
         def failed(error: ApiError) -> None:
+            if stale():
+                return
             self.loading, self.load_error = False, self._errors.message_for(error)
             self.tree_position = position
             self.changed.emit()

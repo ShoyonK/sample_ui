@@ -69,6 +69,7 @@ class DataLoggerService:
         self._clock = clock
         self._sub = WatchSubscription(gateway, state, errors)
         self._poll: Optional[Handle] = None
+        self._poll_out = False   # a poll's read_many is still out: the next tick skips rather than piling up
         names, rate = read_data_logger(store.load())
         self.rate_s = clamp_rate(rate)
         self._list: SavedList[Series] = SavedList(catalog, names, self._make_series)
@@ -156,7 +157,8 @@ class DataLoggerService:
         else:
             self._poll = self._scheduler.every(max(1, round(self.rate_s * 1000)), self._poll_once)
             call = Call.succeeded(None)
-        call.then(lambda _: self.updated.emit())
+        self.updated.emit()   # recording from now, while a watch start is out
+        call.then(lambda _: self.updated.emit(), lambda _: self.updated.emit())
         return call
 
     def stop(self) -> None:
@@ -189,13 +191,22 @@ class DataLoggerService:
         return sorted({s.register.full_name for s in self.series})
 
     def _poll_once(self) -> None:
+        if self._poll_out:
+            return
+        poll = self._poll
+
         def apply(items: List[ReadManyItem]) -> None:
-            self._record({i.name: i.value for i in items if i.value is not None}, self._clock())
+            self._poll_out = False
+            if self._poll is poll:   # not stopped or restarted meanwhile
+                self._record({i.name: i.value for i in items if i.value is not None}, self._clock())
 
         def failed(error: ApiError) -> None:
-            self.stop()  # one message, not one per tick
-            self._errors.present(error, "Data logger")
+            self._poll_out = False
+            if self._poll is poll:
+                self.stop()  # one message, not one per tick
+                self._errors.present(error, "Data logger")
 
+        self._poll_out = True
         self._gateway.read_many(self._state.position, self._register_names()).then(apply, failed)
 
     def _on_event(self, event: object) -> None:

@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from sibench_ui.core.dumps import compare, read_csv, to_csv, write_csv
+from sibench_ui.core.dumps import compare, to_csv
+from sibench_ui.stores.dump_files import read_csv, write_csv
 from sibench_ui.models.dumps import RegisterDump
 
 

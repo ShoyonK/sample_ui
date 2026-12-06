@@ -37,6 +37,13 @@ class MemoryService:
         self.requested: Tuple[int, int] = (0, 0)     # (address, size) the user asked for
         self.busy = False
         self.changed = Event()
+        state.position_changed.connect(lambda *_: self._forget_block())
+
+    def _forget_block(self) -> None:
+        """Switched DUT: the shown block isn't this DUT's memory, and no diff spans the two."""
+        if self.block is not None or self.previous is not None:
+            self.block = self.previous = None
+            self.changed.emit()
 
     @property
     def last_address(self) -> str:
@@ -46,9 +53,13 @@ class MemoryService:
         """Reads `size` bytes at `address` (the station aligns to 4) and remembers the address on success."""
         self.busy = True
         self.changed.emit()
+        position = self._state.position
 
         def done(block: MemoryBlock) -> None:
             self.busy = False
+            if position != self._state.position:   # read from the DUT the user has since switched away from
+                self.changed.emit()
+                return
             data = base64.b64decode(block.data)
             same_place = self.block is not None and self.block[0] == block.address
             self.previous = self.block if same_place else None

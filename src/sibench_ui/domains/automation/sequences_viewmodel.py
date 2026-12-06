@@ -90,10 +90,9 @@ class SequencesViewModel(BaseViewModel):
             self._selected_step = len(steps) - 1
         self._steps.set_items([self._step_row(i, s) for i, s in enumerate(steps)])
         status, tone, progress = self._status(run, steps)
-        self._update(selected=self._selected, running=run is not None and run.running,
+        self._update_always(selected=self._selected, running=run is not None and run.running,
                      progress=progress if showing_run else 0.0, status_text=status, status_tone=tone,
                      message=run.message if run is not None else "")
-        self.changed.emit()
 
     @staticmethod
     def _status(run: Optional[SequenceRun], steps: List[Step]) -> Tuple[str, str, float]:

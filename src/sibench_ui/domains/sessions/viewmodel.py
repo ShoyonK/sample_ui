@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.naming import count
-from sibench_ui.domains.sessions.service import SessionService
+from sibench_ui.domains.sessions.service import SessionInfo, SessionService
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.shared.qt import pyqtProperty
@@ -44,7 +44,9 @@ class SessionsViewModel(BaseViewModel):
         self._selected = ""
         self._preview: List[Dict[str, str]] = []
         self._autosave_text = ""
-        service.changed.connect(self._rebuild)
+        self._sessions: List[SessionInfo] = []
+        self._seen_autosave = service.last_autosave
+        service.changed.connect(self._on_saved)
         self._rebuild()
 
     browserOpen = qprop(bool, "_browser_open", changed)
@@ -56,17 +58,28 @@ class SessionsViewModel(BaseViewModel):
     def model(self) -> DictListModel:
         return self._model
 
+    def _on_saved(self) -> None:
+        """A save, delete or autosave. The autosave file isn't one of the listed sessions, so an autosave only
+        changes the "Auto-saved at" text: the session files aren't read again every 5 minutes for it."""
+        autosaved = self._service.last_autosave != self._seen_autosave
+        self._seen_autosave = self._service.last_autosave
+        self._show() if autosaved else self._rebuild()
+
     def _rebuild(self) -> None:
-        sessions = self._service.list()
+        """Reads the session files again (each one is parsed) and shows them."""
+        self._sessions = self._service.list()
+        self._show()
+
+    def _show(self) -> None:
+        sessions = self._sessions
         names = [s.name for s in sessions]
         if self._selected not in names:
             self._selected = names[0] if names else ""
         self._model.set_items([{"name": s.name, "modified": _when(s.modified), "summary": s.summary,
                                 "selected": s.name == self._selected} for s in sessions])
         last = self._service.last_autosave
-        self._update(autosave_text=f"Auto-saved at {last:%H:%M}" if last else "Auto-saves every 5 minutes",
+        self._update_always(autosave_text=f"Auto-saved at {last:%H:%M}" if last else "Auto-saves every 5 minutes",
                      preview=self._preview_rows(self._selected))
-        self.changed.emit()
 
     def _preview_rows(self, name: str) -> List[Dict[str, str]]:
         if not name:
@@ -136,7 +149,7 @@ class SessionsViewModel(BaseViewModel):
         name = self._model.get(row).get("name")
         if name:
             self._selected = name
-            self._rebuild()
+            self._show()   # only the selection moved: no need to read every session again
 
     @pyqtSlot()
     def loadSelected(self) -> None:  # noqa: N802

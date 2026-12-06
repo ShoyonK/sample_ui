@@ -148,7 +148,8 @@ class Link:
             self._conn.request(h.method, h.params, h.timeout_ms, h.done)
         if reconnect and self._topics is not None:
             self._conn.request("sys.subscribe", {"topics": self._topics}, HEARTBEAT_TIMEOUT_MS, lambda *_: None)
-        self._on_change(LinkChange(OPENED, reconnect=reconnect))
+        if self.state == OPEN:   # sending those can find the connection already gone (LOST has been said)
+            self._on_change(LinkChange(OPENED, reconnect=reconnect))
 
     def _wait_and_retry(self) -> None:
         self.state = WAITING

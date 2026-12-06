@@ -126,7 +126,8 @@ class WatchService:
             self.interval_s = clamp_interval(interval_s)
         names = sorted({i.register.full_name for i in self.items})
         call = self._sub.start(names, self.interval_s, "Watch list")
-        call.then(lambda _: self.updated.emit())
+        self.updated.emit()   # live from now, while the start is out
+        call.then(lambda _: self.updated.emit(), lambda _: self.updated.emit())
         return call
 
     def stop(self) -> None:

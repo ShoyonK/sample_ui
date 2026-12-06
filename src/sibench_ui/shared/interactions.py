@@ -24,18 +24,17 @@ class InteractionService(Protocol):
     def show_code(self, title: str, code: str) -> None: ...       # req 16 code dialog
 
 
-def save_text(interactions: InteractionService, title: str, suggested: str, filters: str,
-              text: Callable[[], str], done: Callable[[str], str], encoding: str = "utf-8") -> Call:
-    """Asks for a file name, writes the text there, and toasts how it went.
+def save_file(interactions: InteractionService, title: str, suggested: str, filters: str,
+              write: Callable[[Path], Any], done: Callable[[str], str]) -> Call:
+    """Asks for a file name, writes the file there with `write(path)`, and toasts how it went.
 
     Args:
         interactions: Where to ask and toast.
         title: The save dialog's title.
         suggested: The suggested file name or path.
         filters: The dialog's file type filter, e.g. "CSV files (*.csv)".
-        text: Builds the text, called only once a path was chosen.
+        write: Writes the file (called only once a path was chosen); an OSError becomes an error toast.
         done: The success toast for the chosen path.
-        encoding: The file's encoding ("utf-8-sig" adds the BOM Excel wants for non-ASCII).
 
     Returns:
         The file dialog's call (resolved with the path, or None when cancelled).
@@ -44,13 +43,21 @@ def save_text(interactions: InteractionService, title: str, suggested: str, filt
         if not path:
             return
         try:
-            Path(path).write_text(text(), encoding=encoding)
+            write(Path(path))
         except OSError as exc:
-            interactions.toast("error", f"Couldn't save: {exc}")
+            interactions.toast("error", f"Couldn't save {Path(path).name}: {exc.strerror or exc}")
             return
         interactions.toast("success", done(path))
 
     return interactions.choose_save_file(title, suggested, filters).then(chosen)
+
+
+def save_text(interactions: InteractionService, title: str, suggested: str, filters: str,
+              text: Callable[[], str], done: Callable[[str], str], encoding: str = "utf-8") -> Call:
+    """save_file for text: `text()` builds it once a path was chosen. encoding "utf-8-sig" adds the BOM Excel
+    wants for non-ASCII."""
+    return save_file(interactions, title, suggested, filters,
+                     lambda path: path.write_text(text(), encoding=encoding), done)
 
 
 class ScriptedInteractions:

@@ -62,7 +62,12 @@ class Connection:
     def open(self) -> None:
         """Connects, blocking the calling thread. Raises ApiError(INTERNAL) when the station can't be reached;
         requests then fail with that reason."""
-        self._opened(self._connect())
+        try:
+            sock = self._connect()
+        except ApiError as exc:
+            self.closed_reason = exc.message
+            raise
+        self._opened(sock)
 
     def open_async(self, on_done: Callable[[Optional[ApiError]], None]) -> None:
         """Connects on a thread of its own, so the owner's thread never waits for it; on_done(None or the error)
@@ -71,10 +76,16 @@ class Connection:
             try:
                 sock = self._connect()
             except ApiError as exc:
-                self._post(lambda error=exc: on_done(error))   # bound now: `exc` is gone after the except block
+                # bound now: `exc` is gone after the except block
+                self._post(lambda error=exc: self._failed_open(error, on_done))
                 return
             self._post(lambda: self._finish_open(sock, on_done))
         threading.Thread(target=attempt, name="station-connect", daemon=True).start()
+
+    def _failed_open(self, error: ApiError, on_done: Callable[[Optional[ApiError]], None]) -> None:
+        if not self._closing:
+            self.closed_reason = error.message
+        on_done(error)
 
     def _finish_open(self, sock: socket.socket, on_done: Callable[[Optional[ApiError]], None]) -> None:
         if self._closing:   # closed while the attempt was running
@@ -88,8 +99,8 @@ class Connection:
         try:
             sock = socket.create_connection((self.host, self.port), timeout=self._connect_timeout_s)
         except OSError as exc:
-            self.closed_reason = f"Can't reach the station at {self.host}:{self.port}: {exc}"
-            raise ApiError(ErrorCode.INTERNAL, self.closed_reason, {"station": f"{self.host}:{self.port}"}) from None
+            reason = f"Can't reach the station at {self.host}:{self.port}: {exc}"   # set by the owner's thread
+            raise ApiError(ErrorCode.INTERNAL, reason, {"station": f"{self.host}:{self.port}"}) from None
         sock.settimeout(None)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)   # the OS notices a peer that vanished
@@ -166,6 +177,8 @@ class Connection:
         self._post(lambda: self._shutdown(reason))
 
     def _dispatch(self, body: bytes) -> None:
+        if self.closed_reason:   # queued before the connection ended
+            return
         try:
             message = jsonrpc.read_incoming(decode_body(body))
         except (FrameError, jsonrpc.ProtocolError) as exc:

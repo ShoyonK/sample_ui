@@ -1,7 +1,6 @@
 """Ctrl+K command palette (frontend plan, section 4.4): jump to registers, pages, actions, sequences, commands.
 
-Ranking: exact match, then prefix, then a word starting with the query, then anywhere; shorter first.
-Registers also match on field names ("opmode" finds MODEM.CTRL).
+What matches and in what order is palette_search.py; this gathers the entries and shows the results.
 """
 
 from __future__ import annotations
@@ -15,13 +14,10 @@ from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.automation.sequences import SequenceService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.shell.pages import PAGES
+from sibench_ui.domains.shell.palette_search import Entry, search
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.selection import SelectionState
-
-MAX_RESULTS = 30
-KIND_ORDER = {"command": 0, "page": 1, "register": 2, "action": 3, "sequence": 4}
-
 
 @dataclass
 class Command:
@@ -33,49 +29,12 @@ class Command:
     shortcut: str = ""         # Qt key sequence, e.g. "Ctrl+R"; Main.qml binds it and the palette shows it
 
 
-@dataclass
-class Entry:
-    """One searchable palette row; `rank` and `subtitle` are filled in per search."""
-    kind: str
-    key: str
-    title: str
-    subtitle: str
-    search: str  # lower-case text matched against the query
-    rank: int = 9
-    shortcut: str = ""
-
-
 def page_shortcuts() -> Dict[str, str]:
     """Ctrl+1..9 for the pages in nav-rail order, Ctrl+, for Settings."""
     keys = [p["key"] for p in PAGES if p["key"] != "settings"][:9]
     shortcuts = {key: f"Ctrl+{i}" for i, key in enumerate(keys, 1)}
     shortcuts["settings"] = "Ctrl+,"
     return shortcuts
-
-
-def _rank(query: str, text: str) -> Optional[int]:
-    if text == query:
-        return 0
-    if text.startswith(query):
-        return 1
-    if any(word.startswith(query) for word in text.replace(".", " ").replace("_", " ").split()):
-        return 2
-    if query in text:
-        return 3
-    return None
-
-
-def _rank_entry(query: str, entry: Entry) -> Optional[int]:
-    """How well an entry matches (lower is better), or None. Registers also match on their name without the
-    peripheral ("lpmode" finds BUFC.LPMODE) and, last, on field names (rank 4)."""
-    rank = _rank(query, entry.title.lower())
-    if entry.kind == "register":
-        short = _rank(query, entry.title.lower().split(".", 1)[-1])
-        if short is not None and (rank is None or short < rank):
-            rank = short
-    if rank is None and query in entry.search:
-        return 4
-    return rank
 
 
 class CommandPaletteViewModel(BaseViewModel):
@@ -101,6 +60,8 @@ class CommandPaletteViewModel(BaseViewModel):
         self._open = False
         self._query = ""
         self._current = 0
+        self._index: Optional[List[Entry]] = None   # every searchable entry, built once per opening
+        self._hits: List[Entry] = []
 
     isOpen = qprop(bool, "_open", changed)
     query = qprop(str, "_query", changed)
@@ -151,26 +112,20 @@ class CommandPaletteViewModel(BaseViewModel):
         return entries
 
     def _search(self) -> List[Entry]:
-        query = self._query.strip().lower()
-        entries = self._entries()
-        if not query:
-            return [e for e in entries if e.kind in ("command", "page")][:MAX_RESULTS]
-        hits = []
-        for e in entries:
-            rank = _rank_entry(query, e)
-            if rank is None:
-                continue
-            e.rank = rank
-            if rank == 4 and e.kind == "register":   # matched on a field: say which
-                reg = self._catalog.register(e.key)
-                field = next((f.name for f in reg.fields if query in f.name.lower()), "") if reg else ""
-                e.subtitle = f"field {field} · {e.subtitle}"
-            hits.append(e)
-        hits.sort(key=lambda e: (e.rank, KIND_ORDER[e.kind], len(e.title), e.title))
-        return hits[:MAX_RESULTS]
+        if self._index is None:
+            self._index = self._entries()
+        return search(self._index, self._query, self._field_matching)
+
+    def _field_matching(self, register: str, query: str) -> str:
+        reg = self._catalog.register(register)
+        return next((f.name for f in reg.fields if query in f.name.lower()), "") if reg else ""
 
     def _rebuild(self) -> None:
-        hits = self._search()
+        self._hits = self._search()
+        self._show()
+
+    def _show(self) -> None:
+        hits = self._hits
         self._current = max(0, min(self._current, len(hits) - 1))
         self._model.set_items([{"kind": e.kind, "key": e.key, "title": e.title, "subtitle": e.subtitle,
                                 "shortcut": e.shortcut, "current": i == self._current} for i, e in enumerate(hits)])
@@ -180,12 +135,14 @@ class CommandPaletteViewModel(BaseViewModel):
 
     @pyqtSlot()
     def open(self) -> None:
+        self._index = None   # the registers, actions and sequences as they are now
         self._update(open=True, query="", current=0)
         self._rebuild()
 
     @pyqtSlot()
     def close(self) -> None:
         self._update(open=False)
+        self._index = None
 
     @pyqtSlot(str)
     def setQuery(self, text: str) -> None:  # noqa: N802
@@ -196,7 +153,7 @@ class CommandPaletteViewModel(BaseViewModel):
     def move(self, delta: int) -> None:
         if self._model.count:
             self._current = (self._current + delta) % self._model.count
-            self._rebuild()
+            self._show()   # same hits, only the highlight moves
 
     @pyqtSlot(str, str)
     def trigger(self, kind: str, key: str) -> None:

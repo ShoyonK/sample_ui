@@ -25,6 +25,7 @@ class PythonSession:
         self.session_id = ""
         self.position = 0
         self._opening: Optional[Call[str]] = None
+        self._opening_position = 0
         self.ended = Event()    # (reason)
         state.changed.connect(self._on_state)
 
@@ -36,15 +37,26 @@ class PythonSession:
         """The session id: the open session on the selected DUT, the open already in flight, or a new one."""
         if self.session_id and self.position == self._state.position:
             return Call.succeeded(self.session_id)
-        if self._opening is not None and self._opening.pending:
-            return self._opening
         position = self._state.position
+        if self._opening is not None and self._opening.pending and self._opening_position == position:
+            return self._opening
+        opening: Call[str] = Call()
 
         def opened(session_id: str) -> None:
+            # dropped, replaced, or the DUT switched or disconnected while it was opening
+            if (self._opening is not opening or position != self._state.position
+                    or not self._state.facts_for(position).dut_connected):
+                if self._opening is opening:
+                    self._opening = None
+                self._gateway.console_close(session_id)
+                opening.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
+                return
             self.session_id, self.position = session_id, position
+            opening.resolve(session_id)
 
-        self._opening = self._gateway.console_open(position).then(opened)
-        return self._opening
+        self._opening, self._opening_position = opening, position
+        self._gateway.console_open(position).then(opened, opening.reject)
+        return opening
 
     def with_session(self, run: Callable[[str], Call[T]]) -> Call[T]:
         """Runs `run(session_id)`, reopening once if the station says the session has ended."""

@@ -42,6 +42,21 @@ Item {
             if (steps[i] * magnitude >= raw) return steps[i] * magnitude
         return 10 * magnitude
     }
+    // Tick positions from lo to hi. Counted by index (not v += step), so a step too small to change v at large
+    // values, or a zero/non-finite step, can't loop forever; capped so a bad step can't flood the canvas either.
+    readonly property int maxTicks: 50
+    function ticks(lo, hi, step) {
+        var out = []
+        if (!(step > 0) || !isFinite(step) || !isFinite(lo) || !isFinite(hi)) return out
+        var first = Math.ceil(lo / step)
+        for (var n = 0; n < maxTicks; n++) {
+            var v = (first + n) * step
+            if (v > hi) break
+            if (out.length && v === out[out.length - 1]) break   // below float resolution: no new ticks
+            out.push(v)
+        }
+        return out
+    }
     // Tick labels show as many decimals as the tick step needs, so close ticks stay distinct.
     function label(v, step) {
         if (Math.abs(v) < step * 1e-6) return "0"
@@ -106,7 +121,9 @@ Item {
             // grid + tick labels
             var yStep = plot.niceStep(hi - lo, 4)
             ctx.textAlign = "right"; ctx.textBaseline = "middle"
-            for (var y = Math.ceil(lo / yStep) * yStep; y <= hi; y += yStep) {
+            var yTicks = plot.ticks(lo, hi, yStep)
+            for (var yi = 0; yi < yTicks.length; yi++) {
+                var y = yTicks[yi]
                 ctx.strokeStyle = Theme.border
                 ctx.beginPath(); ctx.moveTo(L, Math.round(py(y)) + 0.5); ctx.lineTo(L + W, Math.round(py(y)) + 0.5); ctx.stroke()
                 ctx.fillStyle = Theme.textMuted
@@ -114,7 +131,9 @@ Item {
             }
             var xStep = Math.max(plot.minXStep, plot.niceStep(plot.x1 - plot.x0, 6))
             ctx.textAlign = "center"; ctx.textBaseline = "top"
-            for (var x = Math.ceil(plot.x0 / xStep) * xStep; x <= plot.x1; x += xStep) {
+            var xTicks = plot.ticks(plot.x0, plot.x1, xStep)
+            for (var xi = 0; xi < xTicks.length; xi++) {
+                var x = xTicks[xi]
                 ctx.strokeStyle = Theme.border
                 ctx.beginPath(); ctx.moveTo(Math.round(px(x)) + 0.5, T); ctx.lineTo(Math.round(px(x)) + 0.5, T + H); ctx.stroke()
                 ctx.fillStyle = Theme.textMuted

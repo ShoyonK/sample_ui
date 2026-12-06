@@ -144,6 +144,7 @@ class ActionService:
 
         if not ops:
             self.console.emit("warning", "Nothing to run")
+            return Call.succeeded(None)
         self.running = True
         return self._gateway.run_sequence(self._state.position, ops, True).then(started, failed)
 

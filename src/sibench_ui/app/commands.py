@@ -12,8 +12,8 @@ from sibench_ui.domains.monitoring.watch_viewmodel import WatchListViewModel
 from sibench_ui.domains.registers.detail_viewmodel import RegisterDetailViewModel
 from sibench_ui.domains.registers.tree_viewmodels import PeripheralTreeViewModel
 from sibench_ui.domains.sessions.viewmodel import SessionsViewModel
-from sibench_ui.domains.shell.command_palette import Command
-from sibench_ui.domains.shell.dock import DockViewModel
+from sibench_ui.domains.shell.command_palette_viewmodel import Command
+from sibench_ui.domains.shell.dock_viewmodel import DockViewModel
 from sibench_ui.domains.shell.viewmodels import StateViewModel
 
 Go = Callable[..., Callable[[], None]]   # go(page, then=...) -> a command that navigates, then runs `then`

@@ -61,7 +61,7 @@ def decimate(values: Sequence[int], rate_hz: float, points: int = PLOT_POINTS,
         chunk = values[start:end]
         i_min = start + min(range(len(chunk)), key=chunk.__getitem__)
         i_max = start + max(range(len(chunk)), key=chunk.__getitem__)
-        for i in sorted((i_min, i_max)):
+        for i in sorted({i_min, i_max}):   # one point when the bucket is flat
             xs.append(i / rate_hz * 1e3)
             ys.append(float(values[i]))
     return xs, ys

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any, Dict, List, Optional
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core import codegen
 from sibench_ui.domains.automation.recorder import ActionRecorder
-from sibench_ui.domains.history.service import READ, WRITE, HistoryEntry, HistoryLog
+from sibench_ui.domains.history.service import READ, WRITE, HistoryEntry, HistoryLog, code_ops, export_json
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.registers.service import RegisterService
 from sibench_ui.models.dialogs import PromptField, PromptRequest
@@ -130,14 +129,8 @@ class HistoryViewModel(BaseViewModel):
         if not entries:
             self._interactions.toast("error", "Select the history entries to save")
             return
-        records = []
-        for e in entries:
-            record: Dict[str, Any] = {"register": e.register, "operation": e.operation.lower(), "value": e.value}
-            if e.operation == WRITE:
-                record["field"] = e.field
-            records.append(record)
         save_text(self._interactions, "Save history", "sibench_history.json", "JSON files (*.json)",
-                  lambda: json.dumps(records, indent=2), lambda path: f"Saved {len(records)} entries to {path}")
+                  lambda: export_json(entries), lambda path: f"Saved {len(entries)} entries to {path}")
 
     @pyqtSlot()
     def generateCode(self) -> None:  # noqa: N802
@@ -146,9 +139,7 @@ class HistoryViewModel(BaseViewModel):
         if not entries:
             self._interactions.toast("error", "History is empty")
             return
-        ops = [e.as_op() if e.operation == WRITE else {"type": "register_read", "register": e.register}
-               for e in entries]
-        self._interactions.show_code("Code from history", codegen.generate_from_ops(ops))
+        self._interactions.show_code("Code from history", codegen.generate_from_ops(code_ops(entries)))
 
     @pyqtSlot()
     def copyAll(self) -> None:  # noqa: N802

@@ -45,7 +45,7 @@ class PrsService:
         self.catalog: Optional[PrsSignalCatalog] = None
         self.routes: List[PrsRoute] = []
         self.changed = Event()
-        self._was_connected = state.connected
+        self._shown = state.position if state.connected else 0   # the connected DUT these signals are for
         state.changed.connect(self._on_state)
 
     @property
@@ -56,17 +56,24 @@ class PrsService:
         return f"{self.catalog.family.title()} · {self.catalog.module}"
 
     def _on_state(self, *_: object) -> None:
-        connected = self._state.connected
-        if connected and not self._was_connected:
-            self.load_signals()
-        elif not connected and self._was_connected:
+        """A DUT connecting, disconnecting or a switch to another one: its family's signals, not the last one's."""
+        shown = self._state.position if self._state.connected else 0
+        if shown == self._shown:
+            return
+        if self._shown:
             self.routes, self.catalog, self.signals = [], None, fallback_signals()
             self.changed.emit()
-        self._was_connected = connected
+        self._shown = shown
+        if shown:
+            self.load_signals()
 
     def load_signals(self) -> Call[PrsSignalCatalog]:
         """The family's signals, categorized where the name is known; the built-in list if that fails."""
+        position = self._state.position
+
         def loaded(catalog: PrsSignalCatalog) -> None:
+            if position != self._shown:   # for a DUT the user has since left
+                return
             names = [n for n in catalog.signals if n != DISABLE]
             self.catalog = catalog
             self.signals = [Signal(DISABLE)] + [Signal(n, _CATEGORY.get(n, "")) for n in names]
@@ -75,7 +82,7 @@ class PrsService:
         def failed(error: ApiError) -> None:
             self._log.warning(f"Couldn't load PRS signals ({error.message}); using the built-in list")
 
-        return self._gateway.prs_signals(self._state.position).then(loaded, failed)
+        return self._gateway.prs_signals(position).then(loaded, failed)
 
     def problem(self, route: PrsRoute) -> Optional[str]:
         return channel_problem(route.pin, route.channel)

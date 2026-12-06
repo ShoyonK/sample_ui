@@ -22,14 +22,26 @@ class BaseViewModel(QObject):
     def _update(self, **values: Any) -> None:
         """Sets backing attributes by name, `_update(foo=1)` -> `self._foo = 1`, and emits `changed` once if any
         value actually changed."""
+        if self._assign(values):
+            self.changed.emit()  # type: ignore[attr-defined]
+
+    def _update_always(self, **values: Any) -> None:
+        """Like _update, but emits `changed` (once) even when none of these values changed: other state behind
+        `changed` moved too."""
+        self._assign(values)
+        self.changed.emit()  # type: ignore[attr-defined]
+
+    def _assign(self, values: Dict[str, Any]) -> bool:
         dirty = False
         for name, value in values.items():
             attr = "_" + name
-            if getattr(self, attr, object()) != value:
+            if getattr(self, attr, _MISSING) != value:
                 setattr(self, attr, value)
                 dirty = True
-        if dirty:
-            self.changed.emit()  # type: ignore[attr-defined]
+        return dirty
+
+
+_MISSING = object()
 
 
 class DictListModel(QAbstractListModel):
@@ -68,7 +80,24 @@ class DictListModel(QAbstractListModel):
         return list(self._items)
 
     def set_items(self, items: List[Dict[str, Any]]) -> None:
-        """Updates rows in place when the row count is unchanged, so views keep scroll and focus."""
+        """Changes only what differs, so views keep scroll and focus: rows dropped from the front and added at the
+        end (a log or console at its limit) are removed and inserted; otherwise, with the same row count, rows
+        update in place; anything else resets the model."""
+        items = list(items)
+        dropped = self._dropped_from_front(items)
+        if dropped is not None:
+            kept = len(self._items) - dropped
+            if dropped:
+                self.beginRemoveRows(QModelIndex(), 0, dropped - 1)
+                del self._items[:dropped]
+                self.endRemoveRows()
+            if len(items) > kept:
+                self.beginInsertRows(QModelIndex(), kept, len(items) - 1)
+                self._items.extend(items[kept:])
+                self.endInsertRows()
+            if dropped or len(items) > kept:
+                self.countChanged.emit()
+            return
         if len(items) == len(self._items):
             for row, item in enumerate(items):
                 if item != self._items[row]:
@@ -77,9 +106,29 @@ class DictListModel(QAbstractListModel):
                     self.dataChanged.emit(index, index)
             return
         self.beginResetModel()
-        self._items = list(items)
+        self._items = items
         self.endResetModel()
         self.countChanged.emit()
+
+    def _dropped_from_front(self, items: List[Dict[str, Any]]) -> Optional[int]:
+        """How many rows to drop from the front so the rest start `items`, or None when they don't.
+
+        Only rows equal to items[0] are tried, and only a few of them (repeated rows), so a miss stays cheap.
+        """
+        old = self._items
+        if not old:
+            return 0 if items else None
+        tries = 0
+        for dropped in range(len(old)):
+            kept = len(old) - dropped
+            if kept > len(items) or old[dropped] != items[0]:
+                continue
+            if old[dropped:] == items[:kept]:
+                return dropped
+            tries += 1
+            if tries == 4:
+                break
+        return None
 
 
 def clock_text(ts: float) -> str:
@@ -99,12 +148,13 @@ class ConsoleModel(DictListModel):
 
     MAX_LINES = 400
 
-    def __init__(self, parent: Optional[QObject] = None) -> None:
+    def __init__(self, parent: Optional[QObject] = None, max_lines: int = MAX_LINES) -> None:
         super().__init__(["time", "level", "text"], parent)
+        self._max_lines = max_lines
 
     def append(self, level: str, text: str) -> None:
         line = {"time": clock_text(time.time()), "level": level, "text": text}
-        self.set_items((self.items + [line])[-self.MAX_LINES:])
+        self.set_items((self.items + [line])[-self._max_lines:])
 
     @pyqtSlot()
     def clear(self) -> None:

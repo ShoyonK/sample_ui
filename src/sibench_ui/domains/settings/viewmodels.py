@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-import logging
 import platform
 import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from PyQt5.QtCore import PYQT_VERSION_STR, QT_VERSION_STR, QObject, QTimer, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import PYQT_VERSION_STR, QT_VERSION_STR, QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui import __version__
 from sibench_ui.domains.settings.hardware import HardwareConfigService, validate
 from sibench_ui.domains.settings.transfer import SettingsTransfer
 from sibench_ui.gateway.errors import ApiError
+from sibench_ui.gateway.scheduler import Handle, Scheduler
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest
 from sibench_ui.models.settings import HardwareConfig
-from sibench_ui.shared.interactions import InteractionService
+from sibench_ui.shared.interactions import InteractionService, save_file
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.preferences import PreferencesState
@@ -25,7 +25,6 @@ from sibench_ui.state.station import StationState
 STATUS_RESET_MS = 3000
 IDLE_STATUS = "Modify settings and click Save"
 
-log = logging.getLogger("SiBench.settings")
 
 
 class SettingsViewModel(BaseViewModel):
@@ -94,17 +93,11 @@ class SettingsViewModel(BaseViewModel):
 
     @pyqtSlot()
     def exportSettings(self) -> None:  # noqa: N802
-        def chosen(path: Optional[str]) -> None:
-            if not path:
-                return
-            try:
-                names = self._transfer.export(Path(path))
-                self._interactions.toast("success", f"Exported {len(names)} settings files to {path}")
-            except OSError as exc:
-                self._interactions.toast("error", f"Couldn't export: {exc}")
-
+        exported: List[str] = []
         name = f"sibench_settings_{time.strftime('%Y%m%d')}.json"
-        self._interactions.choose_save_file("Export user settings", name, "JSON files (*.json)").then(chosen)
+        save_file(self._interactions, "Export user settings", name, "JSON files (*.json)",
+                  lambda path: exported.extend(self._transfer.export(path)),
+                  lambda path: f"Exported {len(exported)} settings files to {path}")
 
     @pyqtSlot()
     def importSettings(self) -> None:  # noqa: N802
@@ -121,8 +114,6 @@ class SettingsViewModel(BaseViewModel):
             try:
                 names, skipped = self._transfer.import_(Path(path))
                 if skipped:
-                    for problem in skipped:
-                        log.warning("Import skipped %s", problem)
                     self._interactions.toast("warning", f"Imported {len(names)} settings files; skipped "
                                                         f"{len(skipped)} invalid entries (details in the log)")
                 else:
@@ -153,9 +144,10 @@ class HardwareConfigViewModel(BaseViewModel):
 
     changed = pyqtSignal()
 
-    def __init__(self, service: HardwareConfigService, parent: Optional[QObject] = None) -> None:
+    def __init__(self, service: HardwareConfigService, scheduler: Scheduler, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._service = service
+        self._scheduler = scheduler
         self._errors: Dict[str, str] = {}
         self._host = ""
         self._port = ""
@@ -165,10 +157,7 @@ class HardwareConfigViewModel(BaseViewModel):
         self._status = IDLE_STATUS
         self._status_level = "mute"
         self._busy = False
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(STATUS_RESET_MS)
-        self._timer.timeout.connect(lambda: self._set_status(IDLE_STATUS, "mute", reset=False))
+        self._status_reset: Optional[Handle] = None   # the status text goes back to idle after a while
         self._load()
         service.config_changed.connect(self._load)
 
@@ -201,8 +190,15 @@ class HardwareConfigViewModel(BaseViewModel):
 
     def _set_status(self, text: str, level: str, reset: bool = True) -> None:
         self._update(status=text, status_level=level)
+        self._cancel_status_reset()
         if reset:
-            self._timer.start()
+            self._status_reset = self._scheduler.later(
+                STATUS_RESET_MS, lambda: self._set_status(IDLE_STATUS, "mute", reset=False))
+
+    def _cancel_status_reset(self) -> None:
+        if self._status_reset is not None:
+            self._status_reset.cancel()
+            self._status_reset = None
 
     def _config(self) -> HardwareConfig:
         try:
@@ -235,7 +231,7 @@ class HardwareConfigViewModel(BaseViewModel):
         if self._errors:
             return
         self._update(busy=True, status="Testing connection…", status_level="mute")
-        self._timer.stop()
+        self._cancel_status_reset()
         self.changed.emit()
 
         def ok(message: str) -> None:

@@ -1,6 +1,6 @@
 """Pop-out windows: pages, the watch list, the data logger and single graphs."""
 
-from sibench_ui.domains.shell.windows import WindowsViewModel
+from sibench_ui.domains.shell.windows_viewmodel import WindowsViewModel
 
 
 def test_open_close_and_keys(qapp):

@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Tuple
 from pydantic import ValidationError
 
 from sibench_ui import __version__
+from sibench_ui.domains.logs.service import LogService
 from sibench_ui.stores.json_store import JsonStore, UserStores
 from sibench_ui.stores.schemas import CLEANERS, Problem, Report, SettingsBundle
 
@@ -24,9 +25,10 @@ VERSION = 1
 class SettingsTransfer:
     """Export, import and clear every settings file at once. reload_all makes the services re-read them."""
 
-    def __init__(self, stores: UserStores, reload_all: Callable[[], None]) -> None:
+    def __init__(self, stores: UserStores, reload_all: Callable[[], None], log: LogService) -> None:
         self._stores: Dict[str, JsonStore] = stores.by_name()
         self._reload_all = reload_all
+        self._log = log
 
     def export(self, path: Path) -> List[str]:
         """Writes the bundle. Returns the settings files it holds. Raises OSError when it can't be written."""
@@ -63,6 +65,8 @@ class SettingsTransfer:
                                 for p in part.problems]
             imported.append(name)
         self._reload_all()
+        for problem in report.problems:   # the in-app log, where the import's toast points
+            self._log.warning(f"Import skipped {problem}")
         return imported, report.problems
 
     def clear_all(self) -> None:

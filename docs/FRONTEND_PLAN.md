@@ -393,6 +393,11 @@ RegisterValueBarForm {
 
 ## 6. Class diagrams
 
+> **Note:** these diagrams are the starting design, drawn before the code was written, and the code has moved
+> on from them (for example, the settings files are one `JsonStore` each inside `UserStores`, not a store class per
+> file). For the classes as they are now, see [ARCHITECTURE.md](ARCHITECTURE.md), which is generated from the code
+> (`uv run python scripts/architecture/build.py`).
+
 The diagrams are split into three so each one stays readable.
 
 ### 6.1 Bootstrap, global state, gateway

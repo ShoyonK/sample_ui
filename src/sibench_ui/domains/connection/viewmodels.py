@@ -15,7 +15,7 @@ from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.models.station import LogLine, RpcAddress
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, qprop
 from sibench_ui.state.station import StationState
 
 CONFIG_TYPES = ["EFX", "EFR32"]
@@ -44,7 +44,7 @@ class ConnectionViewModel(BaseViewModel):
         self._config_file = ""
         self._busy = False
         self._connected = state.connected
-        self._console = DictListModel(["level", "text"], self)
+        self._console = ConsoleModel(self, CONSOLE_LINES)
         log.added.connect(self._on_log)
         state.changed.connect(lambda: self._update(connected=state.connected, busy=state.connecting))
 
@@ -63,12 +63,12 @@ class ConnectionViewModel(BaseViewModel):
     connected = qprop(bool, "_connected", changed)
 
     @pyqtProperty(QObject, constant=True)
-    def console(self) -> DictListModel:
+    def console(self) -> ConsoleModel:
         return self._console
 
     def _on_log(self, line: LogLine) -> None:
         if self._sheet_open or self._busy:
-            self._console.set_items((self._console.items + [{"level": line.level, "text": line.text}])[-CONSOLE_LINES:])
+            self._console.append(line.level, line.text)
 
     @pyqtSlot()
     def openSheet(self) -> None:  # noqa: N802
@@ -127,13 +127,15 @@ class ConnectionViewModel(BaseViewModel):
         try:
             host, port = self._address()
         except ValueError as exc:
-            self._console.set_items([{"level": "error", "text": str(exc)}])
+            self._console.clear()
+            self._console.append("error", str(exc))
             if self._interactions is not None:
                 self._interactions.toast("error", str(exc))
             return
         address = f", rpc_host={host!r}, rpc_port={port}" if host else ""
-        self._console.set_items([{"level": "info", "text": f"› dut.connect(position={self._position}, "
-                                                           f"config_type={self._config_type}{address})"}])
+        self._console.clear()
+        self._console.append("info", f"› dut.connect(position={self._position}, "
+                                     f"config_type={self._config_type}{address})")
         self._state.set_position(self._position)
         self._update(busy=True)
         rpc = RpcAddress(host, port) if host and port else None

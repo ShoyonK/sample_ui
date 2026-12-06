@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Set
 
-from PyQt5.QtCore import QObject, QTimer, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.formatting import NOT_READ, ValueFormat, format_value
 from sibench_ui.domains.annotations.service import FavoritesService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.registers.read_all import ReadAllService
 from sibench_ui.domains.registers.service import RegisterService
+from sibench_ui.gateway.scheduler import Handle, Scheduler
 from sibench_ui.models.registers import PeripheralDef, RegisterDef, SearchResult
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
@@ -32,7 +33,7 @@ class PeripheralTreeViewModel(BaseViewModel):
 
     def __init__(self, state: StationState, selection: SelectionState, prefs: PreferencesState,
                  catalog: RegisterCatalog, registers: RegisterService,
-                 read_all: ReadAllService, parent: Optional[QObject] = None) -> None:
+                 read_all: ReadAllService, scheduler: Scheduler, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._state = state
         self._selection = selection
@@ -46,10 +47,8 @@ class PeripheralTreeViewModel(BaseViewModel):
         self._result: Optional[SearchResult] = None
         self._expanded: Set[str] = set()
         self._peripheral_count = 0
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(SEARCH_DEBOUNCE_MS)
-        self._timer.timeout.connect(self.flushSearch)
+        self._scheduler = scheduler
+        self._debounce: Optional[Handle] = None   # the search runs once typing pauses
         catalog.loaded.connect(self._on_loaded)
         registers.value_changed.connect(lambda *_: self._rebuild())
         selection.changed.connect(self._on_selection)
@@ -67,7 +66,9 @@ class PeripheralTreeViewModel(BaseViewModel):
     @pyqtSlot(str)
     def setSearchText(self, text: str) -> None:  # noqa: N802
         self._pending_text = text
-        self._timer.start()
+        if self._debounce is not None:
+            self._debounce.cancel()
+        self._debounce = self._scheduler.later(SEARCH_DEBOUNCE_MS, self.flushSearch)
 
     @pyqtSlot()
     def requestSearchFocus(self) -> None:  # noqa: N802
@@ -75,7 +76,9 @@ class PeripheralTreeViewModel(BaseViewModel):
 
     @pyqtSlot()
     def flushSearch(self) -> None:  # noqa: N802
-        self._timer.stop()
+        if self._debounce is not None:
+            self._debounce.cancel()
+            self._debounce = None
         self._update(search_text=self._pending_text)
         self._result = self._catalog.search(self._search_text)
         if self._result.is_empty_query:

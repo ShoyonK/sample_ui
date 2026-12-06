@@ -2,7 +2,8 @@
 
 import datetime as dt
 
-from sibench_ui.core.dumps import compare, read_csv
+from sibench_ui.core.dumps import compare
+from sibench_ui.stores.dump_files import read_csv
 from sibench_ui.gateway.fake.chip import build_chip
 from sibench_ui.stores.demo_data import DEMO_WATCH, seed_demo_dumps
 

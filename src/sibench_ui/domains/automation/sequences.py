@@ -123,6 +123,7 @@ class SequenceService:
         self.sequences = OrderedDict((new if n == old else n, steps) for n, steps in self.sequences.items())
         if old in self._records:
             self._records[new] = self._records.pop(old)
+        self._edited(old)
         self._save()
         return new
 
@@ -130,6 +131,7 @@ class SequenceService:
         """Appends actions to a sequence (req 14: from the Actions panel or the Add action picker)."""
         if name in self.sequences:
             self.sequences[name].extend(action_names)
+            self._edited(name)
             self._save()
 
     def to_action(self, name: str) -> str:
@@ -139,6 +141,7 @@ class SequenceService:
 
     def delete(self, name: str) -> None:
         self.sequences.pop(name, None)
+        self._edited(name)
         self._save()
 
     def move_step(self, name: str, index: int, delta: int) -> None:
@@ -147,12 +150,14 @@ class SequenceService:
             return
         j = max(0, min(len(steps) - 1, index + delta))
         steps[index], steps[j] = steps[j], steps[index]
+        self._edited(name)
         self._save()
 
     def remove_step(self, name: str, index: int) -> None:
         steps = self.sequences.get(name)
         if steps and 0 <= index < len(steps):
             steps.pop(index)
+            self._edited(name)
             self._save()
 
     # ---- running ---------------------------------------------------------------------------------
@@ -263,8 +268,12 @@ class SequenceService:
             run.message = event.error.message
             self.console.emit("error", f"✗ {run.name}: {event.error.message}")
             self._errors.present(event.error, f"Sequence {run.name}")
+        elif not event.ok:   # failed without saying why
+            run.message = "Failed"
+            self.console.emit("error", f"✗ {run.name} failed · {summary}")
+            self._log.error(f"Sequence {run.name} failed · {summary}")
         else:
-            run.message = f"Finished · {summary}" if event.ok else "Failed"
+            run.message = f"Finished · {summary}"
             self.console.emit("success", f"✓ {run.name} finished · {summary}")
             self._log.success(f"Sequence {run.name} finished · {summary}")
         self.progress.emit()
@@ -274,6 +283,11 @@ class SequenceService:
         ran = sum(1 for s in run.steps if s.state == "done")
         skipped = sum(1 for s in run.steps if s.state in ("skipped", "missing"))
         return f"{ran} action(s) done" + (f", {skipped} skipped" if skipped else "")
+
+    def _edited(self, name: str) -> None:
+        """A finished run of this sequence no longer matches its steps: show the edited steps instead."""
+        if self.current is not None and self.current.name == name and not self.current.running:
+            self.current = None
 
     def _save(self) -> None:
         self._records = OrderedDict(

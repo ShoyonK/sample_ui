@@ -248,3 +248,15 @@ def test_reconnect_after_a_drop_is_rpc_only_and_keeps_the_address(disconnected):
     assert len(disconnected.fake.calls_to("dut.connect")) == 1          # no second bench setup
     assert len(disconnected.fake.calls_to("dut.reconnect")) == 1 and disconnected.state.connected
     assert disconnected.fake.addresses[1] == ("192.168.1.99", 10001)
+
+
+def test_the_saved_message_goes_back_to_the_idle_text_after_a_while(harness):
+    from sibench_ui.domains.settings.viewmodels import IDLE_STATUS, STATUS_RESET_MS
+    hardware = harness.shell.hardware
+    hardware.save()
+    harness.scheduler.advance(1)   # the save's answer
+    assert hardware.statusText == "Configuration saved successfully!"
+    harness.scheduler.advance(STATUS_RESET_MS - 2)
+    assert hardware.statusText != IDLE_STATUS
+    harness.scheduler.advance(1)
+    assert hardware.statusText == IDLE_STATUS

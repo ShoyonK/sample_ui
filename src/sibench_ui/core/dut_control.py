@@ -38,7 +38,12 @@ def parse_value(text: str, annotation: str = "") -> Any:
     if lower == "none":
         return None
     if annotation == "str":
-        return ast.literal_eval(s) if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"" else s
+        if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
+            try:
+                return ast.literal_eval(s)
+            except (ValueError, SyntaxError):   # e.g. 'it's': not a literal, so the text as typed
+                pass
+        return s
     if lower in ("true", "false"):
         return lower == "true"
     if lower.startswith(("0x", "-0x")):

@@ -9,6 +9,7 @@ FORBIDDEN_EVERYWHERE = ("pandas", "nidaqmx", "pyvisa", "BenchUtils", "SwitchUtil
 
 
 def _imports(path: Path):
+    """Every module a file imports. "from a.b import c" yields a.b and a.b.c, since c may be a module."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -16,6 +17,13 @@ def _imports(path: Path):
                 yield alias.name
         elif isinstance(node, ast.ImportFrom) and node.module:
             yield node.module
+            for alias in node.names:
+                yield f"{node.module}.{alias.name}"
+
+
+def _viewmodel_files():
+    """ViewModels live in *viewmodel.py / *viewmodels.py files; test_only_viewmodels_use_qt keeps it that way."""
+    return sorted(PACKAGE.rglob("*viewmodel*.py"))
 
 
 def _py_files(sub: str):
@@ -76,6 +84,14 @@ def test_core_has_no_qt():
     assert offenders == []
 
 
+def test_core_never_touches_the_disk():
+    """core/ is pure functions: files are read and written in stores/ (or by the services)."""
+    calls = re.compile(r"\.(read_text|write_text|read_bytes|write_bytes|mkdir|unlink|stat|glob|rglob)\(|open\(")
+    offenders = [f"{p.name}:{n}" for p in _py_files("core")
+                 for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if calls.search(line)]
+    assert offenders == []
+
+
 MODEL_DEPENDENCIES = ("sibench_ui.models", "sibench_ui.core.bits", "sibench_ui.core.formatting", "sibench_ui.gateway.errors")
 
 
@@ -113,15 +129,17 @@ def test_one_way_to_declare_a_qt_property():
 def test_viewmodels_reach_the_station_only_through_services():
     """Errors have one owner: services make station calls and report unexpected failures (ErrorPresenter);
     ViewModels show results inline or toast input and file problems, and never call the gateway."""
-    offenders = [(p.name, m) for p in PACKAGE.rglob("*viewmodel*.py") for m in _imports(p)
+    offenders = [(p.name, m) for p in _viewmodel_files() for m in _imports(p)
                  if m.startswith(("sibench_ui.gateway.port", "sibench_ui.shared.error_presenter"))]
     assert offenders == []
 
 
-def test_services_state_stores_and_gateway_have_no_qt():
+def test_only_viewmodels_use_qt():
+    """Services, state, stores and the gateway are plain Python. In domains/, Qt means a ViewModel, and a
+    ViewModel's file is named for it, so the ViewModel rules above see every one."""
     files = _py_files("state") + _py_files("stores") + _py_files("gateway") + [
-        p for p in _py_files("domains") if p.name in ("service.py", "catalog.py")]
-    offenders = [(p.name, m) for p in files for m in _imports(p) if m.startswith("PyQt5")]
+        p for p in _py_files("domains") if "viewmodel" not in p.name]
+    offenders = [(p.relative_to(PACKAGE).as_posix(), m) for p in files for m in _imports(p) if m.startswith("PyQt5")]
     assert offenders == []
 
 
@@ -133,8 +151,8 @@ def test_frontend_never_imports_hardware_or_test_libraries():
 
 
 def test_viewmodels_never_touch_the_gateway_directly():
-    vm_files = [p for p in PACKAGE.rglob("*viewmodel*.py")]
-    offenders = [(p.name, m) for p in vm_files for m in _imports(p) if m.startswith("sibench_ui.gateway.fake")]
+    offenders = [(p.name, m) for p in _viewmodel_files() for m in _imports(p)
+                 if m.startswith("sibench_ui.gateway.fake")]
     assert offenders == []
 
 

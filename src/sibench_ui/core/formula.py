@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import math
 from typing import Any, Callable, Dict, Optional
 
@@ -42,6 +43,7 @@ class FormulaError(ValueError):
     """A formula that can't be parsed or evaluated; the message is shown to the user."""
 
 
+@functools.lru_cache(maxsize=256)   # evaluated per value (logger samples, field rows); a few formulas are in use
 def _parse(expr: str) -> ast.Expression:
     if not expr or not expr.strip():
         raise FormulaError("Enter a formula that uses x")

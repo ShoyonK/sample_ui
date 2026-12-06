@@ -1,4 +1,5 @@
-"""Register dumps (req 12): the dump record, its CSV file format, and comparing two sets of values.
+"""Register dumps (req 12): the CSV file format and comparing two sets of values. Reading and writing the
+files is stores/dump_files.py.
 
 CSV (req 12 "Dump File Format"): Peripheral,Register,Address,Value with hex address and value.
 File names are `<name>_<YYYYMMDD_HHMMSS>.csv`; the name and time are read back from the file name.
@@ -10,7 +11,6 @@ import csv
 import datetime as dt
 import io
 import re
-from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from sibench_ui.models.dumps import Comparison, DiffRow, RegisterDump, STAMP
@@ -35,32 +35,24 @@ def to_csv(dump: RegisterDump) -> str:
     return out.getvalue()
 
 
-def write_csv(directory: Path, dump: RegisterDump) -> Path:
-    """Writes the dump as `<name>_<stamp>.csv` in `directory` (created if needed) and returns the path."""
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / dump.file_name
-    path.write_text(to_csv(dump), encoding="utf-8")
-    return path
-
-
-def read_csv(path: Path) -> RegisterDump:
-    """Reads a dump CSV. The name and time come from the file name, or the file's mtime when it has none.
+def parse_csv(text: str, file_name: str, modified: dt.datetime) -> RegisterDump:
+    """A dump CSV's contents as a dump. The name and time come from the file name (`<name>_<stamp>.csv`), or
+    are the bare name and `modified` (the file's time) when it has none.
 
     Raises:
-        ValueError: The file isn't a register dump, or a row isn't Peripheral,Register,Address,Value.
-        OSError: The file can't be read.
+        ValueError: The text isn't a register dump, or a row isn't Peripheral,Register,Address,Value.
     """
-    path = Path(path)
-    match = _FILE_RE.match(path.stem)
+    stem = file_name[:-4] if file_name.lower().endswith(".csv") else file_name
+    match = _FILE_RE.match(stem)
     if match:
         name, stamp = match["name"], dt.datetime.strptime(match["stamp"], STAMP)
     else:
-        name, stamp = path.stem, dt.datetime.fromtimestamp(path.stat().st_mtime).replace(microsecond=0)
+        name, stamp = stem, modified.replace(microsecond=0)
     dump = RegisterDump(name, stamp)
-    rows = csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig")))
+    rows = csv.reader(io.StringIO(text))
     header = next(rows, None)
     if [h.strip() for h in header or []][:4] != CSV_HEADER:
-        raise ValueError(f"{path.name} isn't a register dump (expected columns {', '.join(CSV_HEADER)})")
+        raise ValueError(f"{file_name} isn't a register dump (expected columns {', '.join(CSV_HEADER)})")
     for line, row in enumerate(rows, start=2):
         if not row:
             continue
@@ -70,7 +62,7 @@ def read_csv(path: Path) -> RegisterDump:
             dump.values[full_name] = int(value, 0)
             dump.addresses[full_name] = int(address, 0)
         except ValueError:
-            raise ValueError(f"{path.name} line {line}: expected Peripheral,Register,Address,Value") from None
+            raise ValueError(f"{file_name} line {line}: expected Peripheral,Register,Address,Value") from None
     return dump
 
 

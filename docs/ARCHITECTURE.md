@@ -456,7 +456,7 @@ flowchart TB
 <details><summary>Constructors</summary>
 
 ```text
-PeripheralTreeViewModel(state: StationState, selection: SelectionState, prefs: PreferencesState, catalog: RegisterCatalog, registers: RegisterService, read_all: ReadAllService)
+PeripheralTreeViewModel(state: StationState, selection: SelectionState, prefs: PreferencesState, catalog: RegisterCatalog, registers: RegisterService, read_all: ReadAllService, scheduler: Scheduler)
 FavoritesViewModel(selection: SelectionState, catalog: RegisterCatalog, favorites: FavoritesService)
 RegisterDetailViewModel(state: StationState, selection: SelectionState, prefs: PreferencesState, registers: RegisterService, favorites: FavoritesService, annotations: AnnotationService, interactions: InteractionService, runs_finished: Event)
 RegisterShortcutsViewModel(selection: SelectionState, registers: RegisterService, favorites: FavoritesService, watch: WatchService, logger: DataLoggerService, actions: ActionRecorder, formula_editor: FormulaEditorViewModel, read_all: ReadAllService, interactions: InteractionService)
@@ -806,6 +806,7 @@ flowchart TB
     ConnectionService -->|"log"| LogService
     HardwareConfigService -->|"log"| LogService
     SessionService -->|"log"| LogService
+    SettingsTransfer -->|"log"| LogService
 ```
 
 <details><summary>Constructors</summary>
@@ -814,7 +815,7 @@ flowchart TB
 ConnectionService(gateway: ConnectionGateway, state: StationState, catalog: RegisterCatalog, errors: ErrorPresenter, log: LogService)
 HardwareConfigService(store: JsonStore, gateway: DutPort, state: StationState, log: LogService)
 SessionService(directory: Path, autosave_path: Path, annotations: AnnotationService, favorites: FavoritesService, actions: ActionService, history: HistoryLog, dumps: DumpService, log: LogService, scheduler: Scheduler, clock: Callable=…)
-SettingsTransfer(stores: UserStores, reload_all: Callable)
+SettingsTransfer(stores: UserStores, reload_all: Callable, log: LogService)
 ErrorPresenter(interactions: InteractionService, log: Log)
 LogService(clock: Callable=time.time)
 ```
@@ -864,7 +865,7 @@ ConnectionViewModel(service: ConnectionService, state: StationState, log: LogSer
 DisconnectRecoveryViewModel(service: ConnectionService, state: StationState, actions: ActionRecorder, interactions: InteractionService, open_radio_page: Callable=…)
 SystemInfoViewModel(connection: ConnectionService, state: StationState, interactions: InteractionService)
 SettingsViewModel(state: StationState, prefs: PreferencesState, on_clear_cache: Callable, transfer: SettingsTransfer, interactions: InteractionService)
-HardwareConfigViewModel(service: HardwareConfigService)
+HardwareConfigViewModel(service: HardwareConfigService, scheduler: Scheduler)
 SessionsViewModel(service: SessionService, interactions: InteractionService)
 LogViewModel(log: LogService, interactions: InteractionService)
 ```
@@ -875,7 +876,7 @@ LogViewModel(log: LogService, interactions: InteractionService)
 
 What the real station service must answer for each screen to work. Solid arrows are calls a user action
 triggers, traced from each ViewModel slot through the services to the gateway (`callgraph`, not hand-drawn).
-40 endpoints in total; the ones marked
+49 endpoints in total; the ones marked
 ⚠ unused are in the API design but no screen calls them yet (instruments.list).
 
 ### Overview: pages to API areas
@@ -890,27 +891,37 @@ flowchart LR
     Actions_and_sequences["Actions and sequences"]
     Diffs["Diffs"]
     Radio["Radio"]
+    DUT_control["DUT control"]
     Instruments["Instruments"]
     Advanced["Advanced"]
+    Tests["Tests"]
     Connection_and_settings["Connection and settings"]
     ns_sys[["sys.* (4)"]]
     ns_dut[["dut.* (7)"]]
-    ns_registers[["registers.* (0)"]]
+    ns_registers[["registers.* (7)"]]
     ns_rf[["rf.* (5)"]]
     ns_automation[["automation.* (1)"]]
     ns_activity[["activity.* (1)"]]
+    ns_tests[["tests.* (2)"]]
     ns_instruments[["instruments.* (13)"]]
     ns_memory[["memory.* (2)"]]
     ns_advanced[["advanced.* (7)"]]
+    Registers -->|4| ns_registers
+    Watch -->|3| ns_registers
     Actions_and_sequences -->|1| ns_automation
     Actions_and_sequences -->|1| ns_activity
+    Diffs -->|1| ns_registers
     Radio -->|1| ns_dut
     Radio -->|1| ns_rf
+    DUT_control -->|2| ns_advanced
     Instruments -->|11| ns_instruments
     Instruments -->|2| ns_rf
-    Advanced -->|7| ns_advanced
+    Advanced -->|5| ns_advanced
     Advanced -->|2| ns_memory
+    Tests -->|1| ns_activity
+    Tests -->|2| ns_tests
     Connection_and_settings -->|6| ns_dut
+    Connection_and_settings -->|1| ns_registers
     Connection_and_settings -->|2| ns_sys
     bgsvc["services on their own<br/>startup, live watch, connects"]
     bgsvc -.-> ns_sys
@@ -918,6 +929,46 @@ flowchart LR
     bgsvc -.-> ns_rf
     bgsvc -.-> ns_instruments
     bgsvc -.-> ns_dut
+```
+
+### Registers
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    PeripheralTreeViewModel["PeripheralTreeViewModel"]
+    RegisterDetailViewModel["RegisterDetailViewModel"]
+    RegisterShortcutsViewModel["RegisterShortcutsViewModel"]
+    HistoryViewModel["HistoryViewModel"]
+    registers_read(["registers.read"])
+    registers_read_many(["registers.read_many"])
+    registers_write(["registers.write"])
+    registers_write_field(["registers.write_field"])
+    PeripheralTreeViewModel --> registers_read
+    RegisterDetailViewModel --> registers_read
+    RegisterDetailViewModel --> registers_write
+    RegisterDetailViewModel --> registers_write_field
+    RegisterShortcutsViewModel --> registers_read
+    RegisterShortcutsViewModel --> registers_read_many
+    HistoryViewModel --> registers_read
+    HistoryViewModel --> registers_write
+    HistoryViewModel --> registers_write_field
+```
+
+### Watch
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    WatchListViewModel["WatchListViewModel"]
+    DataLoggerViewModel["DataLoggerViewModel"]
+    registers_read_many(["registers.read_many"])
+    registers_write(["registers.write"])
+    registers_write_field(["registers.write_field"])
+    WatchListViewModel --> registers_read_many
+    WatchListViewModel --> registers_write
+    WatchListViewModel --> registers_write_field
+    DataLoggerViewModel --> registers_read_many
 ```
 
 ### Actions and sequences
@@ -934,6 +985,16 @@ flowchart LR
     SequencesViewModel --> automation_seq_run
 ```
 
+### Diffs
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    DumpsViewModel["DumpsViewModel"]
+    registers_read(["registers.read"])
+    DumpsViewModel --> registers_read
+```
+
 ### Radio
 
 ```mermaid
@@ -947,6 +1008,18 @@ flowchart LR
     LpwPhyViewModel --> dut_load_phy
     WifiPhyViewModel --> dut_load_phy
     PrsViewModel --> rf_prs_route
+```
+
+### DUT control
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    DutControlViewModel["DutControlViewModel"]
+    advanced_dut_control_describe(["advanced.dut_control.describe"])
+    advanced_dut_control_invoke(["advanced.dut_control.invoke"])
+    DutControlViewModel --> advanced_dut_control_describe
+    DutControlViewModel --> advanced_dut_control_invoke
 ```
 
 ### Instruments
@@ -994,27 +1067,37 @@ flowchart LR
 flowchart LR
     ConsoleViewModel["ConsoleViewModel"]
     CustomFunctionsViewModel["CustomFunctionsViewModel"]
-    DutControlViewModel["DutControlViewModel"]
     MemoryViewModel["MemoryViewModel"]
     advanced_console_close(["advanced.console.close"])
     advanced_console_exec(["advanced.console.exec"])
     advanced_console_names(["advanced.console.names"])
     advanced_console_open(["advanced.console.open"])
     advanced_custom_function(["advanced.custom_function"])
-    advanced_dut_control_describe(["advanced.dut_control.describe"])
-    advanced_dut_control_invoke(["advanced.dut_control.invoke"])
     memory_read(["memory.read"])
     memory_write(["memory.write"])
     ConsoleViewModel --> advanced_console_close
     ConsoleViewModel --> advanced_console_exec
     ConsoleViewModel --> advanced_console_names
     ConsoleViewModel --> advanced_console_open
+    CustomFunctionsViewModel --> advanced_console_close
     CustomFunctionsViewModel --> advanced_console_open
     CustomFunctionsViewModel --> advanced_custom_function
-    DutControlViewModel --> advanced_dut_control_describe
-    DutControlViewModel --> advanced_dut_control_invoke
     MemoryViewModel --> memory_read
     MemoryViewModel --> memory_write
+```
+
+### Tests
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    StationTestsViewModel["StationTestsViewModel"]
+    activity_abort(["activity.abort"])
+    tests_list(["tests.list"])
+    tests_run(["tests.run"])
+    StationTestsViewModel --> activity_abort
+    StationTestsViewModel --> tests_list
+    StationTestsViewModel --> tests_run
 ```
 
 ### Connection and settings
@@ -1033,13 +1116,16 @@ flowchart LR
     dut_probe(["dut.probe"])
     dut_reconnect(["dut.reconnect"])
     dut_set_rpc_timeout(["dut.set_rpc_timeout"])
+    registers_tree(["registers.tree"])
     sys_recover(["sys.recover"])
     sys_status(["sys.status"])
     ConnectionViewModel --> dut_connect
     ConnectionViewModel --> dut_disconnect
+    ConnectionViewModel --> registers_tree
     ConnectionViewModel --> sys_status
     DisconnectRecoveryViewModel --> dut_connect
     DisconnectRecoveryViewModel --> dut_reconnect
+    DisconnectRecoveryViewModel --> registers_tree
     DisconnectRecoveryViewModel --> sys_status
     FaultRecoveryViewModel --> sys_recover
     SystemInfoViewModel --> dut_info
@@ -1093,8 +1179,8 @@ flowchart LR
 
 | Endpoint | Gateway method | Requires | Called by |
 |---|---|---|---|
-| `activity.abort` | `abort_activity` | — | SequencesViewModel |
-| `advanced.console.close` | `console_close` | — | ConsoleViewModel |
+| `activity.abort` | `abort_activity` | — | SequencesViewModel, StationTestsViewModel |
+| `advanced.console.close` | `console_close` | — | ConsoleViewModel, CustomFunctionsViewModel |
 | `advanced.console.exec` | `console_exec` | dut | ConsoleViewModel |
 | `advanced.console.names` | `console_names` | — | ConsoleViewModel |
 | `advanced.console.open` | `console_open` | dut | ConsoleViewModel, CustomFunctionsViewModel |
@@ -1124,6 +1210,13 @@ flowchart LR
 | `instruments.siggen.waveforms` | `siggen_waveforms` | instrument:signal_generator | SignalGeneratorViewModel |
 | `memory.read` | `memory_read` | dut | MemoryViewModel |
 | `memory.write` | `memory_write` | dut, idle | MemoryViewModel |
+| `registers.read` | `read_register` | dut | DumpsViewModel, HistoryViewModel, PeripheralTreeViewModel, RegisterDetailViewModel, RegisterShortcutsViewModel |
+| `registers.read_many` | `read_many` | dut | DataLoggerViewModel, RegisterShortcutsViewModel, WatchListViewModel |
+| `registers.tree` | `register_tree` | dut | ConnectionViewModel, DisconnectRecoveryViewModel |
+| `registers.unwatch` | `unwatch` | — | WatchService, DataLoggerService (Pause / Stop) |
+| `registers.watch` | `watch` | dut | WatchService, DataLoggerService (Live / Record) |
+| `registers.write` | `write_register` | dut, idle | HistoryViewModel, RegisterDetailViewModel, WatchListViewModel |
+| `registers.write_field` | `write_field` | dut, idle | HistoryViewModel, RegisterDetailViewModel, WatchListViewModel |
 | `rf.connect` | `rf_connect` | instrument:rf_switch | RfSwitchViewModel |
 | `rf.disconnect` | `rf_disconnect` | instrument:rf_switch | RfSwitchViewModel |
 | `rf.paths` | `rf_paths` | instrument:rf_switch | RfSwitchService (RF switch connects) |
@@ -1133,6 +1226,8 @@ flowchart LR
 | `sys.recover` | `recover` | — | FaultRecoveryViewModel |
 | `sys.status` | `status` | — | ConnectionViewModel, DisconnectRecoveryViewModel, ConnectionService (startup, after connect) |
 | `sys.subscribe` | `subscribe` | — | ConnectionService (startup) |
+| `tests.list` | `list_tests` | — | StationTestsViewModel |
+| `tests.run` | `run_tests` | dut, idle, no_fault | StationTestsViewModel |
 
 "Requires" is the client's copy of the service's rule table (`core/requires.py`); the GUI disables a button
 while a requirement is missing and the service refuses the call with `wrong_state`.

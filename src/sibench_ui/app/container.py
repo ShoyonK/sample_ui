@@ -26,7 +26,7 @@ from sibench_ui.domains.advanced.memory_viewmodel import MemoryViewModel
 from sibench_ui.domains.advanced.session import PythonSession
 from sibench_ui.domains.annotations.formula_viewmodel import FormulaEditorViewModel
 from sibench_ui.domains.annotations.service import AnnotationService, FavoritesService
-from sibench_ui.domains.automation.action_editor import ActionEditorViewModel
+from sibench_ui.domains.automation.action_editor_viewmodel import ActionEditorViewModel
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.automation.actions_viewmodel import ActionsViewModel
 from sibench_ui.domains.automation.sequences import SequenceService
@@ -76,10 +76,10 @@ from sibench_ui.domains.sessions.viewmodel import SessionsViewModel
 from sibench_ui.domains.settings.hardware import HardwareConfigService
 from sibench_ui.domains.settings.transfer import SettingsTransfer
 from sibench_ui.domains.settings.viewmodels import HardwareConfigViewModel, SettingsViewModel
-from sibench_ui.domains.shell.command_palette import CommandPaletteViewModel
-from sibench_ui.domains.shell.dock import DockViewModel
+from sibench_ui.domains.shell.command_palette_viewmodel import CommandPaletteViewModel
+from sibench_ui.domains.shell.dock_viewmodel import DockViewModel
 from sibench_ui.domains.shell.viewmodels import ShellViewModel, StateViewModel, with_children
-from sibench_ui.domains.shell.windows import WindowsViewModel
+from sibench_ui.domains.shell.windows_viewmodel import WindowsViewModel
 from sibench_ui.domains.station_tests.service import StationTestService
 from sibench_ui.domains.station_tests.viewmodel import StationTestsViewModel
 from sibench_ui.gateway.activities import ActivityTracker
@@ -181,7 +181,7 @@ class ServiceContainer:
         sequences = SequenceService(self.stores.sequences, actions, self.gateway, self.state, activities, errors, log)
         station_tests = StationTestService(self.gateway, self.state, activities, errors, log, self.scheduler)
         hardware = HardwareConfigService(self.stores.hardware_config, self.gateway, self.state, log)
-        transfer = SettingsTransfer(self.stores, self.reload_user_data)
+        transfer = SettingsTransfer(self.stores, self.reload_user_data, log)
         dumps = DumpService(self.dumps_dir, catalog, registers, log)
         phy = PhyService(connection, self.state, actions)
         prs = PrsService(self.gateway, self.state, history, actions, errors, log)
@@ -246,7 +246,7 @@ class ServiceContainer:
         return {
             "state": StateViewModel(st, self.prefs, self.status),
             "settings": SettingsViewModel(st, self.prefs, s.registers.clear_cache, s.transfer, ix),
-            "hardware": HardwareConfigViewModel(s.hardware),
+            "hardware": HardwareConfigViewModel(s.hardware, self.scheduler),
             "systemInfo": SystemInfoViewModel(s.connection, st, ix),
             "sessions": SessionsViewModel(s.sessions, ix),
             "dialogs": self.dialogs,
@@ -263,7 +263,8 @@ class ServiceContainer:
         s, st, ix = self.services, self.state, self.interactions
         formulas = FormulaEditorViewModel(s.annotations, ix)
         return {
-            "tree": PeripheralTreeViewModel(st, self.selection, self.prefs, s.catalog, s.registers, s.read_all),
+            "tree": PeripheralTreeViewModel(st, self.selection, self.prefs, s.catalog, s.registers, s.read_all,
+                                            self.scheduler),
             "readAll": ReadAllViewModel(s.read_all, ix),
             "favorites": FavoritesViewModel(self.selection, s.catalog, s.favorites),
             "detail": RegisterDetailViewModel(st, self.selection, self.prefs, s.registers, s.favorites, s.annotations,

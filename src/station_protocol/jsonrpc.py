@@ -7,7 +7,7 @@ integer `code` and the Station API's string code as `data.reason`; ApiError is c
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, TypeGuard, Union
 
 from station_protocol.errors import ApiError, ErrorCode
 
@@ -57,7 +57,7 @@ class ProtocolError(Exception):
 def error_object(error: ApiError, number: Optional[int] = None) -> Dict[str, Any]:
     """An ApiError as a JSON-RPC error object: {code, message, data: {reason, ...}}."""
     return {"code": number if number is not None else CODES[error.code], "message": error.message,
-            "data": {"reason": error.code.value, **error.data}}
+            "data": {"reason": error.code.value, **{k: v for k, v in error.data.items() if k != "reason"}}}
 
 
 def api_error(obj: Any) -> ApiError:
@@ -69,7 +69,7 @@ def api_error(obj: Any) -> ApiError:
     code = _BY_NAME.get(reason) if isinstance(reason, str) else None
     if code is None:
         number = obj.get("code")
-        code = _BY_NUMBER.get(number, ErrorCode.INTERNAL) if isinstance(number, int) else ErrorCode.INTERNAL
+        code = _BY_NUMBER.get(number, ErrorCode.INTERNAL) if _is_int(number) else ErrorCode.INTERNAL
     return ApiError(code, str(obj.get("message") or ""), data)
 
 
@@ -119,7 +119,7 @@ class Request:
 @dataclass(frozen=True)
 class Reply:
     """A reply: `error` is None on success."""
-    id: RequestId
+    id: Optional[RequestId]   # None only on an error the station couldn't tie to a request
     result: Any = None
     error: Optional[ApiError] = None
 
@@ -155,7 +155,12 @@ def read_request(message: Any) -> Request:
     params = dict(params)
     meta = params.pop(META, None) or {}
     timeout = meta.get("timeout_ms") if isinstance(meta, dict) else None
-    return Request(request_id, method, params, timeout if isinstance(timeout, int) else None)
+    return Request(request_id, method, params, timeout if _is_int(timeout) else None)
+
+
+def _is_int(value: Any) -> TypeGuard[int]:
+    """An int that isn't a bool (True would otherwise match request 1)."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def read_incoming(message: Any) -> Union[Reply, Notification]:
@@ -166,7 +171,10 @@ def read_incoming(message: Any) -> Union[Reply, Notification]:
         if not isinstance(message.get("method"), str) or not isinstance(params, dict):
             raise ProtocolError(INVALID_REQUEST, "A notification needs a method and params")
         seq = params.get("seq")
-        return Notification(message["method"], seq if isinstance(seq, int) else -1, params.get("data"))
+        return Notification(message["method"], seq if _is_int(seq) else -1, params.get("data"))
+    request_id = message["id"]
+    if not (_is_int(request_id) or isinstance(request_id, str) or (request_id is None and "error" in message)):
+        raise ProtocolError(INVALID_REQUEST, f"A reply's id must be an integer or a string, not {request_id!r}")
     if "error" in message:
         return Reply(message["id"], error=api_error(message["error"]))
     if "result" not in message:

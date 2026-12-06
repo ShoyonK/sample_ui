@@ -33,15 +33,19 @@ class FrameReader:
         oversized frame (before reading its body)."""
         self._buffer += data
         bodies: List[bytes] = []
-        while len(self._buffer) >= _HEADER.size:
-            (length,) = _HEADER.unpack_from(self._buffer)
-            if length > MAX_FRAME:
-                raise FrameError(f"Frame of {length} bytes is over the {MAX_FRAME}-byte limit")
-            end = _HEADER.size + length
-            if len(self._buffer) < end:
-                break
-            bodies.append(bytes(self._buffer[_HEADER.size:end]))
-            del self._buffer[:end]
+        start = 0   # frames are read at an offset and the buffer trimmed once, not shifted once per frame
+        try:
+            while len(self._buffer) - start >= _HEADER.size:
+                (length,) = _HEADER.unpack_from(self._buffer, start)
+                if length > MAX_FRAME:
+                    raise FrameError(f"Frame of {length} bytes is over the {MAX_FRAME}-byte limit")
+                end = start + _HEADER.size + length
+                if len(self._buffer) < end:
+                    break
+                bodies.append(bytes(self._buffer[start + _HEADER.size:end]))
+                start = end
+        finally:
+            del self._buffer[:start]
         return bodies
 
 
