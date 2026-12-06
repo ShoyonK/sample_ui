@@ -144,3 +144,14 @@ def test_switching_register_closes_a_field_edit_and_keeps_a_typed_note_on_its_fi
     assert annotations.note(en.full_name) == "typed on EN"
     assert annotations.note(ipversion.full_name) == ""
     assert page.text(f"noteInput_{ipversion.name}") == ""
+
+
+@pytest.mark.req("10.notes")
+def test_a_typed_note_is_kept_when_the_next_register_has_another_number_of_fields(running, qtbot):
+    """The rows are rebuilt then, not reused, so the note is saved as its row goes."""
+    page = RegistersPage(running.app, qtbot)
+    en = running.h.services.catalog.register("BUFC.EN").fields[0]
+    page.open_register("BUFC.EN")                              # 1 field
+    page.type_text(f"noteInput_{en.name}", "typed on EN", enter=False)
+    page.open_register("BUFC.LPMODE")                          # 2 fields
+    assert running.h.services.annotations.note(en.full_name) == "typed on EN"

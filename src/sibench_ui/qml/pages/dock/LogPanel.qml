@@ -28,7 +28,8 @@ LogPanelForm {
     list.onMovementEnded: following = list.atYEnd   // dragged, flicked or wheeled
     // after the new rows are laid out (at once, the view stopped a line short), and once for a burst of lines
     function followEnd() {
-        list.positionViewAtEnd()
+        if (vm.searchText === "" && following)   // again: a scroll or a search may have come since
+            list.positionViewAtEnd()
     }
     list.onCountChanged: if (vm.searchText === "" && following) Qt.callLater(followEnd)
     Connections {

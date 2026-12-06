@@ -25,6 +25,8 @@ Rectangle {
         commitNote()
         noteInput.focus = false
     }
+    // A register with another number of fields resets the model: the rows go without fieldKey changing.
+    Component.onDestruction: commitNote()
     function commitNote() {
         if (!noteInput.edited)
             return
