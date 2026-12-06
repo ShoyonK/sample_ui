@@ -105,6 +105,9 @@ class WifiSettings:
         return s
 
     def problems(self) -> List[str]:
+        """What blocks loading. Only TX has numbers to check: RX doesn't send them (config())."""
+        if self.mode != "TX":
+            return []
         out = []
         if not 1 <= self.pkt_length <= MAX_PKT_LENGTH:
             out.append(f"Packet length must be 1 to {MAX_PKT_LENGTH} bytes")

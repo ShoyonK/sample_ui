@@ -28,12 +28,13 @@ class SequencesViewModel(BaseViewModel):
         self._actions = actions
         self._state = state
         self._interactions = interactions
-        self._list = DictListModel(["name", "detail", "selected"], self)
+        self._list = DictListModel(["name", "detail", "selected", "running"], self)
         self._steps = DictListModel(["num", "title", "kind", "detail", "state", "durationText", "selected"], self)
         self._console = ConsoleModel(self)
         self._selected = next(iter(sequences.sequences), "")
         self._selected_step = -1
         self._running = False
+        self._running_name = ""
         self._progress = 0.0
         self._status_text = ""
         self._status_tone = "mute"
@@ -48,7 +49,8 @@ class SequencesViewModel(BaseViewModel):
 
     selectedName = qprop(str, "_selected", changed)
     selectedStep = qprop(int, "_selected_step", changed)
-    running = qprop(bool, "_running", changed)
+    running = qprop(bool, "_running", changed)          # the selected sequence is running
+    runningName = qprop(str, "_running_name", changed)  # the sequence running, whichever is selected ("" if none)
     progress = qprop(float, "_progress", changed)
     statusText = qprop(str, "_status_text", changed)
     statusTone = qprop(str, "_status_tone", changed)   # Theme tone for the status chip
@@ -72,6 +74,8 @@ class SequencesViewModel(BaseViewModel):
     def _rebuild(self) -> None:
         if self._selected not in self._sequences.sequences:
             self._selected = next(iter(self._sequences.sequences), "")
+        current = self._sequences.current
+        running_name = current.name if current is not None and current.running else ""
         rows = []
         for name, action_names in self._sequences.sequences.items():
             detail = f"{len(action_names)} action" + ("" if len(action_names) == 1 else "s")
@@ -79,7 +83,8 @@ class SequencesViewModel(BaseViewModel):
                 detail += " · " + self._sequences.description(name)
             if name in self._sequences.last_run:
                 detail += " · last run " + time.strftime("%I:%M %p", time.localtime(self._sequences.last_run[name]))
-            rows.append({"name": name, "detail": detail, "selected": name == self._selected})
+            rows.append({"name": name, "detail": detail, "selected": name == self._selected,
+                         "running": name == running_name})
         self._list.set_items(rows)
 
         current_run = self._sequences.current
@@ -91,6 +96,7 @@ class SequencesViewModel(BaseViewModel):
         self._steps.set_items([self._step_row(i, s) for i, s in enumerate(steps)])
         status, tone, progress = self._status(run, steps)
         self._update_always(selected=self._selected, running=run is not None and run.running,
+                     running_name=running_name,
                      progress=progress if showing_run else 0.0, status_text=status, status_tone=tone,
                      message=run.message if run is not None else "")
 

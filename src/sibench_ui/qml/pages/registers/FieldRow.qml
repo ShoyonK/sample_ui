@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQml 2.15
 import QtQuick.Controls 2.15
 import "../../theme"
 import "../../components"
@@ -9,12 +10,28 @@ Rectangle {
     property real descWidth: 200
     property bool editing: false
     signal valueEdited(string text)
-    signal noteEdited(string text)
+    signal noteEdited(string fullName, string text)
     signal watchClicked()
     signal loggerClicked()
     signal formulaClicked()
 
     objectName: "fieldRow_" + model.name
+
+    // Rows are reused in place when another register opens, so an edit in progress belongs to the field it
+    // started on: the value editor closes, and a note being typed is saved to its own field.
+    readonly property string fieldKey: model.fullName || ""
+    onFieldKeyChanged: {
+        editing = false
+        commitNote()
+        noteInput.focus = false
+    }
+    function commitNote() {
+        if (!noteInput.edited)
+            return
+        var name = noteInput.editingFor, text = noteInput.text
+        noteInput.edited = false
+        noteEdited(name, text)
+    }
     width: ListView.view ? ListView.view.width : 900
     height: Math.max(40, descText.implicitHeight + 16)
     color: hover.hovered ? Theme.surface2 : "transparent"
@@ -148,11 +165,14 @@ Rectangle {
                 anchors.leftMargin: Theme.s2
                 anchors.rightMargin: Theme.s2
                 verticalAlignment: TextInput.AlignVCenter
-                text: model.note
+                property bool edited: false       // typed since the last save: the model doesn't overwrite it
+                property string editingFor: ""
+                Binding on text { value: model.note || ""; when: !noteInput.edited; restoreMode: Binding.RestoreNone }
+                onTextEdited: if (!edited) { edited = true; editingFor = row.fieldKey }
                 clip: true
                 selectByMouse: true
                 font.family: Theme.fontUi; font.pixelSize: Theme.fontMd; color: Theme.textPrimary
-                onEditingFinished: row.noteEdited(text)
+                onEditingFinished: row.commitNote()
                 Text {
                     visible: !noteInput.text && !noteInput.activeFocus
                     anchors.verticalCenter: parent.verticalCenter

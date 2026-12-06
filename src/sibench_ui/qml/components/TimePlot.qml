@@ -61,8 +61,9 @@ Item {
     function label(v, step) {
         if (Math.abs(v) < step * 1e-6) return "0"
         if (Math.abs(v) >= 1e7) return v.toExponential(2)
-        var decimals = 0
-        while (decimals < 6 && Math.abs(step * Math.pow(10, decimals) - Math.round(step * Math.pow(10, decimals))) > 1e-6) decimals++
+        // start from the step's magnitude, so a step under 1e-6 (a deep zoom) still gets its decimals
+        var decimals = Math.max(0, Math.ceil(-Math.log(step) / Math.LN10 - 1e-9))
+        while (decimals < 12 && Math.abs(step * Math.pow(10, decimals) - Math.round(step * Math.pow(10, decimals))) > 1e-6) decimals++
         return v.toFixed(decimals)
     }
     function sampleAt(px) {
@@ -216,9 +217,11 @@ Item {
         }
         onReleased: {
             band.visible = false
-            if (Math.abs(mouse.x - startX) > 6)
-                plot.zoomRequested(plot.sampleAt(plot.marginLeft + startX), plot.sampleAt(plot.marginLeft + mouse.x))
+            var endX = Math.max(0, Math.min(width, mouse.x))   // released past an axis: zoom to the plot's edge
+            if (Math.abs(endX - startX) > 6)
+                plot.zoomRequested(plot.sampleAt(plot.marginLeft + startX), plot.sampleAt(plot.marginLeft + endX))
         }
+        onCanceled: band.visible = false   // a scroll view or a dialog took the drag
         onDoubleClicked: plot.resetRequested()
     }
 }

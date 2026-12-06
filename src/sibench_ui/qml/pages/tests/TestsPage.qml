@@ -4,15 +4,19 @@ TestsPageForm {
     id: page
     readonly property var vm: app.stationTests
 
-    Component.onCompleted: vm.ensureLoaded()   // pages load on first visit
+    // pages load on first visit; showing it again retries a list that failed
+    Component.onCompleted: vm.ensureLoaded()
+    onVisibleChanged: if (visible) vm.ensureLoaded()
 
     testList.model: vm.catalogue
-    testList.enabled: !vm.running
     testList.delegate: TestListRow {
+        enabled: !vm.running   // the rows lock during a run; the list still scrolls
         onToggled: vm.toggle(index)
     }
     listMessage.text: vm.emptyText
     listMessage.visible: vm.emptyText !== ""
+    retryButton.visible: vm.loadFailed
+    retryButton.onClicked: vm.reload()
 
     statusChip.visible: vm.statusText !== ""
     statusChip.text: vm.statusText

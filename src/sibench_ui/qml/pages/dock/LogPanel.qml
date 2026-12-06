@@ -23,8 +23,21 @@ LogPanelForm {
     hideButton.onClicked: app.dock.toggle()
     hideButton.tip: "Hide panels · " + app.palette.shortcutMap["toggle_dock"]
     list.model: vm.model
-    // Follow new lines unless the user is searching.
-    list.onCountChanged: if (vm.searchText === "") list.positionViewAtEnd()
+    // Follow new lines unless the user is searching or has scrolled up to read.
+    property bool following: true
+    list.onMovementEnded: following = list.atYEnd   // dragged, flicked or wheeled
+    // after the new rows are laid out (at once, the view stopped a line short), and once for a burst of lines
+    function followEnd() {
+        list.positionViewAtEnd()
+    }
+    list.onCountChanged: if (vm.searchText === "" && following) Qt.callLater(followEnd)
+    Connections {
+        target: panel.scrollBar                         // or dragged the scroll bar
+        function onPressedChanged() {
+            if (!target.pressed)
+                panel.following = panel.list.atYEnd
+        }
+    }
 
     Connections {
         target: panel.vm

@@ -14,6 +14,7 @@ RowLayout {
 
     property alias testList: testList
     property alias listMessage: listMessage
+    property alias retryButton: retryButton
     property alias statusChip: statusChip
     property alias runButton: runButton
     property alias stopButton: stopButton
@@ -49,16 +50,28 @@ RowLayout {
                     ScrollBar.vertical: AppScrollBar {}
                     delegate: TestListRow {}
                 }
-                Text {
-                    id: listMessage
-                    objectName: "testListMessage"
+                Column {
                     anchors.centerIn: parent
                     width: parent.width - 2 * Theme.s4
-                    text: "No tests to run"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: Theme.fontSm
-                    color: Theme.textMuted
+                    spacing: Theme.s3
+                    Text {
+                        id: listMessage
+                        objectName: "testListMessage"
+                        width: parent.width
+                        text: "No tests to run"
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: Theme.fontSm
+                        color: Theme.textMuted
+                    }
+                    AppButton {
+                        id: retryButton
+                        objectName: "retryTestListButton"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Retry"
+                        iconName: "refresh"
+                        small: true
+                    }
                 }
             }
         }

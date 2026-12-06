@@ -108,10 +108,10 @@ def test_notes_save_on_edit_and_clear_when_emptied(harness):
     harness.select("BUFC.LPMODE")
     detail = harness.shell.detail
     row = [r["name"] for r in detail.fields.items].index("LPENBYSEQ")
-    detail.setNote(row, "  checked on rev A0  ")
+    detail.setNote("BUFC.LPMODE.LPENBYSEQ", "  checked on rev A0  ")
     assert detail.fields.items[row]["note"] == "checked on rev A0" and detail.fields.items[row]["hasNote"]
     assert harness.restart().services.annotations.note("BUFC.LPMODE.LPENBYSEQ") == "checked on rev A0"
-    detail.setNote(row, "")
+    detail.setNote("BUFC.LPMODE.LPENBYSEQ", "")
     assert detail.fields.items[row]["hasNote"] is False
 
 

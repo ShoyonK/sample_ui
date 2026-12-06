@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.memory import (FORMATS, MAX_READ, WRITE_SIZES, address_problem, dump_text, parse_number, rows,
-                                  size_problem, write_problem)
+                                  size_problem, write_problem, write_problem_field)
 from sibench_ui.domains.advanced.memory import MemoryService
 from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.shared.interactions import InteractionService
@@ -84,6 +84,7 @@ class MemoryViewModel(BaseViewModel):
         out = {"address": address_problem(self._address), "size": size_problem(self._size)}
         if self._writeValue or self._writeAddress != self._address:
             out["write"] = write_problem(self._writeAddress, self._writeValue, self._write_bytes())
+            out["writeField"] = write_problem_field(self._writeAddress, self._writeValue, self._write_bytes())
         return {k: v for k, v in out.items() if v}
 
     def _write_bytes(self) -> int:

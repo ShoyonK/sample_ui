@@ -182,6 +182,7 @@ class ServiceContainer:
         station_tests = StationTestService(self.gateway, self.state, activities, errors, log, self.scheduler)
         hardware = HardwareConfigService(self.stores.hardware_config, self.gateway, self.state, log)
         connection.station_answered.connect(hardware.apply_timeout)   # req 32: the saved timeout holds from launch
+        connection.station_answered.connect(station_tests.retry_failed_load)   # a list asked for before it answered
         transfer = SettingsTransfer(self.stores, self.reload_user_data, log)
         dumps = DumpService(self.dumps_dir, catalog, registers, log)
         phy = PhyService(connection, self.state, actions)

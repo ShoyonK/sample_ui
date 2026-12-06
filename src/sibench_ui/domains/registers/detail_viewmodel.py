@@ -220,8 +220,9 @@ class RegisterDetailViewModel(BaseViewModel):
             return
         self._run(self._registers.write_field(self._reg, f, value))
 
-    @pyqtSlot(int, str)
-    def setNote(self, row: int, text: str) -> None:  # noqa: N802
-        f = self._field(row)
-        if f:
-            self._annotations.set_note(f.full_name, text)
+    @pyqtSlot(str, str)
+    def setNote(self, field_name: str, text: str) -> None:  # noqa: N802
+        """By the field's full name, not its row: a note typed before another register opened is still its own
+        field's."""
+        if field_name:
+            self._annotations.set_note(field_name, text)

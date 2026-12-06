@@ -197,3 +197,45 @@ def test_pages_without_a_shortcut_dont_show_undefined(running, qtbot):
     tips = {page: str(ui.find(f"nav_{page}").property("tip")) for page in PAGES if page != "settings"}
     assert not [page for page, tip in tips.items() if "undefined" in tip]
     assert tips["registers"].endswith("· Ctrl+1") and "·" not in tips["tests"]
+
+
+def test_the_log_stops_following_new_lines_once_scrolled_up(running, qtbot):
+    """Found in review: every new line jumped the log back to the bottom while it was being read. (It also
+    stopped a line short of the bottom, and further behind after a burst of lines.)"""
+    from PyQt5.QtCore import QPointF, Qt
+    from PyQt5.QtTest import QTest
+    ui = Ui(running.app, qtbot)
+    log = running.h.services.log
+    for i in range(120):
+        log.info(f"line {i}")
+    lines = ui.find("logList")
+    ui.wait_for(lambda: lines.property("atYEnd"))           # follows to the very last line
+    top = lines.mapToScene(QPointF(lines.width() / 2, 10)).toPoint()
+    bottom = lines.mapToScene(QPointF(lines.width() / 2, lines.height() - 10)).toPoint()
+    QTest.mousePress(running.window, Qt.LeftButton, Qt.NoModifier, top)
+    for step in range(1, 11):
+        QTest.mouseMove(running.window, top + (bottom - top) * step / 10, 16)
+    QTest.mouseRelease(running.window, Qt.LeftButton, Qt.NoModifier, bottom, 16)
+    ui.wait_for(lambda: not lines.property("moving"))
+    reading = lines.property("contentY")
+    assert not lines.property("atYEnd")
+    log.info("a new line")
+    ui.settle()
+    assert lines.property("contentY") == reading            # still where the user is reading
+
+
+def test_the_test_list_still_scrolls_during_a_run(running, qtbot):
+    """Found in review: disabling the whole list for a run also stopped it scrolling."""
+    ui = Ui(running.app, qtbot)
+    ui.show_page("tests")
+    vm = running.h.shell.stationTests
+    ui.wait_for(lambda: vm.catalogue.count > 0)
+    running.h.fake.auto_resolve = False
+    vm.toggle(0)
+    vm.run()
+    ui.wait_for(lambda: vm.running)
+    assert ui.find("testList").property("enabled")
+    first = vm.catalogue.get(0)["id"]
+    assert not ui.find(f"testRow_{first}").property("enabled")   # the rows are what locks
+    running.h.fake.auto_resolve = True
+    running.h.fake.release()

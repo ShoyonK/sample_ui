@@ -9,6 +9,19 @@ TextField {
     property bool selectOnFocus: false  // numeric settings: click in and type to replace
     property bool invalid: false        // red border (e.g. req 32 input validation)
 
+    // For a field showing a value that keeps changing (a poll, a live reading): bind `value` instead of `text`.
+    // It shows each new value until the user types, then leaves their text alone until takeValue() (to show the
+    // current value again) or `edited = false` (the next new value shows).
+    property string value: ""
+    property bool edited: false
+    function takeValue() {
+        edited = false
+        text = value
+    }
+    onValueChanged: if (!edited) text = value
+    onTextEdited: edited = true
+    Component.onCompleted: if (value !== "" && !edited) text = value   // fields binding `text` keep theirs
+
     onActiveFocusChanged: if (activeFocus && selectOnFocus) selectAll()
 
     implicitHeight: 28

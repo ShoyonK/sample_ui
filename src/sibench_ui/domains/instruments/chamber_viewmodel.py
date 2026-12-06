@@ -34,7 +34,7 @@ def problems(target: str, interval: str, tolerance: str, hold: str) -> Dict[str,
 
 
 class ChamberViewModel(InstrumentViewModel):
-    """The chamber card. Polls only while the page shows it (setActive)."""
+    """The chamber card. Polls only while a card is on screen (setShowing)."""
 
     KIND = ChamberService.KIND
     changed = pyqtSignal()
@@ -49,7 +49,7 @@ class ChamberViewModel(InstrumentViewModel):
         self._interval = f"{service.interval_s:g}"
         self._tolerance = "0.5"
         self._hold = "60"
-        self._active = False
+        self._showing = 0   # cards on screen: docked and popped out ones overlap while switching
         service.changed.connect(self.changed.emit)
         self._errors = problems(self._target, self._interval, self._tolerance, self._hold)
 
@@ -117,16 +117,19 @@ class ChamberViewModel(InstrumentViewModel):
         if name not in FIELDS:
             return
         self._set_field(name, value, lambda: problems(self._target, self._interval, self._tolerance, self._hold))
-        if name == "interval" and "interval" not in self._errors and self._active:
+        if name == "interval" and "interval" not in self._errors and self._showing:
             self._service.start_polling(number(value))
 
     @pyqtSlot(bool)
-    def setActive(self, active: bool) -> None:  # noqa: N802
-        """The page is showing: poll the chamber at the chosen interval; hidden: stop."""
-        self._active = active
-        if active:
+    def setShowing(self, showing: bool) -> None:  # noqa: N802
+        """One card came on screen (True) or left it (False). Polls while any card shows: a card popping out or
+        docking again is created before the one it replaces is destroyed, so a single flag would be turned off
+        by the old card."""
+        before = self._showing
+        self._showing = max(0, before + (1 if showing else -1))
+        if before == 0 and self._showing:
             self._service.start_polling(number(self._interval) if "interval" not in self._errors else None)
-        else:
+        elif before and not self._showing:
             self._service.stop_polling()
 
     @pyqtSlot()

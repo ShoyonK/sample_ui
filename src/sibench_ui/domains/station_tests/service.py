@@ -66,23 +66,35 @@ class StationTestService:
         self._clock = clock
         self._ticker: Optional[Handle] = None
         self.tests: List[StationTest] = []
-        self.loaded = False
-        self.load_error = ""
+        self.loaded = False        # a list arrived
+        self.loading = False
+        self.load_error = ""       # the last attempt failed: load() again to retry
         self.run: Optional[TestRun] = None
         self.changed = Event()     # the list of tests
         self.progress = Event()    # the run; also every half second while running, for the elapsed time
 
     def load(self) -> None:
+        """Lists the tests (again). Ignored while a list is on its way."""
+        if self.loading:
+            return
+
         def loaded(tests: List[StationTest]) -> None:
-            self.tests, self.loaded, self.load_error = list(tests), True, ""
+            self.tests, self.loaded, self.loading, self.load_error = list(tests), True, False, ""
             self.changed.emit()
 
         def failed(error: ApiError) -> None:
-            self.loaded, self.load_error = True, error.message
+            self.loading, self.load_error = False, error.message
             self._errors.present(error, "List tests")
             self.changed.emit()
 
+        self.loading = True
+        self.changed.emit()
         self._gateway.list_tests().then(loaded, failed)
+
+    def retry_failed_load(self) -> None:
+        """The station is answering again: a list that failed is asked for again."""
+        if self.load_error:
+            self.load()
 
     def elapsed_s(self) -> float:
         run = self.run

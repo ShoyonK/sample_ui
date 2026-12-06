@@ -46,6 +46,7 @@ class StationTestsViewModel(BaseViewModel):
         self._can_run = False
         self._output_title = "Output"
         self._empty_text = ""
+        self._load_failed = False
         tests.changed.connect(self._rebuild)
         tests.progress.connect(self._rebuild)
         state.changed.connect(self._rebuild)
@@ -63,6 +64,7 @@ class StationTestsViewModel(BaseViewModel):
     selectedResult = qprop(int, "_selected_result", changed)
     outputTitle = qprop(str, "_output_title", changed)
     emptyText = qprop(str, "_empty_text", changed)
+    loadFailed = qprop(bool, "_load_failed", changed)    # offers Retry
 
     @pyqtProperty(QObject, constant=True)
     def catalogue(self) -> DictListModel:
@@ -78,9 +80,13 @@ class StationTestsViewModel(BaseViewModel):
 
     @pyqtSlot()
     def ensureLoaded(self) -> None:  # noqa: N802
-        """The page calls this when it first shows."""
+        """The page calls this when it shows: lists the tests unless they're listed already."""
         if not self._tests.loaded:
             self._tests.load()
+
+    @pyqtSlot()
+    def reload(self) -> None:
+        self._tests.load()
 
     @pyqtSlot(int)
     def toggle(self, row: int) -> None:
@@ -133,7 +139,8 @@ class StationTestsViewModel(BaseViewModel):
                      elapsed_text=_minutes(self._tests.elapsed_s()) if run is not None else "",
                      checked_count=len(self._checked),
                      can_run=bool(self._checked) and not running and self._state.can("tests.run"),
-                     empty_text=self._empty_message())
+                     empty_text=self._empty_message(),
+                     load_failed=bool(self._tests.load_error) and not self._tests.loading)
 
         shown = results[self._selected_result] if self._selected_result >= 0 else None
         self._update(output_title=f"Output · {shown.test.name}" if shown else "Output")
@@ -155,8 +162,10 @@ class StationTestsViewModel(BaseViewModel):
 
     def _empty_message(self) -> str:
         """Why the test list is empty, if it is."""
-        if not self._tests.loaded:
-            return ""
+        if self._tests.loading:
+            return "Listing the tests…" if not self._tests.tests else ""
         if self._tests.load_error:
             return f"Couldn't list the tests: {self._tests.load_error}"
+        if not self._tests.loaded:
+            return ""
         return "" if self._tests.tests else "No tests to run"

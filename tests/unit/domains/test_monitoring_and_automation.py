@@ -146,6 +146,22 @@ def test_sequence_abort(harness):
     assert "failed" in [r["state"] for r in seqs.steps.items]
 
 
+def test_the_running_sequence_stays_known_when_another_is_selected(harness):
+    """Found in review: selecting another sequence mid-run swapped Abort for a Run that couldn't start, with nothing
+    showing which sequence was running."""
+    seqs = harness.shell.sequences
+    harness.services.sequences.create("other", [])
+    seqs.run()
+    harness.scheduler.advance(500)
+    running = seqs.selectedName
+    seqs.select([r["name"] for r in seqs.sequenceList.items].index("other"))
+    assert seqs.running is False and seqs.runningName == running
+    assert [r["name"] for r in seqs.sequenceList.items if r["running"]] == [running]
+    seqs.abort()
+    harness.scheduler.run_pending()
+    assert seqs.runningName == "" and not any(r["running"] for r in seqs.sequenceList.items)
+
+
 def test_sequences_need_an_idle_connected_dut(disconnected):
     assert disconnected.shell.sequences.canRun is False
     assert disconnected.shell.actions.canRun is False

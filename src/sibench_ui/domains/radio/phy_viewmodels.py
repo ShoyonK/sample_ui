@@ -235,7 +235,8 @@ class WifiPhyViewModel(BaseViewModel):
 
     @pyqtProperty(str, notify=changed)
     def problems(self) -> str:
-        return " · ".join(list(self._input_errors.values()) + self._s.problems())
+        typed = list(self._input_errors.values()) if self._s.mode == "TX" else []   # both are TX fields
+        return " · ".join(typed + self._s.problems())
 
     @pyqtProperty(bool, notify=changed)
     def canApply(self) -> bool:  # noqa: N802

@@ -37,13 +37,13 @@ Rectangle {
             Layout.preferredHeight: 18
             Rectangle {
                 anchors.centerIn: parent
+                visible: model.state !== "running"
                 width: 14
                 height: 14
                 radius: 7
                 color: model.state === "done" ? Theme.okFg : model.state === "failed" ? Theme.dangerFg : "transparent"
                 border.width: 1.5
-                border.color: model.state === "running" ? Theme.infoFg
-                            : model.state === "missing" ? Theme.warnFg
+                border.color: model.state === "missing" ? Theme.warnFg
                             : (model.state === "pending" || model.state === "skipped") ? Theme.borderStrong : color
                 Icon {
                     anchors.centerIn: parent
@@ -52,6 +52,15 @@ Rectangle {
                     size: 8
                     color: Theme.surface
                 }
+            }
+            // the running step: a spinner of its own, so the circle and its tick never turn
+            Icon {
+                objectName: "stepSpinner"
+                anchors.centerIn: parent
+                visible: model.state === "running"
+                name: "sync"
+                size: 14
+                color: Theme.infoFg
                 RotationAnimation on rotation {
                     running: model.state === "running"
                     from: 0; to: 360; duration: 1200; loops: Animation.Infinite

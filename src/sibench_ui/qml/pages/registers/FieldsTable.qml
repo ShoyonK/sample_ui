@@ -6,10 +6,11 @@ import "../../components"
 // Header + rows for register fields. Column widths live here so header and rows always agree.
 Item {
     id: table
+    clip: true
     property alias model: list.model
     property bool showCalculated: false
     signal valueEdited(int row, string text)
-    signal noteEdited(int row, string text)
+    signal noteEdited(string fullName, string text)
     signal watchClicked(int row)
     signal loggerClicked(int row)
     signal formulaClicked(int row)
@@ -18,13 +19,16 @@ Item {
         bits: 50, name: 150, access: 104, value: 84, enumName: 110,
         calc: showCalculated ? 120 : 0, actions: 92, notes: 210
     })
-    readonly property real descWidth: Math.max(160, width - 24 - columns.bits - columns.name - columns.access
-                                               - columns.value - columns.enumName - columns.calc
-                                               - columns.actions - columns.notes)
+    readonly property real fixedWidth: 24 + columns.bits + columns.name + columns.access + columns.value
+                                       + columns.enumName + columns.calc + columns.actions + columns.notes
+    // Description takes what's left, down to 160; narrower than that, the table scrolls sideways instead of
+    // cutting off the actions and notes.
+    readonly property real rowWidth: Math.max(width, fixedWidth + 160)
+    readonly property real descWidth: rowWidth - fixedWidth
 
     Row {
         id: header
-        x: 12
+        x: 12 - list.contentX
         height: 30
         Repeater {
             model: [
@@ -65,12 +69,16 @@ Item {
         anchors.bottom: parent.bottom
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        contentWidth: table.rowWidth
+        flickableDirection: Flickable.AutoFlickIfNeeded
         ScrollBar.vertical: AppScrollBar {}
+        ScrollBar.horizontal: AppScrollBar {}
         delegate: FieldRow {
+            width: table.rowWidth
             columns: table.columns
             descWidth: table.descWidth
             onValueEdited: table.valueEdited(index, text)
-            onNoteEdited: table.noteEdited(index, text)
+            onNoteEdited: table.noteEdited(fullName, text)
             onWatchClicked: table.watchClicked(index)
             onLoggerClicked: table.loggerClicked(index)
             onFormulaClicked: table.formulaClicked(index)

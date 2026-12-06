@@ -18,13 +18,14 @@ SplitView {
 
     PeripheralTree {
         id: tree
-        SplitView.preferredWidth: 360
+        // narrower in a small window, so the register detail keeps its minimum width
+        SplitView.preferredWidth: Math.max(260, Math.min(360, root.width * 0.28))
         SplitView.minimumWidth: 260
     }
 
     FavoritesPanel {
         id: favorites
-        SplitView.preferredWidth: 190
+        SplitView.preferredWidth: Math.max(150, Math.min(190, root.width * 0.15))
         SplitView.minimumWidth: 150
     }
 

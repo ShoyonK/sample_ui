@@ -103,3 +103,44 @@ def test_right_click_a_peripheral_to_take_a_dump_of_it(running, qtbot):
     assert [r["name"] for r in picker.peripherals.items if r["checked"]] == ["MODEM"]
     picker.closePicker()
 
+
+
+@pytest.mark.req("5.write")
+def test_a_value_being_typed_isnt_reset_when_the_register_updates(running, qtbot):
+    """Found in review: a watch poll or an action updating the register put its value back mid-typing."""
+    page = RegistersPage(running.app, qtbot)
+    page.open_register("BUFC.LPMODE")
+    page.type_text("registerValueField", "0x2", enter=False)
+    running.h.fake.board(1).memory.values["BUFC.LPMODE"] = 1
+    running.h.services.registers.read(running.h.services.catalog.register("BUFC.LPMODE"), manual=False)
+    page.settle()
+    assert page.value_text() == "0x2"
+    page.open_register("BUFC.EN")                              # another register shows its own value
+    assert page.value_text() != "0x2"
+
+
+@pytest.mark.req("5.field-edit")
+def test_switching_register_closes_a_field_edit_and_keeps_a_typed_note_on_its_field(running, qtbot):
+    """Found in review: field rows are reused in place, so an open value editor moved to the next register (Enter
+    then wrote there), and a note being typed was lost."""
+    from PyQt5.QtCore import QPointF, Qt
+    page = RegistersPage(running.app, qtbot)
+    catalog = running.h.services.catalog
+    en, ipversion = catalog.register("BUFC.EN").fields[0], catalog.register("BUFC.IPVERSION").fields[0]
+    page.open_register("BUFC.EN")
+    editor = page.find(f"fieldValueEditor_{en.name}")
+    cell = editor.parentItem()
+    qtbot.mouseDClick(running.window, Qt.LeftButton, pos=cell.mapToScene(QPointF(cell.width() / 2, cell.height() / 2)).toPoint())
+    page.wait_for(lambda: editor.property("visible"))
+    page.click(f"treeRow_BUFC.IPVERSION")
+    page.wait_for(lambda: page.text("detailTitle") == "BUFC.IPVERSION")
+    assert not page.find(f"fieldValueEditor_{ipversion.name}").property("visible")
+
+    page.open_register("BUFC.EN")
+    page.type_text(f"noteInput_{en.name}", "typed on EN", enter=False)
+    page.click(f"treeRow_BUFC.IPVERSION")
+    page.wait_for(lambda: page.text("detailTitle") == "BUFC.IPVERSION")
+    annotations = running.h.services.annotations
+    assert annotations.note(en.full_name) == "typed on EN"
+    assert annotations.note(ipversion.full_name) == ""
+    assert page.text(f"noteInput_{ipversion.name}") == ""

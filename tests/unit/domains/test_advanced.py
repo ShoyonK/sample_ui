@@ -300,6 +300,20 @@ def test_bad_input_blocks_read_and_write(harness):
     mem.setField("writeAddress", "0x20000002")
     mem.setField("writeValue", "0x1")
     assert not mem.canWrite and "inside one 4-byte word" in mem.errors["write"]   # DWord at offset 2
+    assert mem.errors["writeField"] == "address"            # the address to change, not the value
+
+
+def test_a_bad_write_value_marks_the_value_and_a_bad_address_the_address(harness):
+    """Found in review: the value field turned red for a bad write address too."""
+    mem = harness.shell.memory
+    mem.setField("writeAddress", "nope")
+    mem.setField("writeValue", "0x1")
+    assert mem.errors["writeField"] == "address"
+    mem.setField("writeAddress", "0x20000000")
+    mem.setField("writeValue", "zz")
+    assert mem.errors["writeField"] == "value"
+    mem.setField("writeValue", "0x1")
+    assert "writeField" not in mem.errors
 
 
 def test_flash_writes_are_refused_by_the_station(harness):

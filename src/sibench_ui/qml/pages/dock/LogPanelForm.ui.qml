@@ -10,6 +10,7 @@ Card {
     width: 500
     height: 230
 
+    property alias scrollBar: logScrollBar
     property alias header: header
     property alias levelControl: levelControl
     property alias searchField: searchField
@@ -77,7 +78,7 @@ Card {
             Layout.fillHeight: true
             Layout.margins: Theme.s2
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
+            ScrollBar.vertical: AppScrollBar { id: logScrollBar }
             delegate: Rectangle {
                 width: ListView.view ? ListView.view.width : 400
                 height: line.implicitHeight + 2

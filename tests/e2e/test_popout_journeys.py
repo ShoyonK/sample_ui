@@ -201,3 +201,20 @@ def test_ctrl_k_in_a_pop_out_opens_the_palette_there(running, qtbot):
     ui.wait_for(lambda: palette.property("opened"))
     assert palette.property("parent").window() is window
     running.h.shell.palette.close()
+
+
+@pytest.mark.req("ui.popout")
+def test_the_chamber_keeps_polling_through_a_pop_out_and_back(running, qtbot):
+    """Found in review: docking the chamber card again stopped its polling for good."""
+    ui = Ui(running.app, qtbot)
+    chamber = running.h.services.chamber
+    ui.navigate("instruments")
+    ui.wait_for(lambda: chamber.polling)
+    running.h.shell.windows.open("tool", "chamber")
+    ui.wait_for(lambda: popout("tool:chamber") is not None)
+    ui.settle(STAYS_PUT_MS)
+    assert chamber.polling
+    running.h.shell.windows.close("tool:chamber")
+    ui.wait_for(lambda: popout("tool:chamber") is None)
+    ui.settle(STAYS_PUT_MS)
+    assert chamber.polling
