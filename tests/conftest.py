@@ -18,13 +18,17 @@ from support import Harness  # noqa: E402
 
 
 @pytest.fixture
-def harness(qapp, tmp_path) -> Harness:
-    return Harness(tmp_path)
+def harness(qapp, tmp_path):
+    h = Harness(tmp_path)
+    yield h
+    h.close()
 
 
 @pytest.fixture
-def disconnected(qapp, tmp_path) -> Harness:
-    return Harness(tmp_path, connect=False)
+def disconnected(qapp, tmp_path):
+    h = Harness(tmp_path, connect=False)
+    yield h
+    h.close()
 
 
 @pytest.fixture

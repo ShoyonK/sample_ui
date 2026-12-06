@@ -54,7 +54,7 @@ Card {
                 Text { text: "Waveform"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                 RowLayout {
                     spacing: 6
-                    AppComboBox { id: waveformCombo; objectName: "sgWaveformCombo"; implicitHeight: 28; Layout.preferredWidth: 200 }
+                    AppComboBox { id: waveformCombo; objectName: "sgWaveformCombo"; accessibleName: "Waveform"; implicitHeight: 28; Layout.preferredWidth: 200 }
                     IconButton { id: reloadButton; objectName: "sgReloadButton"; iconName: "refresh"; tip: "Reload waveforms (rescan the instrument's files)" }
                     Text { id: waveformHint; text: ""; font.pixelSize: Theme.fontXs; color: Theme.warnFg; elide: Text.ElideRight; Layout.fillWidth: true }
                 }

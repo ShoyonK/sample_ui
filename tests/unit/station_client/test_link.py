@@ -6,10 +6,11 @@ from __future__ import annotations
 import queue
 import socket
 import threading
-import time
 from typing import Any, Callable, List
 
 import pytest
+
+from posted import pump
 
 from station_client.link import CONNECTING, LOST, OPEN, OPENED, UNREACHABLE, WAITING, Link
 from station_client.threads import ThreadScheduler
@@ -25,17 +26,25 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-class Harness:
+class LinkHarness:
     """A Link to a fake station that can be started late (`serve`) and dropped (`drop`)."""
 
     def __init__(self, listen: bool = True, port: int = 0, **options: Any) -> None:
         self.server_clock = ThreadScheduler("link-station").start()
         self.client_clock = ThreadScheduler("link-client").start()
-        self.fake = self.server_clock.run(lambda: FakeStationGateway(self.server_clock))
         self.server = None
-        self.port = port or _free_port()
-        if listen:
-            self.serve()
+        try:
+            self.fake = self.server_clock.run(lambda: FakeStationGateway(self.server_clock))
+            # listening now: bind port 0 and read the port back, so nothing can take it in between. A station
+            # that starts later needs its port up front: _free_port() then, the one case with that race.
+            self.port = port
+            if listen:
+                self.serve()
+            elif not self.port:
+                self.port = _free_port()
+        except BaseException:
+            self._stop()
+            raise
         self._posted: "queue.Queue[Callable[[], None]]" = queue.Queue()
         self.notes: List[Any] = []
         self.changes: List[Any] = []
@@ -45,16 +54,10 @@ class Harness:
 
     def serve(self) -> None:
         self.server = FakeStationServer(self.fake, self.server_clock, port=self.port).start()
+        self.port = self.server.address[1]
 
     def pump(self, until: Callable[[], Any], timeout: float = 5.0) -> None:
-        end = time.monotonic() + timeout
-        while not until():
-            if time.monotonic() > end:
-                raise AssertionError("timed out waiting")
-            try:
-                self._posted.get(timeout=0.02)()
-            except queue.Empty:
-                pass
+        pump(self._posted, until, timeout)
 
     def send(self, method: str, **params: Any) -> List[Any]:
         box: List[Any] = []
@@ -68,26 +71,38 @@ class Harness:
     def kinds(self) -> List[str]:
         return [c.kind for c in self.changes]
 
+    def _stop(self) -> List[BaseException]:
+        """Stops the server and both threads, whatever fails on the way; returns the errors tasks raised."""
+        try:
+            if self.server is not None:
+                self.server.stop()
+        finally:
+            self.server_clock.stop()
+            self.client_clock.stop()
+        return self.server_clock.errors + self.client_clock.errors
+
+    def release(self) -> List[BaseException]:
+        try:
+            self.link.close()
+        finally:
+            errors = self._stop()
+        return errors
+
     def close(self) -> None:
-        self.link.close()
-        if self.server is not None:
-            self.server.stop()
-        errors = self.server_clock.errors + self.client_clock.errors
-        self.server_clock.stop()
-        self.client_clock.stop()
+        errors = self.release()
         assert errors == [], errors
 
 
 @pytest.fixture
 def make():
-    made: List[Harness] = []
+    made: List[LinkHarness] = []
 
-    def build(**options: Any) -> Harness:
-        made.append(Harness(**options))
+    def build(**options: Any) -> LinkHarness:
+        made.append(LinkHarness(**options))
         return made[-1]
     yield build
-    for h in made:
-        h.close()
+    errors = [error for h in made for error in h.release()]   # every one stopped before asserting on any
+    assert errors == [], errors
 
 
 def test_a_dropped_link_fails_pending_requests_then_reconnects_and_subscribes_again(make):

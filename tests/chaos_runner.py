@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from sibench_ui.gateway.errors import ErrorCode
+from sibench_ui.models.dialogs import ConfirmAnswer
 from sibench_ui.models.station import ActivityFinished, WatchValues
 from support import Harness
 
@@ -44,6 +45,26 @@ class Run:
                            f"replay: uv run pytest -m chaos --chaos-seed {self.seed}")
 
 
+def answer_real_dialogs(run: Run) -> None:
+    """With the real QML dialogs, answers what they show the way ScriptedInteractions would: the answers the
+    steps queued with h.ix.answer_next, else decline the confirmation and cancel the prompt. Without this the
+    window variant would never name a dump, and unanswered confirmations would queue behind each other."""
+    dialogs, ix = run.h.container.dialogs, run.h.ix
+    if run.h.container.interactions is ix:
+        return   # the scripted answers already went in
+    for _ in range(20):   # each answer may open the next queued confirmation
+        if dialogs.confirm:
+            answer = ix.take_answer(confirm=True)
+            dialogs.answerConfirm(answer.accepted, answer.dont_show_again)
+        elif dialogs.prompt:
+            values = ix.take_answer(confirm=False)
+            dialogs.submitPrompt(values) if values is not None else dialogs.cancelPrompt()
+        else:
+            break
+    if dialogs.alert:
+        dialogs.dismissAlert()
+
+
 # ---- user steps -----------------------------------------------------------------------------------
 
 def _register(run: Run, writable: bool = False):
@@ -64,6 +85,25 @@ def write_register(run: Run) -> str:
     if reg and not reg.critical:
         run.h.services.registers.write(reg, run.rng.randint(0, min(reg.max_value, 0xFF)))
     return f"write {reg.full_name if reg else '-'}"
+
+
+def write_critical(run: Run) -> str:
+    """A critical register: the write waits on a confirmation, answered yes or no (and sometimes "don't ask")."""
+    regs = [r for p in run.h.services.catalog.peripherals for r in p.registers if r.critical and r.access.writable]
+    if not regs:
+        return "critical write -"
+    reg = run.rng.choice(regs)
+    accepted = run.rng.random() < 0.5
+    if run.h.prefs.value.confirm_critical_writes:   # once "don't ask again" is ticked, nothing asks
+        run.h.ix.answer_next(ConfirmAnswer(accepted, accepted and run.rng.random() < 0.2))
+    run.h.services.registers.write(reg, run.rng.randint(0, min(reg.max_value, 0xFF)))
+    return f"critical write {reg.full_name} ({'yes' if accepted else 'no'})"
+
+
+def console_exec(run: Run) -> str:
+    code = run.rng.choice(["1 + 1", "x = dut", "print('hi')", "raise ValueError('chaos')", "help"])
+    run.h.services.console.run(code)
+    return f"console {code}"
 
 
 def run_sequence(run: Run) -> str:
@@ -212,7 +252,8 @@ STEPS: List[Tuple[Callable[[Run], str], int]] = [
     (read_register, 6), (write_register, 4), (run_sequence, 4), (abort_sequence, 1), (run_action, 4),
     (toggle_watch, 3), (toggle_logger, 3), (navigate, 4), (switch_position, 2), (connect, 4), (take_dump, 2),
     (read_all, 2), (radio_diff, 1), (run_tests, 2), (stop_tests, 1), (custom_function, 2), (memory_read, 2),
-    (chamber_wait, 1), (eca_capture, 1), (toggle_favorite, 2), (pop_window, 2),
+    (chamber_wait, 1), (eca_capture, 1), (toggle_favorite, 2), (pop_window, 2), (write_critical, 2),
+    (console_exec, 2),
 ]
 
 
@@ -231,7 +272,7 @@ def drop_instrument(run: Run) -> str:
     if run.h.fake.instruments[instrument].connected:
         run.h.fake.drop_instrument(instrument)
         return f"FAULT drop {instrument}"
-    run.h.fake.bench.instruments[instrument].connected = True     # bring it back for later steps
+    run.h.fake.bench.connect(instrument)     # bring it back for later steps, with the status event a real one sends
     return f"(reconnected {instrument})"
 
 
@@ -286,7 +327,7 @@ def _app_busy(h: Harness) -> List[str]:
     flags = {"sequence": shell.sequences.running, "action run": s.actions.running,
              "test run": shell.stationTests.running, "dump": s.dumps.running, "read all": s.read_all.running,
              "custom function": shell.customFunctions.running, "chamber wait": shell.chamber.waiting,
-             "eca capture": shell.eca.capturing}
+             "eca capture": shell.eca.capturing, "console": s.console.busy}
     return [name for name, busy in flags.items() if busy]
 
 
@@ -329,11 +370,33 @@ def check_invariants(run: Run) -> None:
     if h.shell.sequences.canRun != expected or h.shell.actions.canRun != expected:
         run.fail(f"Run buttons don't match the station: can run = {expected}, sequences = "
                  f"{h.shell.sequences.canRun}, actions = {h.shell.actions.canRun}")
+    check_the_app_agrees_with_the_station(run)
     for path in (h.home / ".sibench").glob("*.json"):
         try:
             json.loads(path.read_text(encoding="utf-8"))
         except ValueError as exc:
             run.fail(f"{path.name} isn't valid JSON: {exc}")
+
+
+def check_the_app_agrees_with_the_station(run: Run) -> None:
+    """Once settled, what the app believes matches the station: which DUTs are connected, which watch
+    subscriptions exist (none the app lost track of, none it thinks it has that the station dropped), and the
+    console session."""
+    h, s = run.h, run.h.services
+    for position, facts in h.fake.facts.items():
+        if h.state.facts_for(position).dut_connected != facts.dut_connected:
+            run.fail(f"DUT {position}: the station says connected = {facts.dut_connected}, the app "
+                     f"{h.state.facts_for(position).dut_connected}")
+    ours = {sub.sub_id for sub in (s.watch._sub, s.logger._sub) if sub.sub_id}
+    theirs = set(h.fake.fake_registers.watches)
+    if ours != theirs:
+        run.fail(f"watch subscriptions: the app holds {sorted(ours)}, the station {sorted(theirs)}")
+    session = s.session
+    if session.open:
+        held = h.fake.advanced.sessions.get(session.session_id)
+        if held is None or held.position != session.position:
+            run.fail(f"the app's console session {session.session_id} (DUT {session.position}) isn't the "
+                     f"station's: {held}")
 
 
 # ---- the run --------------------------------------------------------------------------------------
@@ -349,8 +412,7 @@ def play(seed: int, steps: int, home: Path, check_every: int = 8, harness: Optio
     rng = random.Random(seed)
     steps_table = [(fn, w) for fn, w in STEPS if fn not in skip]
     h = harness or Harness(home)
-    h.fake.connect_dut(2)
-    h.scheduler.run_pending()
+    h.connect_also(2)
     run = Run(seed, h, rng)
     for i in range(1, steps + 1):
         is_fault = rng.random() < 0.2
@@ -365,6 +427,7 @@ def play(seed: int, steps: int, home: Path, check_every: int = 8, harness: Optio
             check_station_busy_is_shown(run)
             h.scheduler.advance(rng.choice([0, 50, 200, 600, 1500]))
             check_station_busy_is_shown(run)
+            answer_real_dialogs(run)
             after_step()
             if i % check_every == 0:
                 check_invariants(run)

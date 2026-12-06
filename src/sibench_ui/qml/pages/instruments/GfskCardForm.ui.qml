@@ -58,7 +58,7 @@ Card {
                 Text { text: "Payload"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                 RowLayout {
                     spacing: 6
-                    AppComboBox { id: payloadCombo; objectName: "gfskPayloadCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                    AppComboBox { id: payloadCombo; objectName: "gfskPayloadCombo"; accessibleName: "Payload"; implicitHeight: 28; Layout.preferredWidth: 90 }
                     AppTextField { id: lengthField; objectName: "gfskLengthField"; mono: true; selectOnFocus: true; placeholderText: "37"; Layout.preferredWidth: 50 }
                     Text { text: "bytes"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                 }

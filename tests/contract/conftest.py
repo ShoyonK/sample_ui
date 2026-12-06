@@ -72,8 +72,10 @@ class LocalStation:
         return self.clock.run(lambda: fn(self.fake))
 
     def close(self) -> List[BaseException]:
-        self.server.stop()
-        self.clock.stop()
+        try:
+            self.server.stop()
+        finally:
+            self.clock.stop()
         return self.clock.errors
 
 
@@ -92,9 +94,13 @@ class Station:
         self.changes: List[LinkChange] = []
         self.link = Link(host, port, self.clock, self._posted.put, "conformance", self._note, self.changes.append,
                          retry_first_s=0.05, retry_max_s=0.2)
-        self.link.open()
-        if subscribe:
-            self.subscribe(list(TOPICS))
+        try:
+            self.link.open()
+            if subscribe:
+                self.subscribe(list(TOPICS))
+        except BaseException:
+            self.release()   # nothing else will: the fixture never got this station
+            raise
 
     @property
     def address(self) -> Tuple[str, int]:
@@ -171,25 +177,38 @@ class Station:
             pytest.skip(FAKE_ONLY)
         self.local.server.drop_connections()
 
+    def release(self) -> List[str]:
+        """Stops the link, the client thread and the local station, whatever fails on the way; returns what
+        went wrong (task errors, events that don't fit the protocol) for the caller to assert on."""
+        problems: List[str] = []
+        try:
+            self.link.close()
+        finally:
+            try:
+                if self.local is not None:
+                    problems += [repr(e) for e in self.local.close()]
+            finally:
+                self.clock.stop()
+        problems += [repr(e) for e in self.clock.errors]
+        problems += [f"event that doesn't fit the protocol: {bad}" for bad in self.bad]
+        return problems
+
     def close(self) -> None:
-        self.link.close()
-        errors = self.clock.errors + (self.local.close() if self.local is not None else [])
-        self.clock.stop()
-        assert errors == [], errors
-        assert self.bad == [], f"events that don't fit the protocol: {self.bad}"
+        problems = self.release()
+        assert problems == [], problems
 
 
 @pytest.fixture
 def make_station():
-    """Builds Stations; closes them all afterwards."""
+    """Builds Stations; closes them all afterwards (every one, before asserting on any)."""
     made: List[Station] = []
 
     def make(**options: Any) -> Station:
         made.append(Station(**options))
         return made[-1]
     yield make
-    for s in made:
-        s.close()
+    problems = [problem for station in made for problem in station.release()]
+    assert problems == [], problems
 
 
 def _clean(station: Station) -> None:

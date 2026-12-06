@@ -67,7 +67,7 @@ Card {
                     rowSpacing: 6
                     Layout.fillWidth: true
                     Text { text: "Trigger"; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: 110 }
-                    AppComboBox { id: triggerCombo; objectName: "ecaTriggerCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                    AppComboBox { id: triggerCombo; objectName: "ecaTriggerCombo"; accessibleName: "Trigger"; implicitHeight: 28; Layout.fillWidth: true }
                     Text { text: "Edge"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                     SegmentedControl { id: edgeControl; objectName: "ecaEdgeControl"; small: true; model: ["Rising", "Falling", "Either"] }
                     Text { text: "Sample rate (MHz)"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }

@@ -37,8 +37,8 @@ Card {
                 Layout.fillWidth: true
                 Text { text: "Path"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
                 Text { text: "DUT position"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
-                AppComboBox { id: pathCombo; objectName: "rfPathCombo"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
-                AppComboBox { id: positionCombo; objectName: "rfPositionCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                AppComboBox { id: pathCombo; objectName: "rfPathCombo"; accessibleName: "Path"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
+                AppComboBox { id: positionCombo; objectName: "rfPositionCombo"; accessibleName: "DUT position"; implicitHeight: 28; Layout.preferredWidth: 90 }
             }
             RowLayout {
                 spacing: 6

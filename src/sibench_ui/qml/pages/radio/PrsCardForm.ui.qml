@@ -50,9 +50,9 @@ Card {
                 Text { text: "Signal"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
                 Text { text: "Pin"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
                 Text { text: "PRS channel"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
-                AppComboBox { id: signalCombo; objectName: "prsSignalCombo"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
-                AppComboBox { id: pinCombo; objectName: "prsPinCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
-                AppComboBox { id: channelCombo; objectName: "prsChannelCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                AppComboBox { id: signalCombo; objectName: "prsSignalCombo"; accessibleName: "Signal"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
+                AppComboBox { id: pinCombo; objectName: "prsPinCombo"; accessibleName: "Pin"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                AppComboBox { id: channelCombo; objectName: "prsChannelCombo"; accessibleName: "PRS channel"; implicitHeight: 28; Layout.preferredWidth: 90 }
             }
             Text {
                 id: hintLabel

@@ -78,9 +78,11 @@ class FakeStationServer:
     """See the module docstring. start() binds and listens; `address` is where (port 0 picks a free one)."""
 
     def __init__(self, fake: FakeStationGateway, scheduler: ThreadScheduler, host: str = "127.0.0.1",
-                 port: int = 0) -> None:
+                 port: int = 0, owns_scheduler: bool = False) -> None:
+        """owns_scheduler: stop() stops the scheduler too (serve() made it for this server alone)."""
         self.fake = fake
         self.scheduler = scheduler
+        self._owns_scheduler = owns_scheduler
         self._host, self._port = host, port
         self._listener: Optional[socket.socket] = None
         self.connections: List[_Connection] = []
@@ -109,6 +111,8 @@ class FakeStationServer:
             self._listener.close()
         for conn in list(self.connections):
             conn.close()
+        if self._owns_scheduler:
+            self.scheduler.stop()
 
     def drop_connections(self) -> None:
         """Test knob: close every client connection, as when the station service goes away."""
@@ -315,7 +319,7 @@ def serve(host: str = "127.0.0.1", port: int = DEFAULT_PORT, scenario: str = "ha
     scheduler = ThreadScheduler("fake-station").start()
     fake = scheduler.run(lambda: FakeStationGateway(scheduler))
     chosen = scheduler.run(lambda: apply_scenario(fake, scenario))
-    return FakeStationServer(fake, scheduler, host, port).start(), chosen
+    return FakeStationServer(fake, scheduler, host, port, owns_scheduler=True).start(), chosen
 
 
 def main() -> None:

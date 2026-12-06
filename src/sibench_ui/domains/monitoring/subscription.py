@@ -28,6 +28,7 @@ class WatchSubscription:
         self._state = state
         self._errors = errors
         self.sub_id: Optional[str] = None
+        self.position = 0   # the DUT the subscription watches, from start()
         self._starting = False
         self._generation = 0   # bumped by every start/stop/forget; an answer from an older one is stale
 
@@ -39,6 +40,7 @@ class WatchSubscription:
         self.stop()
         generation = self._generation
         self._starting = True
+        self.position = self._state.position
 
         def started(sub_id: str) -> None:
             if generation != self._generation:
@@ -58,6 +60,14 @@ class WatchSubscription:
         self.forget()
         if sub_id:
             self._gateway.unwatch(sub_id)
+
+    def dropped(self, position: int) -> bool:
+        """DUT `position` disconnected: forgets the subscription if it watches that DUT (the station ended it).
+        Returns whether it did; another DUT's disconnect leaves it running."""
+        if self.active and position == self.position:
+            self.forget()
+            return True
+        return False
 
     def forget(self) -> None:
         """The station dropped the subscription (e.g. DUT disconnect); don't unwatch it."""

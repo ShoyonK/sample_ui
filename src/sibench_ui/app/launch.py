@@ -7,7 +7,7 @@ import datetime as dt
 import logging
 import sys
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from sibench_ui.app import crash_guard
 from sibench_ui.app.application import Application, ensure_qt_app
@@ -57,6 +57,7 @@ def build_app(backend: str = "fake", scenario: str = "happy", home: Optional[Pat
     qt_app, created = ensure_qt_app(argv)
     scheduler = QtScheduler()
     gateway: StationGateway
+    on_shutdown: List[Callable[[], None]] = []
     if backend == "fake":
         fake = FakeStationGateway(scheduler)
         chosen = apply_scenario(fake, scenario)
@@ -64,6 +65,7 @@ def build_app(backend: str = "fake", scenario: str = "happy", home: Optional[Pat
     else:
         if backend == "fake-tcp":
             server, chosen = serve(port=0, scenario=scenario)
+            on_shutdown.append(server.stop)   # its socket and threads go with the app
             host, port = server.address
             label = f"Fake backend over TCP ({host}:{port}) · scenario {scenario}"
         else:   # a real station: nothing connects to a DUT until the user asks
@@ -73,7 +75,7 @@ def build_app(backend: str = "fake", scenario: str = "happy", home: Optional[Pat
     container = ServiceContainer(gateway, home, scheduler, backend_label=label, dumps_dir=dumps)
     if imported:
         container.services.log.info(f"Imported your SiRAT settings into {home / '.sibench'}: {', '.join(imported)}")
-    return Application(qt_app, container, owns_qt_app=created), chosen
+    return Application(qt_app, container, owns_qt_app=created, on_shutdown=on_shutdown), chosen
 
 
 def _api_gateway(host: str, port: int, scheduler: QtScheduler) -> ApiStationGateway:

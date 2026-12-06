@@ -1,0 +1,173 @@
+"""End-to-end journeys through the real QML window (docs/FRONTEND_PLAN.md section 7.5).
+
+The window as a whole: every page loads, connecting and recovering, the nav rail, the dock, theme, the log panel, Ctrl+K, button styles, and the chaos runner against the real window.
+"""
+
+import pytest
+from pages import CHAOS_STEP_MS, Dialogs, RegistersPage, Ui
+from sibench_ui.domains.shell.pages import PAGES as PAGE_TABLE
+
+PAGES = [p["key"] for p in PAGE_TABLE]   # a new page row is load-tested without touching this file
+
+
+def test_every_page_loads_without_qml_warnings(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    for page in PAGES:
+        ui.show_page(page)
+        assert ui.find(f"page_{page}").property("item") is not None, page
+
+
+@pytest.mark.req("3.connect")
+def test_connect_from_the_sheet(running_disconnected, qtbot):
+    ui = Ui(running_disconnected.app, qtbot)
+    assert ui.text("connectionPill") == "Disconnected"
+    ui.click("connectionButton")
+    ui.wait_for(lambda: ui.visible("connectButton"))
+    ui.click("connectButton")
+    ui.wait_for(lambda: ui.find("connectionPill").property("text") == "Connected")
+    assert "EFR32XG29XFULL" in ui.text("chipLabel")
+    ui.click("connectSheetCloseButton")
+    ui.wait_for(lambda: ui.exists("treeRow_BUFC"))
+
+
+@pytest.mark.req("3.disconnect-recovery")
+def test_recover_after_a_dut_power_cycle(running, qtbot):
+    page, dialogs = RegistersPage(running.app, qtbot), Dialogs(running.app, qtbot)
+    page.open_register("BUFC.LPMODE")
+    running.h.fake.drop_dut(1, "power cycle")
+    page.wait_for(dialogs.recovery_open)
+    assert not page.enabled("loadLpwPhyButton")
+    page.click("reconnectButton")
+    page.wait_for(lambda: page.enabled("loadLpwPhyButton"))
+    assert page.text("recoveryStatus").startswith("Connected")
+    page.click("recoveryCloseButton")
+    page.wait_for(lambda: not dialogs.recovery_open())
+    page.click("readButton")
+    assert page.value_text().startswith("0x")
+
+
+def test_dark_mode_button(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    moon = ui.find("themeButton").property("iconColor")
+    ui.click("themeButton")
+    assert running.h.shell.state.darkMode is True
+    ui.wait_for(lambda: ui.find("themeButton").property("iconName") == "sun")
+    sun = ui.find("themeButton").property("iconColor")
+    assert sun != moon and sun.red() > sun.green() > sun.blue()    # warm, not the grey of the other icon buttons
+    ui.navigate("settings")
+    ui.wait_for(lambda: ui.exists("darkModeBox"))
+    assert ui.find("darkModeBox").property("checked") is True
+
+
+@pytest.mark.req("35.search")
+def test_search_the_log_panel(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    assert not ui.enabled("logNextMatch")   # nothing searched yet
+    ui.click("logSearchField")
+    for ch in "CONNECTED":
+        ui._key(0, ch)
+    log = running.h.shell.log
+    ui.wait_for(lambda: log.searchText == "CONNECTED")
+    assert log.matchText == "2 of 2"  # "Connected to DUT 1 (EFR32)" and "Connected to DUT 1 · EFR32XG29…"
+    ui.click("logNextMatch")
+    assert log.matchText == "1 of 2"
+
+
+@pytest.mark.req("plan.palette")
+def test_ctrl_k_jumps_to_a_register(running, qtbot):
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtTest import QTest
+    ui = Ui(running.app, qtbot)
+    ui.navigate("watch")
+    QTest.keyClick(running.window, Qt.Key_K, Qt.ControlModifier)
+    ui.wait_for(lambda: ui.visible("commandPalette"))
+    ui.wait_for(lambda: ui.find("paletteField").property("activeFocus"))
+    for ch in "lpmode":
+        ui._key(0, ch)
+    ui.wait_for(lambda: running.h.shell.palette.results.count > 0)
+    ui._key(Qt.Key_Return, "\r")
+    ui.wait_for(lambda: not ui.visible("commandPalette"))
+    assert running.h.shell.currentPage == "registers"
+    assert ui.text("detailTitle") == "BUFC.LPMODE"
+
+
+def test_recover_a_faulted_dut_from_the_top_bar(running, qtbot):
+    ui, dialogs = Ui(running.app, qtbot), Dialogs(running.app, qtbot)
+    assert not ui.visible("recoverButton")
+    op = {"type": "dut_control_method", "method_path": "lpw.radio.SetPower", "method_name": "SetPower",
+          "params": {"power_dbm": 30}}                  # the fake DUT asserts: a hardware error mid-run
+    action = running.h.services.actions.add("fault_journey", [op])
+    running.h.services.actions.run([action.name])
+    running.h.scheduler.advance(2000)
+    ui.wait_for(lambda: ui.visible("recoverButton") and ui.text("connectionPill") == "Fault")
+    ui.click("recoverButton")
+    ui.wait_for(dialogs.confirm_open)
+    dialogs.accept_confirm()
+    ui.wait_for(lambda: not ui.visible("recoverButton") and ui.text("connectionPill") == "Connected")
+
+
+def test_right_clicking_a_nav_tab_stays_on_the_current_page(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    ui.navigate("watch")
+    ui.right_click("nav_dumps")
+    ui.wait_for(lambda: ui.visible("navMenuPopOut_dumps"))
+    assert running.h.shell.currentPage == "watch"
+
+
+def test_right_clicking_a_segment_does_not_pick_it(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    ui.navigate("advanced")
+    ui.wait_for(lambda: ui.exists("segment_Memory"))
+    ui.right_click("segment_Memory")
+    assert running.h.shell.advanced.tab == 0
+
+
+def test_start_buttons_are_red_until_they_are_running(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    ui.navigate("watch")
+    ui.wait_for(lambda: ui.exists("loggerRecordButton"))
+    assert ui.find("loggerRecordButton").property("variant") == "run"
+
+    live = ui.find("segment_Live")
+    assert live.property("inviting") is True
+    ui.click("segment_Live")
+    ui.wait_for(lambda: running.h.shell.watch.live)
+    assert live.property("inviting") is False
+
+
+@pytest.mark.parametrize("page, button", [("actions", "actionsRunSelectedButton"), ("sequences", "runSequenceButton"),
+                                          ("instruments", "ecaCaptureButton"), ("instruments", "sgInfiniteButton")])
+def test_each_run_button_uses_the_run_style(running, qtbot, page, button):
+    ui = Ui(running.app, qtbot)
+    ui.navigate(page)
+    ui.wait_for(lambda: ui.exists(button))
+    assert ui.find(button).property("variant") == "run"
+
+
+def test_hide_the_dock_to_a_strip_and_bring_it_back(running, qtbot):
+    ui = Ui(running.app, qtbot)
+    ui.wait_for(lambda: ui.visible("dockHideButton"))
+    ui.click("dockHideButton")
+    ui.wait_for(lambda: ui.visible("dockToggle") and not ui.visible("dockHideButton"))
+    ui.navigate("dumps")                       # other pages keep their own setting
+    ui.wait_for(lambda: ui.visible("dockHideButton"))
+    ui.navigate("watch")                       # Watch starts with the strip
+    ui.wait_for(lambda: ui.visible("dockLogSegment"))
+    ui.click("dockLogSegment")
+    ui.wait_for(lambda: ui.visible("dockHideButton"))
+    ui.navigate("registers")
+    ui.wait_for(lambda: ui.visible("dockToggle") and not ui.visible("dockHideButton"))
+    ui.click("dockToggle")
+    ui.wait_for(lambda: ui.visible("dockHideButton"))
+
+
+@pytest.mark.chaos
+def test_chaos_with_the_real_window(running, qtbot, chaos_seed, request):
+    """The chaos runner's steps against the real QML window: any QML warning fails it (conftest). The runner
+    answers the real dialogs with the steps' scripted answers (chaos_runner.answer_real_dialogs)."""
+    from chaos_runner import play, radio_diff
+    ui = Ui(running.app, qtbot)
+    play(chaos_seed, steps=request.config.getoption("--chaos-steps"), home=running.h.home, harness=running.h,
+         after_step=lambda: ui.settle(CHAOS_STEP_MS),
+         skip=(radio_diff,))      # it opens Windows' own file dialog, which waits for a person
+

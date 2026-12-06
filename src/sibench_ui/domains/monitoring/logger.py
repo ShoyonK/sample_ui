@@ -79,7 +79,7 @@ class DataLoggerService:
         self.updated = Event()
         gateway.events.connect(self._on_event)
         catalog.loaded.connect(self._resolve_saved)
-        state.disconnected.connect(lambda *_: self._mark_stopped())
+        state.disconnected.connect(self._on_disconnected)
 
     def reload(self) -> None:
         self._stop_sources()
@@ -180,12 +180,15 @@ class DataLoggerService:
             self._poll.cancel()
             self._poll = None
 
-    def _mark_stopped(self) -> None:
-        self._sub.forget()
-        if self._poll is not None:
+    def _on_disconnected(self, position: int, *_: object) -> None:
+        """Only the recorded DUT's disconnect stops recording: the watch's DUT, or for polling the selected one
+        (each poll reads it). Another DUT's disconnect leaves the recording, and its station watch, running."""
+        polled = self._poll is not None and position == self._state.position
+        if polled and self._poll is not None:
             self._poll.cancel()
             self._poll = None
-        self.updated.emit()
+        if self._sub.dropped(position) or polled:
+            self.updated.emit()
 
     def _register_names(self) -> List[str]:
         return sorted({s.register.full_name for s in self.series})

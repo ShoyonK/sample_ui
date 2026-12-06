@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PyQt5 import sip
 from PyQt5.QtCore import qInstallMessageHandler, QMessageLogContext, Qt, QtMsgType, QUrl
@@ -48,10 +48,13 @@ def ensure_qt_app(argv: Optional[List[str]] = None) -> Tuple[QApplication, bool]
 class Application:
     """Build the QApplication with ensure_qt_app() before the container, since VMs own QTimers."""
 
-    def __init__(self, qt_app: QApplication, container: ServiceContainer, owns_qt_app: bool = True) -> None:
+    def __init__(self, qt_app: QApplication, container: ServiceContainer, owns_qt_app: bool = True,
+                 on_shutdown: Sequence[Callable[[], None]] = ()) -> None:
+        """on_shutdown: run last by shutdown(), e.g. stopping the in-process fake station of --backend fake-tcp."""
         self.qt_app = qt_app  # keep a Python reference, or PyQt destroys the QApplication
         self.owns_qt_app = owns_qt_app
         self.container = container
+        self._on_shutdown = list(on_shutdown)
         engine = QQmlApplicationEngine()
         engine.addImportPath(str(qml_dir()))
         context = engine.rootContext()
@@ -91,12 +94,16 @@ class Application:
         return self.qt_app.exec_()
 
     def shutdown(self) -> None:
-        """Destroys QML before the ViewModels it binds to, so teardown doesn't spam binding errors."""
+        """Destroys QML before the ViewModels it binds to, so teardown doesn't spam binding errors. Safe to call
+        twice, and when the window never loaded."""
         if self.engine is None:
             return
         self.container.stop()
         engine, self.engine, self.window = self.engine, None, None
         sip.delete(engine)  # synchronous: the engine destroys its root objects first
+        cleanups, self._on_shutdown = self._on_shutdown, []
+        for cleanup in cleanups:
+            cleanup()
 
     def root(self) -> Optional[QQuickWindow]:
         """The main window once loaded (the tests and the screenshot script use it)."""

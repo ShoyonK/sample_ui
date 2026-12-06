@@ -7,6 +7,8 @@ ComboBox {
     implicitHeight: 24
     font.family: Theme.fontUi
     font.pixelSize: Theme.fontXs
+    property string accessibleName: ""   // the label shown beside it; screen readers read the value separately
+    Accessible.name: accessibleName
 
     contentItem: Text {
         leftPadding: Theme.s2

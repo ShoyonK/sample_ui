@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
+from typing import Any, List, Optional
 
 from sibench_ui.app.container import ServiceContainer
 from sibench_ui.gateway.fake import FakeStationGateway
@@ -20,6 +20,9 @@ class Harness:
     def __init__(self, home: Path, seed: bool = True, connect: bool = True, real_dialogs: bool = False,
                  chip: Optional[ChipInfo] = None) -> None:
         self.home = home
+        self._options = {"connect": connect, "real_dialogs": real_dialogs, "chip": chip}
+        self._closed = False
+        self._reopened: Optional["Harness"] = None   # what restart() opened; close() closes it too
         if seed:
             seed_demo_data(UserStores.in_home(home))
         self.scheduler = ManualScheduler()
@@ -46,6 +49,38 @@ class Harness:
         self.selection.select(reg, by_user=by_user)
         return reg
 
-    def restart(self) -> "Harness":
-        """Simulates closing and reopening the app with the same home folder."""
-        return Harness(self.home, seed=False)
+    def connect_also(self, position: int) -> "Harness":
+        """Connects another DUT position on the station; the GUI's selected position stays."""
+        self.fake.connect_dut(position)
+        self.scheduler.run_pending()
+        return self
+
+    def take_dump(self, peripherals: List[str], name: str = "before", description: str = "") -> None:
+        """Takes a dump of `peripherals` through the picker, naming it in the prompt."""
+        picker = self.shell.dumpPicker
+        self.shell.dumps.openPicker()
+        picker.selectNone()
+        names = [r["name"] for r in picker.peripherals.items]
+        for p in peripherals:
+            picker.togglePeripheral(names.index(p))
+        self.ix.answer_next({"name": name, "description": description})
+        picker.startPicked()
+        self.scheduler.run_pending()
+
+    def close(self) -> None:
+        """What closing the app does (ServiceContainer.stop: the last auto-save, stopping the chamber poll), so
+        nothing of this app is left running. Safe to call twice; the fixtures call it after each test."""
+        if not self._closed:
+            self._closed = True
+            self.container.stop()
+        if self._reopened is not None:
+            self._reopened.close()
+
+    def restart(self, **changes: Any) -> "Harness":
+        """Closes the app and opens it again on the same home folder, with the same options unless `changes`
+        names one (connect, real_dialogs, chip): restart(connect=False) reopens it without connecting."""
+        unknown = set(changes) - set(self._options)
+        assert not unknown, f"Harness has no option {sorted(unknown)}"
+        self.close()
+        self._reopened = Harness(self.home, seed=False, **{**self._options, **changes})
+        return self._reopened

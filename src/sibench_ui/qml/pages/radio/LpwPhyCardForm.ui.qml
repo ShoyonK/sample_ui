@@ -49,7 +49,7 @@ Card {
                 }
                 AppComboBox {
                     id: knownCombo
-                    objectName: "lpwKnownCombo"
+                    objectName: "lpwKnownCombo"; accessibleName: "Known PHYs"
                     displayText: "Known PHYs"
                     implicitHeight: 28
                     Layout.preferredWidth: 150

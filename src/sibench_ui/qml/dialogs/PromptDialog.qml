@@ -43,6 +43,7 @@ ModalDialog {
                 AppComboBox {
                     visible: modelData.options && modelData.options.length > 0
                     objectName: "promptChoice_" + modelData.key
+                    accessibleName: modelData.label
                     Layout.fillWidth: true
                     implicitHeight: 28
                     font.pixelSize: Theme.fontSm

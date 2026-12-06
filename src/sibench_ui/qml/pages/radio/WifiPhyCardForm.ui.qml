@@ -84,13 +84,13 @@ Card {
                 rowSpacing: Theme.s2
                 Layout.fillWidth: true
                 Text { text: "Standard"; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: 110 }
-                AppComboBox { id: standardCombo; objectName: "wifiStandardCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                AppComboBox { id: standardCombo; objectName: "wifiStandardCombo"; accessibleName: "Standard"; implicitHeight: 28; Layout.fillWidth: true }
                 Text { text: "Channel"; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: 110 }
-                AppComboBox { id: channelCombo; objectName: "wifiChannelCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                AppComboBox { id: channelCombo; objectName: "wifiChannelCombo"; accessibleName: "Channel"; implicitHeight: 28; Layout.fillWidth: true }
                 Text { text: "Power mode"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
-                AppComboBox { id: powerCombo; objectName: "wifiPowerCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                AppComboBox { id: powerCombo; objectName: "wifiPowerCombo"; accessibleName: "Power mode"; implicitHeight: 28; Layout.fillWidth: true }
                 Text { text: "Rate / MCS"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
-                AppComboBox { id: rateCombo; objectName: "wifiRateCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                AppComboBox { id: rateCombo; objectName: "wifiRateCombo"; accessibleName: "Rate / MCS"; implicitHeight: 28; Layout.fillWidth: true }
             }
 
             ColumnLayout {
@@ -108,7 +108,7 @@ Card {
                     Text { text: "Packets (0 = continuous)"; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: 110; wrapMode: Text.WordWrap }
                     AppTextField { id: countField; objectName: "wifiCountField"; mono: true; selectOnFocus: true; placeholderText: "0-1000000"; Layout.fillWidth: true }
                     Text { text: "Transmit mode"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
-                    AppComboBox { id: transmitCombo; objectName: "wifiTransmitCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                    AppComboBox { id: transmitCombo; objectName: "wifiTransmitCombo"; accessibleName: "Transmit mode"; implicitHeight: 28; Layout.fillWidth: true }
                     Item { Layout.preferredWidth: 1 }
                     AppCheckBox { id: aggrBox; objectName: "wifiAggrBox"; text: "Enable aggregation" }
                 }
@@ -126,11 +126,11 @@ Card {
                     rowSpacing: Theme.s2
                     Layout.fillWidth: true
                     Text { text: "PPDU type"; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: 110 }
-                    AppComboBox { id: ppduCombo; objectName: "wifiPpduCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                    AppComboBox { id: ppduCombo; objectName: "wifiPpduCombo"; accessibleName: "PPDU type"; implicitHeight: 28; Layout.fillWidth: true }
                     Text { text: "GI / LTF"; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: 110 }
-                    AppComboBox { id: giCombo; objectName: "wifiGiCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                    AppComboBox { id: giCombo; objectName: "wifiGiCombo"; accessibleName: "GI / LTF"; implicitHeight: 28; Layout.fillWidth: true }
                     Text { text: "Bandwidth"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
-                    AppComboBox { id: bandwidthCombo; objectName: "wifiBandwidthCombo"; implicitHeight: 28; Layout.fillWidth: true }
+                    AppComboBox { id: bandwidthCombo; objectName: "wifiBandwidthCombo"; accessibleName: "Bandwidth"; implicitHeight: 28; Layout.fillWidth: true }
                     Item { Layout.preferredWidth: 1 }
                     AppCheckBox { id: dcmBox; objectName: "wifiDcmBox"; text: "Enable DCM" }
                 }

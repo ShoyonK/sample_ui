@@ -64,7 +64,7 @@ class WatchService:
         gateway.events.connect(self._on_event)
         catalog.loaded.connect(self._resolve_saved)
         registers.value_changed.connect(self._on_register_value)
-        state.disconnected.connect(lambda *_: self._mark_stopped())
+        state.disconnected.connect(self._on_disconnected)
 
     def reload(self) -> None:
         self.stop()
@@ -134,9 +134,10 @@ class WatchService:
         self._sub.stop()
         self.updated.emit()
 
-    def _mark_stopped(self) -> None:
-        self._sub.forget()
-        self.updated.emit()
+    def _on_disconnected(self, position: int, *_: object) -> None:
+        """Only the watched DUT's disconnect ends the watch; another DUT's leaves it running on the station."""
+        if self._sub.dropped(position):
+            self.updated.emit()
 
     def refresh_once(self) -> Call:
         names = sorted({i.register.full_name for i in self.items})

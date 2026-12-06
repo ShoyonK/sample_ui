@@ -5,7 +5,6 @@ from unittest import mock
 from station_protocol.framing import FrameReader, decode_body, encode_frame
 
 from sibench_ui.shared.viewmodel import DictListModel
-from test_dumps import take
 
 
 def recorder(model):
@@ -78,8 +77,8 @@ def test_moving_through_palette_results_does_not_search_again(harness):
 
 def test_clicking_a_dump_does_not_read_every_dump_file_again(harness):
     dumps = harness.shell.dumps
-    take(harness, ["BUFC"], name="one")
-    take(harness, ["BUFC"], name="two")
+    harness.take_dump(["BUFC"], name="one")
+    harness.take_dump(["BUFC"], name="two")
     assert dumps.files.count == 2
     with mock.patch.object(harness.services.dumps, "files", wraps=harness.services.dumps.files) as files:
         dumps.select(0)

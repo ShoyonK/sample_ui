@@ -14,18 +14,6 @@ def dumps_dir(h):
     return h.home / ".sibench" / "dumps"
 
 
-def take(h, peripherals, name="before", description=""):
-    vm = h.shell.dumps
-    vm.openPicker()
-    h.shell.dumpPicker.selectNone()
-    names = [r["name"] for r in h.shell.dumpPicker.peripherals.items]
-    for p in peripherals:
-        h.shell.dumpPicker.togglePeripheral(names.index(p))
-    h.ix.answer_next({"name": name, "description": description})
-    h.shell.dumpPicker.startPicked()
-    h.scheduler.run_pending()
-
-
 def file_names(h):
     return [r["name"] for r in h.shell.dumps.files.items]
 
@@ -38,7 +26,7 @@ def write_lpmode(h, value):
 
 @pytest.mark.req("12.take")
 def test_take_a_dump_reads_the_checked_peripherals_and_saves_a_csv(harness):
-    take(harness, ["BUFC", "SYNTH"], name="bring up")
+    harness.take_dump(["BUFC", "SYNTH"], name="bring up")
     files = list(dumps_dir(harness).glob("bring up_*.csv"))
     assert len(files) == 1
     lines = files[0].read_text().splitlines()
@@ -67,7 +55,7 @@ def test_read_sensitive_and_write_only_registers_are_left_out(harness):
     harness.shell.dumps.openPicker()
     listed = {r["name"] for r in harness.shell.dumpPicker.peripherals.items}
     assert "USART0" not in listed  # nothing readable in it, so it isn't offered
-    take(harness, sorted({n.split(".")[0] for n in sensitive} & listed))
+    harness.take_dump(sorted({n.split(".")[0] for n in sensitive} & listed))
     dump = read_csv(next(dumps_dir(harness).glob("*.csv")))
     assert not set(sensitive) & set(dump.values)
 
@@ -94,7 +82,7 @@ def test_taking_a_dump_needs_a_connection(qapp, tmp_path):
 @pytest.mark.req("12.diff_live")
 def test_diff_vs_live_shows_changed_registers_with_field_changes(harness):
     write_lpmode(harness, "0x0")
-    take(harness, ["BUFC"])
+    harness.take_dump(["BUFC"])
     write_lpmode(harness, "0x3")
     vm = harness.shell.dumps
     vm.select(0)
@@ -110,10 +98,10 @@ def test_diff_vs_live_shows_changed_registers_with_field_changes(harness):
 @pytest.mark.req("12.compare")
 def test_compare_with_another_saved_dump_puts_the_older_one_first(harness):
     write_lpmode(harness, "0x0")
-    take(harness, ["BUFC"], name="first")
+    harness.take_dump(["BUFC"], name="first")
     write_lpmode(harness, "0x3")
     harness.services.dumps._clock = lambda: dt.datetime.now().replace(microsecond=0) + dt.timedelta(seconds=5)
-    take(harness, ["BUFC"], name="second")
+    harness.take_dump(["BUFC"], name="second")
     vm = harness.shell.dumps
     vm.select(file_names(harness).index("second"))
     vm.compareWith()  # cancelled: only to see the choices
@@ -150,7 +138,7 @@ def test_compare_files_opens_in_the_dumps_folder(harness):
 
 
 def test_a_diff_that_stops_part_way_says_why(harness):
-    take(harness, ["BUFC"])
+    harness.take_dump(["BUFC"])
     vm = harness.shell.dumps
     vm.select(0)
     harness.fake.auto_resolve = False
@@ -164,7 +152,7 @@ def test_a_diff_that_stops_part_way_says_why(harness):
 
 
 def test_a_cancelled_diff_says_so(harness):
-    take(harness, ["BUFC"])
+    harness.take_dump(["BUFC"])
     vm = harness.shell.dumps
     vm.select(0)
     harness.fake.auto_resolve = False
@@ -188,7 +176,7 @@ def test_a_file_that_isnt_a_dump_shows_an_error(harness, tmp_path):
 
 
 def test_delete_asks_first(harness):
-    take(harness, ["BUFC"])
+    harness.take_dump(["BUFC"])
     vm = harness.shell.dumps
     vm.select(0)
     harness.ix.answer_next(True)
@@ -198,7 +186,7 @@ def test_delete_asks_first(harness):
 
 @pytest.mark.req("34.save")
 def test_sessions_keep_the_dumps_taken_and_bring_back_missing_files(harness):
-    take(harness, ["BUFC"], name="for session", description="before the fix")
+    harness.take_dump(["BUFC"], name="for session", description="before the fix")
     harness.ix.answer_next({"name": "with dump"})
     harness.shell.sessions.saveSession()
     saved = json.loads((harness.home / ".sibench" / "sessions" / "with dump.json").read_text())

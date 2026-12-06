@@ -76,20 +76,28 @@ class ScriptedInteractions:
         self._open_paths: Deque[Optional[str]] = deque()
 
     def answer_next(self, answer: Any) -> None:
-        """Queues the answer to the next confirm or prompt. A bool becomes a ConfirmAnswer; with nothing queued,
-        a confirm is declined and a prompt cancelled."""
+        """Queues an answer: a bool or ConfirmAnswer for the next confirm, anything else (a dict of values, or
+        None to cancel) for the next prompt. Each kind is answered in order; with nothing of its kind queued, a
+        confirm is declined and a prompt cancelled. Keeping the kinds apart means an answer whose dialog never
+        opened (the request failed first) can't answer a different kind of dialog later."""
         self._answers.append(answer)
+
+    def take_answer(self, confirm: bool) -> Any:
+        """The next queued answer for a confirm (a ConfirmAnswer) or a prompt (dict or None), or the default.
+        Also lets a test pass its scripted answers to the real QML dialogs."""
+        for answer in self._answers:
+            if isinstance(answer, (bool, ConfirmAnswer)) == confirm:
+                self._answers.remove(answer)
+                return ConfirmAnswer(answer) if isinstance(answer, bool) else answer
+        return ConfirmAnswer(False) if confirm else None
 
     def confirm(self, request: ConfirmRequest) -> Call:
         self.confirms.append(request)
-        answer = self._answers.popleft() if self._answers else False
-        if isinstance(answer, bool):
-            answer = ConfirmAnswer(answer)
-        return Call.succeeded(answer)
+        return Call.succeeded(self.take_answer(confirm=True))
 
     def prompt(self, request: PromptRequest) -> Call:
         self.prompts.append(request)
-        answer: Optional[Dict[str, str]] = self._answers.popleft() if self._answers else None
+        answer: Optional[Dict[str, str]] = self.take_answer(confirm=False)
         return Call.succeeded(answer)
 
     def alert(self, alert: Alert) -> None:
