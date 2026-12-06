@@ -1,35 +1,90 @@
 """ActivityTracker: hands each activity.progress / activity.finished event to whoever started that activity.
 
-Sequence runs, chamber waits and ECA captures all report this way; the starter calls follow() with the
+Sequence runs, test runs, chamber waits and ECA captures all report this way; the starter calls follow() with the
 activity id the start call returned, and stops hearing about it once it finishes.
+
+A finish can be lost: the link to the station drops while the activity ends, or an event goes missing (the
+client then refetches sys.status). So the tracker also watches the status: once the activity's owner (its DUT
+position or instrument) shows idle and its activity.finished still hasn't come GRACE_MS later, the activity is
+finished here, as interrupted. The grace is there because the station may send the status change before the
+finish. An owner that still shows busy is left alone: that's a run that hasn't ended (docs/CHAOS_TESTING.md, open
+question 1).
 """
 
 from __future__ import annotations
 
-from typing import Callable, Dict, Tuple
+from dataclasses import dataclass
+from typing import Callable, Dict, Optional
 
+from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import EventSource
-from sibench_ui.models.station import ActivityFinished, ActivityProgress
+from sibench_ui.gateway.scheduler import Handle, Scheduler
+from sibench_ui.models.station import ActivityFinished, ActivityProgress, StationStatus, StatusChanged
 
 Progress = Callable[[ActivityProgress], None]
 Done = Callable[[ActivityFinished], None]
 
+GRACE_MS = 2000   # how long an idle owner's activity.finished may still be on its way
+LOST_FINISH = ("The station isn't running this any more, but its result never arrived (the connection to the "
+               "station dropped or an update was lost). Check the station's log for how it ended.")
+
+
+@dataclass
+class _Followed:
+    on_progress: Progress
+    on_done: Done
+    position: int
+    instrument_id: str
+    check: Optional[Handle] = None   # the grace timer, while the owner shows idle
+
 
 class ActivityTracker:
-    """Routes activity events to the callbacks registered for that activity id."""
+    """Routes activity events to the callbacks registered for that activity id; finishes, as interrupted, one
+    whose owner the station shows idle without its finish having arrived."""
 
-    def __init__(self, source: EventSource) -> None:
-        self._followed: Dict[str, Tuple[Progress, Done]] = {}
+    def __init__(self, source: EventSource, scheduler: Scheduler) -> None:
+        self._scheduler = scheduler
+        self._followed: Dict[str, _Followed] = {}
+        self._status: Optional[StationStatus] = None
         source.events.connect(self._on_event)
 
-    def follow(self, activity_id: str, on_progress: Progress, on_done: Done) -> None:
-        """Calls on_progress for each progress event, then on_done once when it finishes (and forgets it)."""
-        self._followed[activity_id] = (on_progress, on_done)
+    def follow(self, activity_id: str, on_progress: Progress, on_done: Done, position: int = 0,
+               instrument_id: str = "") -> None:
+        """Calls on_progress for each progress event, then on_done once when it finishes (and forgets it).
+        position or instrument_id: what the activity runs on, so a status showing it idle can be noticed."""
+        self._followed[activity_id] = _Followed(on_progress, on_done, position, instrument_id)
 
     def _on_event(self, event: object) -> None:
         if isinstance(event, ActivityProgress) and event.activity_id in self._followed:
-            on_progress, _ = self._followed[event.activity_id]
-            on_progress(event)
+            self._followed[event.activity_id].on_progress(event)
         elif isinstance(event, ActivityFinished) and event.activity_id in self._followed:
-            _, on_done = self._followed.pop(event.activity_id)
-            on_done(event)
+            followed = self._followed.pop(event.activity_id)
+            if followed.check is not None:
+                followed.check.cancel()
+            followed.on_done(event)
+        elif isinstance(event, StatusChanged):
+            self._status = event.status
+            for activity_id, followed in list(self._followed.items()):
+                if followed.check is None and self._owner_idle(followed):
+                    followed.check = self._scheduler.later(GRACE_MS, lambda a=activity_id: self._recheck(a))
+
+    def _owner_idle(self, followed: _Followed) -> bool:
+        status = self._status
+        if status is None:
+            return False
+        if followed.instrument_id:
+            owner = next((i for i in status.instruments if i.id == followed.instrument_id), None)
+        else:
+            owner = next((p for p in status.positions if p.position == followed.position), None)
+        return owner is not None and owner.activity == "idle"
+
+    def _recheck(self, activity_id: str) -> None:
+        followed = self._followed.get(activity_id)
+        if followed is None:
+            return
+        followed.check = None
+        if self._owner_idle(followed):   # still idle on the latest status, and still no finish
+            del self._followed[activity_id]
+            followed.on_done(ActivityFinished(activity_id, followed.position, False,
+                                              error=ApiError(ErrorCode.INTERNAL, LOST_FINISH),
+                                              instrument_id=followed.instrument_id))

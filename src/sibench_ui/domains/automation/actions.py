@@ -132,8 +132,11 @@ class ActionService:
             self._errors.present(error, f"Run {label}")
             return Call.failed(error)
 
+        position = self._state.position
+
         def started(activity_id: str) -> None:
-            self._activities.follow(activity_id, self._progress, lambda event: self._finished(label, event))
+            self._activities.follow(activity_id, self._progress, lambda event: self._finished(label, event),
+                                    position=position)
             self._log.info(f"Running {label} ({len(ops)} ops)…")
             self.console.emit("info", f"▶ {label} ({len(ops)} ops)")
 
@@ -146,7 +149,7 @@ class ActionService:
             self.console.emit("warning", "Nothing to run")
             return Call.succeeded(None)
         self.running = True
-        return self._gateway.run_sequence(self._state.position, ops, True).then(started, failed)
+        return self._gateway.run_sequence(position, ops, True).then(started, failed)
 
     def run_enabled(self) -> Call:
         return self.run([a.name for a in self.actions.values() if a.enabled])

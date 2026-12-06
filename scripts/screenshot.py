@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -49,6 +50,13 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
 
     home = Path(tempfile.mkdtemp(prefix="sibench_shot_"))
+    try:
+        return _shoot(args.out, home)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def _shoot(out: Path, home: Path) -> int:
     app, scenario = build_app("fake", "happy", home=home, seed_demo=True, dumps=home / "dumps")
     app.load()
     app.window.setPosition(-4000, -4000)
@@ -61,20 +69,20 @@ def main() -> int:
     pump(app, 300)
     shell.detail.write("0x3")
     pump(app, 400)
-    grab(app, args.out / "01_registers.png")
+    grab(app, out / "01_registers.png")
 
     shell.navigate("watch")
     shell.watch.toggleLive()
     shell.logger.toggleRecording()
     pump(app, 4500)
-    grab(app, args.out / "02_watch_logger.png")
+    grab(app, out / "02_watch_logger.png")
     shell.watch.toggleLive()
     shell.logger.toggleRecording()
 
     shell.navigate("sequences")
     shell.sequences.run()
     pump(app, 1200)
-    grab(app, args.out / "03_sequences.png")
+    grab(app, out / "03_sequences.png")
     pump(app, 2500)
 
     shell.navigate("registers")
@@ -82,13 +90,13 @@ def main() -> int:
     pump(app, 300)
     shell.detail.write("0xF0F")
     pump(app, 400)
-    grab(app, args.out / "04_confirm_critical_write.png")
+    grab(app, out / "04_confirm_critical_write.png")
     shell.dialogs.answerConfirm(False, False)
     pump(app, 300)
 
     app.container.gateway.drop_dut(1, "RPC connection lost", "registers.read")
     pump(app, 400)
-    grab(app, args.out / "05_disconnect_recovery.png")
+    grab(app, out / "05_disconnect_recovery.png")
     shell.recovery.reconnect()
     pump(app, 1500)
     shell.recovery.dismiss()
@@ -96,7 +104,7 @@ def main() -> int:
 
     shell.connection.openSheet()
     pump(app, 500)
-    grab(app, args.out / "06_connect_sheet.png")
+    grab(app, out / "06_connect_sheet.png")
     shell.connection.closeSheet()
 
     shell.navigate("actions")
@@ -106,28 +114,28 @@ def main() -> int:
     pump(app, 1500)
     shell.actions.select(names.index("siggen_2440_0dbm"))
     pump(app, 300)
-    grab(app, args.out / "08_actions.png")
+    grab(app, out / "08_actions.png")
     shell.actions.viewCurrent()
     pump(app, 500)
-    grab(app, args.out / "09_action_view.png")
+    grab(app, out / "09_action_view.png")
     shell.actionEditor.closeView()
     shell.actions.select(names.index("ble_1m_rx_setup"))
     shell.actions.editCurrent()
     pump(app, 500)
-    grab(app, args.out / "10_action_edit.png")
+    grab(app, out / "10_action_edit.png")
     shell.actionEditor.cancelEdit()
     pump(app, 300)
 
     shell.palette.open()
     shell.palette.setQuery("mode")
     pump(app, 400)
-    grab(app, args.out / "11_command_palette.png")
+    grab(app, out / "11_command_palette.png")
     shell.palette.close()
     pump(app, 200)
 
     shell.navigate("settings")
     pump(app, 600)
-    grab(app, args.out / "12_settings.png")
+    grab(app, out / "12_settings.png")
 
     services = app.container.services
     services.sessions.save("Bring-up day 1")
@@ -135,7 +143,7 @@ def main() -> int:
     shell.sessions.openBrowser()
     shell.sessions.select(0)
     pump(app, 500)
-    grab(app, args.out / "13_session_browser.png")
+    grab(app, out / "13_session_browser.png")
     shell.sessions.closeBrowser()
     pump(app, 200)
 
@@ -153,10 +161,10 @@ def main() -> int:
     files = dumps.files()
     shell.dumps._compare(files[1].path, files[0].path)
     pump(app, 600)
-    grab(app, args.out / "14_dumps.png")
+    grab(app, out / "14_dumps.png")
     shell.dumps.openPicker()
     pump(app, 500)
-    grab(app, args.out / "15_dump_picker.png")
+    grab(app, out / "15_dump_picker.png")
     shell.dumpPicker.closePicker()
     pump(app, 200)
 
@@ -168,12 +176,12 @@ def main() -> int:
     pump(app, 1500)
     shell.comparison.sortBy("status")
     pump(app, 400)
-    grab(app, args.out / "16_radio_diff.png")
+    grab(app, out / "16_radio_diff.png")
     help_tip = find_item(app.window.contentItem(), "comparisonHelp")
     if help_tip is not None:
         help_tip.setProperty("pinned", True)
         pump(app, 400)
-        grab(app, args.out / "17_radio_help.png")
+        grab(app, out / "17_radio_help.png")
         help_tip.setProperty("pinned", False)
 
     # Instruments: siggen applied and RF on, chamber heading for 40 °C, an ECA capture with markers
@@ -189,7 +197,7 @@ def main() -> int:
     shell.eca.setField("markerA", "0.5")
     shell.eca.setField("markerB", "1.75")
     pump(app, 400)
-    grab(app, args.out / "18_instruments.png")
+    grab(app, out / "18_instruments.png")
 
     # Advanced: a console session, a custom function run, a DUT control call with a hint, a memory diff
     shell.navigate("advanced")
@@ -201,7 +209,7 @@ def main() -> int:
         shell.pyConsole.execute()
     shell.pyConsole.setDraft("dut.dut_control.lpw.radio.GetRxStats()")
     pump(app, 600)
-    grab(app, args.out / "19_advanced_console.png")
+    grab(app, out / "19_advanced_console.png")
 
     functions = app.container.services.functions
     functions.create("read_rssi")
@@ -213,9 +221,9 @@ def main() -> int:
     shell.customFunctions.select(1)
     shell.customFunctions.run()
     pump(app, 600)
-    grab(app, args.out / "20_advanced_functions.png")
+    grab(app, out / "20_advanced_functions.png")
 
-    shell.advanced.setTab(2)
+    shell.navigate("dut_control")   # its own page; loads its method list when it shows
     pump(app, 600)
     dc = shell.dutControl
     dc.setFilter("StartTx")
@@ -229,16 +237,17 @@ def main() -> int:
     dc.execute()
     dc.setFilter("")
     pump(app, 600)
-    grab(app, args.out / "21_advanced_dut_control.png")
+    grab(app, out / "21_advanced_dut_control.png")
 
-    shell.advanced.setTab(3)
+    shell.navigate("advanced")
+    shell.advanced.setTab(2)   # Memory
     shell.memory.read()
     pump(app, 400)
     shell.memory.setField("writeAddress", "0x20000010")
     shell.memory.setField("writeValue", "0xCAFEF00D")
     app.container.services.memory.write(0x20000010, 0xCAFEF00D, 4)
     pump(app, 600)
-    grab(app, args.out / "22_advanced_memory.png")
+    grab(app, out / "22_advanced_memory.png")
 
     # A hardware error mid-run faults DUT 1; the top bar offers Recover. Recovered afterwards for the next shots.
     actions = app.container.services.actions
@@ -246,7 +255,7 @@ def main() -> int:
                                         "method_name": "SetPower", "params": {"power_dbm": 30}}])
     actions.run([failing.name])
     pump(app, 1500)
-    grab(app, args.out / "24_fault_recover.png")
+    grab(app, out / "24_fault_recover.png")
     app.container.services.connection.recover(1)
     actions.remove(failing.name)
     pump(app, 300)
@@ -259,17 +268,17 @@ def main() -> int:
     pump(app, 4000)
     shell.stationTests.selectResult(2)
     pump(app, 400)
-    grab(app, args.out / "25_tests.png")
+    grab(app, out / "25_tests.png")
 
     shell.state.toggleDarkMode()
     shell.navigate("advanced")
     shell.advanced.setTab(1)
     pump(app, 600)
-    grab(app, args.out / "23_advanced_functions_dark.png")
+    grab(app, out / "23_advanced_functions_dark.png")
     shell.navigate("registers")
     selection.select(catalog.register("BUFC.LPMODE"), by_user=True)
     pump(app, 600)
-    grab(app, args.out / "07_registers_dark.png")
+    grab(app, out / "07_registers_dark.png")
     app.shutdown()
     return 0
 

@@ -9,7 +9,12 @@ Item {
     readonly property bool windowShown: Window.visibility !== Window.Hidden
     readonly property Item overlay: Overlay.overlay
 
-    function handBack() { if (ActiveOverlay.current === overlay) ActiveOverlay.current = ActiveOverlay.home }
+    function handBack() {
+        if (ActiveOverlay.current === overlay)
+            ActiveOverlay.current = ActiveOverlay.home
+        if (!isHome)   // also when another window was in use: its dialogs must still move
+            ActiveOverlay.overlayClosed(overlay)
+    }
 
     onWindowActiveChanged: if (windowActive) ActiveOverlay.current = overlay
     // A pop-out closing hides at once but is destroyed later: hand dialogs back as soon as it hides

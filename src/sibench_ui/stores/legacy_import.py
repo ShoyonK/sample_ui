@@ -35,14 +35,16 @@ LEGACY_FOLDERS: Tuple[Tuple[str, str], ...] = ((".sirat/sessions", "sessions"),)
 
 
 def import_legacy_data(home: Path) -> List[str]:
-    """Copies SiRAT's saved files into home/.sibench, only on the first launch (no ~/.sibench yet).
+    """Copies SiRAT's saved files into home/.sibench, only on the first launch: while SiBench has saved none of
+    its own. (Not "while ~/.sibench doesn't exist": the daily logs and the demo backend's home live there too, and
+    both are made before this runs.)
 
     Returns what it copied, by its new name. A file that can't be copied is logged and skipped: the app then
     starts with that file's defaults, and the old file is still there to copy by hand.
     """
     home = Path(home)
     target = home / ".sibench"
-    if target.exists():
+    if any((target / new).exists() for _, new in LEGACY_FILES + LEGACY_FOLDERS):
         return []
     copied: List[str] = []
     for old, new in LEGACY_FILES + LEGACY_FOLDERS:

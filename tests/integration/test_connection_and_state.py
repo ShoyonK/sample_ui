@@ -89,3 +89,17 @@ def test_demo_data_never_overwrites_existing_settings(harness):
     harness.services.favorites.toggle("GPIO.LOCK")
     names = list(harness.services.favorites.names)
     assert harness.restart().services.favorites.names == names
+
+
+def test_hello_is_sent_again_when_the_station_comes_up_after_a_failed_start(harness):
+    """Found in review: with the station not up yet the startup's hello failed, and nothing asked again, so the
+    station's protocol stayed unknown. The first status from the station (it came up) sends hello again."""
+    harness.state.protocol = None
+    harness.fake.fail_next("sys.hello", ErrorCode.INTERNAL, "Can't reach the station")
+    connection = harness.services.connection
+    connection._hello_answered = False   # as at startup
+    connection.start()
+    harness.scheduler.run_pending()
+    assert harness.state.protocol is None
+    harness.connect_also(2)   # any status change from the station
+    assert harness.state.protocol is not None

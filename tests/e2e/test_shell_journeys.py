@@ -171,3 +171,29 @@ def test_chaos_with_the_real_window(running, qtbot, chaos_seed, request):
          after_step=lambda: ui.settle(CHAOS_STEP_MS),
          skip=(radio_diff,))      # it opens Windows' own file dialog, which waits for a person
 
+
+
+def test_the_connection_sheet_stays_beside_the_app_and_always_opens_again(running, qtbot):
+    """Found in review: a click outside closed the sheet without telling the ViewModel, and the Connection button
+    then did nothing (the ViewModel thought it was still open)."""
+    ui = Ui(running.app, qtbot)
+    vm = running.h.shell.connection
+    vm.openSheet()
+    sheet = ui.find("connectSheet")
+    ui.wait_for(lambda: sheet.property("opened"))
+    ui.click("nav_watch")                       # using the app beside it leaves it open
+    assert sheet.property("visible") and vm.sheetOpen
+    sheet.close()                               # however it closes (Escape too), the ViewModel hears of it
+    ui.wait_for(lambda: not sheet.property("visible"))
+    assert not vm.sheetOpen
+    vm.openSheet()
+    ui.wait_for(lambda: sheet.property("opened"))
+    vm.closeSheet()
+
+
+def test_pages_without_a_shortcut_dont_show_undefined(running, qtbot):
+    """Found in review: Tests, the 10th page, has no Ctrl+number and its tooltip ended in "· undefined"."""
+    ui = Ui(running.app, qtbot)
+    tips = {page: str(ui.find(f"nav_{page}").property("tip")) for page in PAGES if page != "settings"}
+    assert not [page for page, tip in tips.items() if "undefined" in tip]
+    assert tips["registers"].endswith("· Ctrl+1") and "·" not in tips["tests"]

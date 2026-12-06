@@ -13,7 +13,13 @@ Drawer {
     y: 48
     modal: false
     interactive: false
-    visible: vm.sheetOpen
+    // Non-modal so the app stays usable beside it: a click elsewhere doesn't close it, Escape does. However it
+    // closes, the ViewModel hears of it, or the next Connection click would find it "already open".
+    closePolicy: Popup.CloseOnEscape
+    readonly property bool shown: vm.sheetOpen
+    onShownChanged: shown ? open() : close()
+    Component.onCompleted: if (shown) open()
+    onClosed: if (vm.sheetOpen) vm.closeSheet()
     background: Item {}
 
     contentItem: ConnectSheetForm {

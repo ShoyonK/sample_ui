@@ -59,8 +59,8 @@ class InstrumentBench:
 
     # ---- activities ------------------------------------------------------------------------------------
 
-    def follow(self, activity_id: str, on_progress: Progress, on_done: Done) -> None:
-        self._activities.follow(activity_id, on_progress, on_done)
+    def follow(self, activity_id: str, instrument_id: str, on_progress: Progress, on_done: Done) -> None:
+        self._activities.follow(activity_id, on_progress, on_done, instrument_id=instrument_id)
 
     def abort(self, activity_id: str) -> Call[Any]:
         return self._gateway.abort_activity(activity_id)

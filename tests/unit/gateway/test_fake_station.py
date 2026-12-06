@@ -288,3 +288,39 @@ def test_a_station_restart_ends_everything_and_drops_every_dut():
     before = len(events)
     scheduler.advance(5000)                                  # nothing keeps ticking after the restart
     assert not [e for e in events[before:] if isinstance(e, (ActivityFinished, WatchValues))]
+
+
+# ---- found in review -------------------------------------------------------------------------------------
+
+def test_a_chamber_wait_with_no_hold_still_waits_until_the_reading_is_within_tolerance():
+    """hold_s=0 finished at once, however far the chamber was from its setpoint."""
+    scheduler, fake, events = _station_with_events()
+    fake.chamber_set_temp("chamber1", 80)          # from 23 °C: the fake ramps a few degrees a second
+    fake.chamber_wait_stable("chamber1", 0.5, 0, 600)
+    scheduler.advance(1000)
+    assert not [e for e in events if isinstance(e, ActivityFinished)]
+    scheduler.advance(120_000)
+    finished = [e for e in events if isinstance(e, ActivityFinished)]
+    assert len(finished) == 1 and finished[0].ok and abs(fake.bench.chamber_actual - 80) <= 0.5
+
+
+def test_an_eca_page_past_the_end_is_refused_and_keeps_the_capture():
+    """It answered with a negative count, and dropped the capture."""
+    from sibench_ui.models.station import CaptureSpec
+    scheduler, fake, events = _station_with_events()
+    fake.eca_capture("eca1", CaptureSpec(("PA_EN",), "immediate", duration_s=0.001))
+    scheduler.advance(10_000)
+    capture_id = next(e.result["capture_id"] for e in events if isinstance(e, ActivityFinished))
+    total = fake.bench.captures[capture_id].meta.sample_count
+    assert results(fake.eca_result(capture_id, total + 1, 10)) == [("err", ErrorCode.INVALID_PARAMS)]
+    assert capture_id in fake.bench.captures
+    assert results(fake.eca_result(capture_id, 0, total))[0][0] == "ok"
+
+
+def test_host_gpio_set_pin_takes_the_arguments_its_description_shows():
+    """SetPin took a hidden `dut` first, so the documented SetPin(port, pin, value) failed."""
+    _, fake, _ = _station_with_events()
+    assert results(fake.dut_control_invoke(1, "host.gpio.SetPin", ["A", 1, True], {}))[0][0] == "ok"
+    read = results(fake.dut_control_invoke(1, "host.gpio.ReadPin", ["A", 1], {}))
+    assert read[0][0] == "ok" and read[0][1].result_json is True
+    assert results(fake.dut_control_invoke(1, "host.gpio.SetPin", ["AB", 1, True], {}))[0][0] == "err"

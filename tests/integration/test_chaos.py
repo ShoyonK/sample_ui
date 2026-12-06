@@ -259,12 +259,14 @@ def test_a_drop_on_the_dut_you_are_not_viewing_opens_its_recovery(harness):
     assert harness.shell.recovery.visible and harness.shell.recovery.position == 2
 
 
-@pytest.mark.xfail(strict=True, reason="open question 1 in docs/CHAOS_TESTING.md: no watchdog yet")
 def test_a_lost_finished_event_does_not_leave_the_page_running(harness):
+    """The station shows the DUT idle again, so the run is over: once the finish has had time to arrive and
+    hasn't, the page stops running and says the result was lost."""
     harness.fake.swallow_next(ActivityFinished)
     harness.shell.sequences.run()
-    harness.scheduler.run_pending()
+    harness.scheduler.run_pending()   # runs the grace timer too (the timing is in tests/unit/gateway/test_activities.py)
     assert not harness.shell.sequences.running
+    assert any("result never arrived" in text for text in log_texts(harness))
 
 
 # ---- closing the app ------------------------------------------------------------------------------

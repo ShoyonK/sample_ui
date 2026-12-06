@@ -6,6 +6,7 @@ from __future__ import annotations
 import queue
 import socket
 import threading
+import time
 from typing import Any, Callable, List
 
 import pytest
@@ -122,6 +123,20 @@ def test_a_dropped_link_fails_pending_requests_then_reconnects_and_subscribes_ag
     h.pump(lambda: any(n.method == "registers.watch" and n.data["sub_id"] == raw["sub_id"] for n in h.notes))
 
 
+def test_a_watch_answered_after_its_client_left_is_ended(make):
+    """Found in review: a watch still being opened when its client left was kept for the gone client, and ran on
+    with nobody to unwatch it (the same for console sessions)."""
+    h = make()
+    h.link.open()
+    h.wait(h.send("dut.connect", pos=1, config_type="EFR32", config_file=""))
+    h.server_clock.run(lambda: h.fake.set_latency("registers.watch", 300))
+    h.send("registers.watch", pos=1, names=["BUFC.LPMODE"], interval_s=0.1)
+    h.server.drop_connections()
+    asked = time.monotonic()
+    h.pump(lambda: time.monotonic() - asked > 0.6)   # the station answers the watch after the client has gone
+    assert h.server_clock.run(lambda: dict(h.fake.fake_registers.watches)) == {}
+
+
 def test_a_station_that_starts_late_is_connected_to_when_it_comes_up(make):
     h = make(listen=False)
     h.link.start()
@@ -135,6 +150,47 @@ def test_a_station_that_starts_late_is_connected_to_when_it_comes_up(make):
     raw, error = h.wait(h.send("sys.status"))
     assert error is None and raw["release_id"]
     assert h.kinds().count(UNREACHABLE) == 1   # said once, not on every retry
+
+
+def test_a_subscribe_lost_before_a_late_station_came_up_is_sent_once_it_does(make):
+    """Found in review: the startup's subscribe failed with the first attempt, and the first open didn't count as
+    a reconnect, so nothing subscribed again and no event ever arrived."""
+    h = make(listen=False)
+    h.link.start()
+    failed: list = []
+    h.link.subscribe(["watch"], 5000, lambda raw, error: failed.append(error))
+    h.pump(lambda: failed)
+    assert failed[0] is not None
+    h.serve()
+    h.pump(lambda: h.link.state == OPEN)
+    opened = [c for c in h.changes if c.kind == OPENED][-1]
+    assert (opened.reconnect, opened.resync) == (False, True)   # first open, but the owner must refetch
+    h.wait(h.send("dut.connect", pos=1, config_type="EFR32", config_file=""))
+    raw, _ = h.wait(h.send("registers.watch", pos=1, names=["BUFC.LPMODE"], interval_s=0.1))
+    h.pump(lambda: any(n.method == "registers.watch" and n.data["sub_id"] == raw["sub_id"] for n in h.notes))
+
+
+def test_a_request_refused_while_waiting_to_retry_makes_the_first_open_resync(make):
+    """Found in review: only requests held while connecting counted as lost, so a status asked for between
+    attempts was never fetched again once the station came up."""
+    h = make(listen=False)
+    h.link.start()
+    h.pump(lambda: h.link.state == WAITING)
+    h.link._lost_requests = False            # whatever the first attempt held is not what this test is about
+    _, error = h.wait(h.send("sys.status"))
+    assert error is not None
+    h.serve()
+    h.pump(lambda: h.link.state == OPEN)
+    opened = [c for c in h.changes if c.kind == OPENED][-1]
+    assert (opened.reconnect, opened.resync) == (False, True)
+
+
+def test_a_first_open_with_nothing_lost_needs_no_resync(make):
+    h = make()
+    h.link.open()
+    h.pump(lambda: h.link.state == OPEN)
+    opened = [c for c in h.changes if c.kind == OPENED][-1]
+    assert (opened.reconnect, opened.resync) == (False, False)
 
 
 def test_requests_made_while_connecting_are_sent_once_the_link_is_up(make):

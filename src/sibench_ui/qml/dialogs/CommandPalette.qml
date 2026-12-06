@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQml 2.15
 import QtQuick.Layouts 1.15
 import "../theme"
 import "../components"
@@ -12,7 +13,12 @@ Popup {
     readonly property var kindTones: ({ register: "ok", page: "info", action: "warn", sequence: "split" })
     readonly property var monoKinds: ["register", "action", "sequence"]   // names shown in the code font
 
-    parent: Overlay.overlay
+    // Ctrl+K works in every window (an application shortcut): open in the one in use, like the dialogs
+    Binding on parent {
+        when: !palette.visible
+        value: ActiveOverlay.current || palette.Overlay.overlay
+        restoreMode: Binding.RestoreNone
+    }
     visible: vm.isOpen
     modal: true
     dim: true

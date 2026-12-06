@@ -166,3 +166,38 @@ def test_a_dialog_open_in_a_pop_out_moves_to_the_main_window_when_the_pop_out_cl
     ui.wait_for(lambda: alert.property("parent").window() is ui.window)
     assert alert.property("visible")
 
+
+
+@pytest.mark.req("ui.popout")
+def test_a_dialog_in_a_pop_out_closed_while_the_main_window_is_in_use_moves_too(running, qtbot):
+    """Found in review: with the main window in use when the pop-out closed, nothing moved the dialog, which
+    stayed open in the hidden window and blocked every later dialog."""
+    from sibench_ui.models.dialogs import Alert
+    ui = Ui(running.app, qtbot)
+    running.h.shell.windows.open("page", "dumps")
+    window = ui.wait_for_popout("page:dumps", "takeDumpButton")
+    ui.activate("page:dumps")
+    running.h.container.interactions.alert(Alert("Station busy", "Try again in a moment.", "warning"))
+    alert = ui.find("alertDialog")
+    ui.wait_for(lambda: alert.property("opened") and alert.property("parent").window() is window)
+    ui.window.requestActivate()                                  # the user goes back to the main window
+    qtbot.waitUntil(ui.window.isActive, timeout=WAIT_MS)
+    running.h.shell.windows.close("page:dumps")                  # and closes the pop-out from there
+    ui.wait_for(lambda: alert.property("parent").window() is ui.window)
+    assert alert.property("visible")
+
+
+@pytest.mark.req("plan.palette")
+def test_ctrl_k_in_a_pop_out_opens_the_palette_there(running, qtbot):
+    """Found in review: the palette always opened in the main window, behind the pop-out."""
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtTest import QTest
+    ui = Ui(running.app, qtbot)
+    running.h.shell.windows.open("page", "dumps")
+    ui.wait_for_popout("page:dumps", "takeDumpButton")
+    window = ui.activate("page:dumps")
+    QTest.keyClick(window, Qt.Key_K, Qt.ControlModifier)
+    palette = ui.find("commandPalette")
+    ui.wait_for(lambda: palette.property("opened"))
+    assert palette.property("parent").window() is window
+    running.h.shell.palette.close()

@@ -42,6 +42,7 @@ from sibench_ui.models.station import (ApiTree, CallLate, CapturePage, CaptureSp
                                      StationTest, StatusChanged, WriteResult)
 
 DEFAULT_TIMEOUT_S = 5.0
+PROBE_MARGIN_S = 2.0   # on top of a probe's own timeout: the station's time to answer once the DUT has
 
 __all__ = ["ApiStationGateway", "IDLE", "CONNECTING", "OPEN", "WAITING", "CLOSED"]
 
@@ -110,6 +111,9 @@ class ApiStationGateway:
             self._timed_out.clear()   # request ids start again on a new connection
             if change.reconnect:
                 self._log("success", f"Reconnected to the station at {self.address}")
+            elif change.resync:
+                self._log("success", f"Connected to the station at {self.address}")
+            if change.resync:   # also a first open after the startup's status call failed while it was unreachable
                 self._refetch_status()
 
     def _log(self, level: str, text: str) -> None:
@@ -120,8 +124,10 @@ class ApiStationGateway:
 
     # ---- requests ----------------------------------------------------------------------------------------
 
-    def _call(self, attr: str, *args: Any) -> Call:
+    def _call(self, attr: str, *args: Any, timeout_s: Optional[float] = None) -> Call:
+        """timeout_s: for a call that says itself how long it may take (dut.probe); otherwise self.timeout_s."""
         method = BY_ATTR[attr]
+        timeout_ms = int((self.timeout_s if timeout_s is None else max(self.timeout_s, timeout_s)) * 1000)
         params = {p.wire: encode(a) for p, a in zip(method.method.params, args)}
         call: Call = Call()
 
@@ -132,9 +138,9 @@ class ApiStationGateway:
                 self._note_timeout(method, error)
                 call.reject(error)
         if attr == "subscribe":
-            self._link.subscribe(params["topics"], int(self.timeout_s * 1000), done)
+            self._link.subscribe(params["topics"], timeout_ms, done)
         else:
-            self._link.request(method.method.wire, params, int(self.timeout_s * 1000), done)
+            self._link.request(method.method.wire, params, timeout_ms, done)
         return call.map(lambda raw: self._decode_result(method, raw))
 
     @staticmethod
@@ -210,7 +216,8 @@ class ApiStationGateway:
         return self._call("disconnect_dut", position)
 
     def probe(self, position: int, rpc: Optional[RpcAddress], timeout_s: float) -> Call[ProbeResult]:
-        return self._call("probe", position, rpc, timeout_s)
+        # the probe waits up to timeout_s for the DUT (up to 300 s): give the station that, plus time to answer
+        return self._call("probe", position, rpc, timeout_s, timeout_s=timeout_s + PROBE_MARGIN_S)
 
     def load_phy(self, position: int, phy: PhySpec) -> Call[LoadPhyResult]:
         return self._call("load_phy", position, phy)

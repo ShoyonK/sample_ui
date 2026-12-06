@@ -175,12 +175,13 @@ class ServiceContainer:
         watch = WatchService(self.gateway, self.state, catalog, registers, self.stores.watch_list, errors)
         logger = DataLoggerService(self.gateway, self.state, catalog, annotations, self.stores.data_logger, errors,
                                    self.scheduler)
-        activities = ActivityTracker(self.gateway)
+        activities = ActivityTracker(self.gateway, self.scheduler)
         actions = ActionService(self.stores.actions, self.gateway, self.state, activities, errors, log,
                                 self.stores.custom_functions)
         sequences = SequenceService(self.stores.sequences, actions, self.gateway, self.state, activities, errors, log)
         station_tests = StationTestService(self.gateway, self.state, activities, errors, log, self.scheduler)
         hardware = HardwareConfigService(self.stores.hardware_config, self.gateway, self.state, log)
+        connection.station_answered.connect(hardware.apply_timeout)   # req 32: the saved timeout holds from launch
         transfer = SettingsTransfer(self.stores, self.reload_user_data, log)
         dumps = DumpService(self.dumps_dir, catalog, registers, log)
         phy = PhyService(connection, self.state, actions)

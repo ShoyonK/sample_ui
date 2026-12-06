@@ -65,10 +65,11 @@ class EcaService(InstrumentService):
         def started(activity_id: str) -> None:
             self.activity = activity_id
             self.progress_text = "Starting"
-            self._bench.follow(activity_id, self._progress, self._finished)
+            self._bench.follow(activity_id, instrument_id, self._progress, self._finished)
             self.changed.emit()
 
-        return self._gateway.eca_capture(self.instrument_id, spec).then(
+        instrument_id = self.instrument_id
+        return self._gateway.eca_capture(instrument_id, spec).then(
             started, lambda e: self._errors.present(e, "Start capture"))
 
     def abort(self) -> None:

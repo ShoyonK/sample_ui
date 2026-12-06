@@ -88,8 +88,9 @@ def test_hardware_inputs_are_validated_and_save_is_disabled(harness):
     assert set(hw.errors) == {"host", "port", "timeout", "position"}
     assert hw.errors["port"] == "Port must be between 1 and 65535"
     assert hw.canSave is False
+    sent = len(harness.fake.calls_to("dut.set_rpc_timeout"))   # the saved timeout went out at launch
     hw.save()
-    assert harness.fake.calls_to("dut.set_rpc_timeout") == []
+    assert len(harness.fake.calls_to("dut.set_rpc_timeout")) == sent
 
 
 @pytest.mark.req("32.save")
@@ -190,6 +191,22 @@ def test_with_the_override_test_connection_uses_the_address(harness):
     call = harness.fake.calls_to("dut.probe")[-1]
     assert call.params["rpc"] == RpcAddress("192.168.1.50", 10005)
     assert "192.168.1.50:10005" in hw.statusText
+
+
+def test_the_saved_timeout_is_applied_at_launch_not_only_on_save(qapp, tmp_path):
+    """Found in review: the station kept its default until the user pressed Save again."""
+    from sibench_ui.stores.demo_data import seed_demo_data
+    from sibench_ui.stores.json_store import UserStores
+    from support import Harness
+    stores = UserStores.in_home(tmp_path)
+    seed_demo_data(stores)
+    stores.hardware_config.save({**stores.hardware_config.load(), "rpc_timeout": 30})
+    h = Harness(tmp_path, seed=False)
+    try:
+        h.scheduler.run_pending()
+        assert h.fake.rpc_timeout_s == 30
+    finally:
+        h.close()
 
 
 def test_an_unreachable_override_reports_a_timeout(harness):

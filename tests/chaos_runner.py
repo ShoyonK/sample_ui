@@ -4,7 +4,8 @@ Plays random user steps against the real container and fake station, with faults
 the invariants every few steps once things have settled. Everything comes from one random.Random(seed), so a
 failing seed replays exactly: `uv run pytest -m chaos --chaos-seed N`.
 
-Faults left out on purpose: losing an `activity.finished` (no watchdog yet, open question 1).
+A lost `activity.finished` is one of the faults: once the station shows the owner idle, the app ends the
+activity itself (gateway/activities.py). A run that never ends on the station is open question 1, so not a fault.
 """
 
 from __future__ import annotations
@@ -307,9 +308,14 @@ def duplicate_event(run: Run) -> str:
     return f"FAULT next {kind.__name__} arrives twice"
 
 
+def lose_finish(run: Run) -> str:
+    run.h.fake.swallow_next(ActivityFinished)
+    return "FAULT next ActivityFinished is lost"
+
+
 FAULTS: List[Tuple[Callable[[Run], str], int]] = [
     (drop_dut, 3), (drop_instrument, 2), (restart_station, 1), (fail_next, 3), (time_out_next, 2),
-    (slow_down, 2), (duplicate_event, 2),
+    (slow_down, 2), (duplicate_event, 2), (lose_finish, 1),
 ]
 VISIBLE_FAULTS = {drop_dut, drop_instrument, restart_station}   # each must show up in the log at once
 

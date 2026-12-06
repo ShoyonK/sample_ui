@@ -99,10 +99,11 @@ class ChamberService(InstrumentService):
         def started(activity_id: str) -> None:
             self.wait_activity = activity_id
             self.wait_text = "Waiting for the chamber to settle"
-            self._bench.follow(activity_id, self._progress, self._finished)
+            self._bench.follow(activity_id, instrument_id, self._progress, self._finished)
             self.changed.emit()
 
-        return self._gateway.chamber_wait_stable(self.instrument_id, tolerance_c, hold_s).then(
+        instrument_id = self.instrument_id
+        return self._gateway.chamber_wait_stable(instrument_id, tolerance_c, hold_s).then(
             started, lambda e: self._errors.present(e, "Wait for stable"))
 
     def abort_wait(self) -> None:

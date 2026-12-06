@@ -211,11 +211,12 @@ class SequenceService:
 
         self.current = SequenceRun(name, steps, running=True, message="Starting…")
         self.progress.emit()
+        position = self._state.position
 
         def started(activity_id: str) -> None:
             if self.current:
                 self.current.activity_id = activity_id
-                self._activities.follow(activity_id, self._progress, self._finished)
+                self._activities.follow(activity_id, self._progress, self._finished, position=position)
 
         def failed(error: ApiError) -> None:
             if self.current:
@@ -224,7 +225,7 @@ class SequenceService:
             self._errors.present(error, f"Run {name}")
             self.progress.emit()
 
-        return self._gateway.run_sequence(self._state.position, ops, True).then(started, failed)
+        return self._gateway.run_sequence(position, ops, True).then(started, failed)
 
     def abort(self) -> None:
         if self.current and self.current.activity_id and self.current.running:

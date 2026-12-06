@@ -120,6 +120,14 @@ def test_a_dropped_link_disconnects_each_dut_then_resyncs_the_status(connected):
     assert connected.of(StatusChanged)[-1].status.positions[0].dut_connected   # the station kept the DUT
 
 
+def test_a_probe_gets_its_own_timeout_not_the_general_one(gui):
+    """Found in review: a probe allowed 30 s was cut off at the general call timeout (5 s)."""
+    gui.client.timeout_s = 0.3
+    gui.server_clock.run(lambda: gui.fake.set_latency("dut.probe", 700))
+    result = gui.result(gui.client.probe(1, None, 1.0))
+    assert result.ok
+
+
 def test_call_late_is_decoded_with_the_method_that_timed_out(connected):
     connected.server_clock.run(lambda: connected.fake.time_out_next("registers.write", late_ms=200))
     error = connected.error(connected.client.write_register(1, "BUFC.LPMODE", 1))

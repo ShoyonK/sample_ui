@@ -33,6 +33,11 @@ Popup {
             if (popup.visible && ActiveOverlay.current && (!win || !win.visible))
                 popup.parent = ActiveOverlay.current
         }
+        // Its pop-out closed while the user was in another window, so `current` didn't change
+        function onOverlayClosed(overlay) {
+            if (popup.visible && popup.parent === overlay)
+                popup.parent = ActiveOverlay.current || ActiveOverlay.home
+        }
     }
     modal: true
     dim: true

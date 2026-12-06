@@ -9,7 +9,9 @@ NavRailForm {
         pageKey: modelData.key
         iconName: modelData.icon
         label: modelData.label
-        tip: modelData.title + (modelData.ready ? "" : " (planned)") + " · " + app.palette.shortcutMap["page:" + modelData.key]
+        // Ctrl+1..9 run out before the last pages: those show no shortcut rather than "undefined"
+        readonly property string shortcut: app.palette.shortcutMap["page:" + modelData.key] || ""
+        tip: modelData.title + (modelData.ready ? "" : " (planned)") + (shortcut ? " · " + shortcut : "")
         ready: modelData.ready
         current: app.currentPage === modelData.key
         poppedOut: popped(modelData.key)

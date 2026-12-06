@@ -9,8 +9,9 @@
   refetch sys.status).
 
 What it tells its owner (`on_change`): the station couldn't be reached (once per reason, not on every retry),
-the link was lost, or it opened (`reconnect` true when it had been open before; the owner refetches what it
-shows). Results are raw JSON; checking them against the protocol's types is the owner's (station_protocol).
+the link was lost, or it opened (`reconnect` true when it had been open before; `resync` true when that, or when
+requests made before it opened were failed: the owner refetches what it shows). The topics last subscribed to are
+asked for again on every open that doesn't already send them. Results are raw JSON; checking them against the protocol's types is the owner's (station_protocol).
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ class LinkChange:
     kind: str                 # UNREACHABLE, LOST or OPENED
     reason: str = ""          # why (UNREACHABLE, LOST)
     reconnect: bool = False   # OPENED after having been open before
+    resync: bool = False      # OPENED after a reconnect, or after requests made before it were failed
 
 
 class _NoTimer:
@@ -83,6 +85,7 @@ class Link:
         self._was_open = False                        # a later open is a reconnect
         self._topics: Optional[List[str]] = None      # what subscribe() last asked for
         self._held: List[_Held] = []
+        self._lost_requests = False                   # a request failed before the link opened (startup's too)
         self._last_seq = 0
         self._heartbeat_pending = False
         self._conn = self._new_connection()
@@ -142,14 +145,16 @@ class Link:
         self._retry_s = self._retry_first_s
         self._last_seq = 0
         reconnect, self._was_open = self._was_open, True
+        resync, self._lost_requests = reconnect or self._lost_requests, False
         held, self._held = self._held, []
         for h in held:
             h.deadline.cancel()
             self._conn.request(h.method, h.params, h.timeout_ms, h.done)
-        if reconnect and self._topics is not None:
+        # On a reconnect, or a first open after the startup's own subscribe failed, nobody else asks again
+        if self._topics is not None and not any(h.method == "sys.subscribe" for h in held):
             self._conn.request("sys.subscribe", {"topics": self._topics}, HEARTBEAT_TIMEOUT_MS, lambda *_: None)
         if self.state == OPEN:   # sending those can find the connection already gone (LOST has been said)
-            self._on_change(LinkChange(OPENED, reconnect=reconnect))
+            self._on_change(LinkChange(OPENED, reconnect=reconnect, resync=resync))
 
     def _wait_and_retry(self) -> None:
         self.state = WAITING
@@ -183,6 +188,7 @@ class Link:
 
     def _fail_held(self, reason: str) -> None:
         held, self._held = self._held, []
+        self._lost_requests = self._lost_requests or bool(held)
         for h in held:
             h.deadline.cancel()
             h.done(None, ApiError(ErrorCode.INTERNAL, reason))
@@ -198,6 +204,8 @@ class Link:
             held.deadline = self._timers.later(timeout_ms + GRACE_MS, lambda: self._post(lambda: self._expire(held)))
             self._held.append(held)
         else:
+            if self.state != CLOSED:   # refused between attempts: the next open must resync for it too
+                self._lost_requests = True
             done(None, ApiError(ErrorCode.INTERNAL, self.reason or "Not connected to the station"))
 
     def subscribe(self, topics: List[str], timeout_ms: int, done: Done) -> None:
@@ -208,6 +216,7 @@ class Link:
     def _expire(self, held: _Held) -> None:
         if held in self._held:
             self._held.remove(held)
+            self._lost_requests = True
             held.done(None, ApiError(ErrorCode.TIMEOUT, f"Still connecting to the station; {held.method} wasn't sent",
                                      {"still_running": False, "client_side": True}))
 

@@ -222,7 +222,7 @@ class FakeBench:
             self._progress(activity, min(held, total), total,
                            f"{self.chamber_actual:.1f} °C, target {self.chamber_target:g} °C, "
                            f"stable for {held} of {total} s")
-            if held >= hold_s:
+            if within and held >= hold_s:   # hold_s 0: stable as soon as it's within tolerance, not at once
                 self._log("success", f"Chamber stable at {self.chamber_target:g} °C")
                 self._finish(activity, True, result={"actual_c": round(self.chamber_actual, 2)})
             elif elapsed >= timeout_s:
@@ -278,6 +278,8 @@ class FakeBench:
         total = capture.meta.sample_count
         if offset < 0 or count <= 0:
             raise ApiError(ErrorCode.INVALID_PARAMS, "offset must be at least 0 and count positive")
+        if offset > total:   # past the end: a negative page would also drop the capture
+            raise ApiError(ErrorCode.INVALID_PARAMS, f"offset {offset} is past the capture's {total} samples")
         end = min(total, offset + count)
         channels = {name: base64.b64encode(samples[offset:end].tobytes()).decode("ascii")
                     for name, samples in capture.samples.items()}

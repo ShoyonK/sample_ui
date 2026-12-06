@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional, Protocol, Tuple
 
+from sibench_ui.core.observable import Event
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.gateway.call import Call
@@ -31,18 +32,27 @@ class ConnectionService:
         self._errors = errors
         self._log = log
         self._last_config: Dict[int, Tuple[str, str, Optional[RpcAddress]]] = {}
+        self._hello_answered = False
+        self.station_answered = Event()   # the first sys.hello answer: the station is up (applies saved settings)
         gateway.events.connect(self._on_event)
 
     def start(self) -> Call:
-        """sys.hello + subscribe + status, as the client does on (re)connect to the service."""
-        self._gateway.hello().then(self._on_hello)
+        """sys.hello + subscribe + status, as the client does on (re)connect to the service. When the station
+        isn't up yet the gateway resubscribes and sends a fresh status once it is; hello is sent again then."""
+        self._say_hello()
         self._gateway.subscribe(["status", "activity", "watch", "log"])
         return self.refresh_status()
 
+    def _say_hello(self) -> None:
+        self._gateway.hello().then(self._on_hello)
+
     def _on_hello(self, hello: Dict[str, Any]) -> None:
+        first, self._hello_answered = not self._hello_answered, True
         self._state.release_id = hello.get("release_id", self._state.release_id)
         self._state.protocol = hello.get("protocol")
         self._state.changed.emit()
+        if first:
+            self.station_answered.emit()
 
     def refresh_status(self) -> Call:
         return self._gateway.status().then(self._state.apply_status)
@@ -149,6 +159,8 @@ class ConnectionService:
     def _on_event(self, event: object) -> None:
         if isinstance(event, StatusChanged):
             self._state.apply_status(event.status)
+            if not self._hello_answered:   # the station came up after the startup's hello failed
+                self._say_hello()
         elif isinstance(event, DutDisconnected):
             self._log.error(f"DUT {event.position} disconnect detected ({event.cause})")
             self._state.mark_disconnected(event.position, event.cause, event.detected_by)

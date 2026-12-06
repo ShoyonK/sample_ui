@@ -70,6 +70,11 @@ class HardwareConfigService:
         self.config_changed.emit()
         return self._gateway.set_rpc_timeout(config.rpc_timeout)
 
+    def apply_timeout(self) -> Call:
+        """Sends the saved RPC timeout to the station: once it's up, so the saved value holds from the start and
+        not only after the next Save."""
+        return self._gateway.set_rpc_timeout(self.config.rpc_timeout)
+
     def test_connection(self, config: HardwareConfig) -> Call:
         """Req 32: can the DUT's RPC server be reached? dut.probe never connects or drops a connection, so testing
         a position that's in use is safe. Resolves to a message; rejects with ApiError, or with a TIMEOUT-coded

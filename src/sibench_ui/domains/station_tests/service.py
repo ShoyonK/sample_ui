@@ -101,7 +101,7 @@ class StationTestService:
 
         def started(activity_id: str) -> None:
             run.activity_id = activity_id
-            self._activities.follow(activity_id, self._on_progress, self._on_finished)
+            self._activities.follow(activity_id, self._on_progress, self._on_finished, position=run.position)
             self._ticker = self._scheduler.every(500, self.progress.emit)
 
         def failed(error: ApiError) -> None:

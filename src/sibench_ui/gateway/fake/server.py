@@ -218,6 +218,8 @@ class FakeStationServer:
             if deadline is not None:
                 deadline.cancel()
             self._track(conn, method, args, result)
+            if not conn.open:   # the client left while this was out: end what it opened, or nobody ever will
+                self._release(conn)
             if late and request.id is not None:
                 self._send_event(conn, CallLate(request.id, True, self._result(method, result)))
             else:
