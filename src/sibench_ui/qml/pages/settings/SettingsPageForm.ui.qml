@@ -16,6 +16,10 @@ ScrollView {
     contentWidth: availableWidth
 
     property alias darkModeBox: darkModeBox
+    property alias zoomOutButton: zoomOutButton
+    property alias zoomPercentLabel: zoomPercentLabel
+    property alias zoomInButton: zoomInButton
+    property alias zoomResetButton: zoomResetButton
     property alias autoReadBox: autoReadBox
     property alias confirmBox: confirmBox
     property alias secureBox: secureBox
@@ -51,6 +55,54 @@ ScrollView {
                         Layout.margins: Theme.s4
                         spacing: 14
                         AppCheckBox { id: darkModeBox; objectName: "darkModeBox"; text: "Dark mode" }
+                        RowLayout {
+                            spacing: Theme.s2
+                            Row {
+                                spacing: 6
+                                Icon { name: "textSize"; size: 14; anchors.verticalCenter: parent.verticalCenter }
+                                Text {
+                                    text: "Zoom"
+                                    font.pixelSize: Theme.fontSm
+                                    color: Theme.textPrimary
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                            AppButton {
+                                id: zoomOutButton
+                                objectName: "zoomOutButton"
+                                text: "−"
+                                small: true
+                                tip: "Zoom out · Ctrl+-"
+                                Accessible.name: "Zoom out"
+                            }
+                            Text {
+                                id: zoomPercentLabel
+                                objectName: "zoomPercentLabel"
+                                text: "100%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.fontSm
+                                font.weight: Font.DemiBold
+                                color: Theme.textPrimary
+                                horizontalAlignment: Text.AlignHCenter
+                                Layout.minimumWidth: 44
+                            }
+                            AppButton {
+                                id: zoomInButton
+                                objectName: "zoomInButton"
+                                text: "+"
+                                small: true
+                                tip: "Zoom in · Ctrl+="
+                                Accessible.name: "Zoom in"
+                            }
+                            AppButton {
+                                id: zoomResetButton
+                                objectName: "zoomResetButton"
+                                text: "Reset"
+                                small: true
+                                variant: "ghost"
+                                tip: "Reset zoom to 100% · Ctrl+0"
+                            }
+                        }
                         AppCheckBox { id: autoReadBox; objectName: "autoReadBox"; text: "Auto-read register on click" }
                         AppCheckBox { id: confirmBox; objectName: "confirmCriticalBox"; text: "Confirm writes to critical peripherals (CMU, EMU, MSC, SMU)" }
                         AppCheckBox { id: secureBox; objectName: "showSecureBox"; text: "Show peripherals with _NS/_S" }

@@ -4,23 +4,35 @@ import "../components"
 
 Rectangle {
     id: root
-    implicitWidth: 68
+    implicitWidth: Math.max(68, Theme.px(76))
+    clip: true
     color: Theme.surface
 
     property alias pagesRepeater: pagesRepeater
     property alias settingsButton: settingsButton
 
-    Column {
+    Flickable {
         anchors.top: parent.top
+        anchors.bottom: settingsButton.top
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.topMargin: Theme.s2
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 2
+        anchors.bottomMargin: Theme.s1
+        clip: true
+        contentHeight: navColumn.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
 
-        Repeater {
-            id: pagesRepeater
-            model: ["registers", "watch", "actions", "sequences"]
-            delegate: NavButton {
-                pageKey: modelData
+        Column {
+            id: navColumn
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 2
+
+            Repeater {
+                id: pagesRepeater
+                model: ["registers", "watch", "actions", "sequences"]
+                delegate: NavButton {
+                    pageKey: modelData
+                }
             }
         }
     }

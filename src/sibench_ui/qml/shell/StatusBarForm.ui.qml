@@ -4,13 +4,14 @@ import "../theme"
 
 Rectangle {
     id: root
-    implicitHeight: 26
+    implicitHeight: Math.max(26, Theme.px(26))
     color: Theme.surface
 
     property alias messageLabel: messageLabel
     property alias backendLabel: backendLabel
     property alias releaseLabel: releaseLabel
     property alias activityLabel: activityLabel
+    property alias zoomLabel: zoomLabel
 
     Rectangle {
         anchors.left: parent.left
@@ -54,6 +55,14 @@ Rectangle {
             id: activityLabel
             text: "Activity idle"
             font.family: Theme.fontUi
+            font.pixelSize: Theme.fontXs
+            color: Theme.textMuted
+        }
+        Text {
+            id: zoomLabel
+            objectName: "statusZoom"
+            text: "100%"
+            font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
         }

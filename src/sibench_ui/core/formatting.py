@@ -48,7 +48,18 @@ def parse_seconds(text: str) -> Optional[float]:
         return None
 
 
-def format_field(value: int) -> str:
+def format_field(value: int, fmt: ValueFormat = ValueFormat.HEX, width: int = 1) -> str:
+    """Formats a register field value in the selected Hex/Dec/Bin display format."""
+    if fmt == ValueFormat.DEC:
+        return str(value)
+    if fmt == ValueFormat.BIN:
+        digits = f"{value:0{max(1, width)}b}"
+        if len(digits) <= 4:
+            return "0b" + digits
+        rem = len(digits) % 4
+        head = [digits[:rem]] if rem else []
+        groups = head + [digits[i:i + 4] for i in range(rem, len(digits), 4)]
+        return "0b" + "_".join(groups)
     return f"0x{value:X}"
 
 

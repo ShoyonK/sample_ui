@@ -50,6 +50,7 @@ class WatchListViewModel(BaseViewModel):
         self._selection = RowSelection()
         self._live = False
         self._interval_text = "1.0"
+        self._widest_value = ""
         watch.updated.connect(self._rebuild)
         annotations.changed.connect(self._rebuild)
         prefs.changed.connect(lambda _: self._rebuild())  # req 18: format follows main window
@@ -57,6 +58,7 @@ class WatchListViewModel(BaseViewModel):
 
     live = qprop(bool, "_live", changed)
     intervalText = qprop(str, "_interval_text", changed)
+    widestValue = qprop(str, "_widest_value", changed)
 
     @pyqtProperty(bool, notify=changed)
     def large(self) -> bool:
@@ -81,11 +83,14 @@ class WatchListViewModel(BaseViewModel):
         fmt = self._prefs.value.format
         self._selection.keep_only(i.name for i in self._watch.items)
         rows = []
+        widest = ""
         for item in self._watch.items:
             enum = item.field.enum_for(item.value) if (item.field and item.value is not None) else None
             access = item.field.access if item.field else item.register.access
             width = item.field.width if item.field else item.register.width
             value_text = format_value(item.value, fmt, width) if item.value is not None else "—"
+            if len(value_text) > len(widest):
+                widest = value_text
             rows.append({
                 "name": item.name,
                 "valueText": value_text,
@@ -95,7 +100,7 @@ class WatchListViewModel(BaseViewModel):
                 "writable": access.writable, "selected": item.name in self._selection,
             })
         self._model.set_items(rows)
-        self._update_always(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}")
+        self._update_always(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}", widest_value=widest)
 
     def _selected_names(self) -> List[str]:
         return [i.name for i in self._watch.items if i.name in self._selection]

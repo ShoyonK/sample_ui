@@ -84,16 +84,16 @@ QtObject {
     readonly property int s6: 24
     readonly property int radius: 8
     readonly property int radiusSm: 6
-    readonly property int rowHeight: 28
-    readonly property int headerHeight: 44
+    readonly property int rowHeight: Math.max(28, px(28))
+    readonly property int headerHeight: Math.max(44, px(44))
 
     readonly property string fontUi: "Segoe UI"
     readonly property string fontMono: "Consolas"
     readonly property string fontIcons: "Segoe MDL2 Assets"
 
-    // One knob for every text and icon size in the app. 1.0 = the original design;
-    // 130/175 makes text look like Windows 130% scaling on a 175% display.
-    property real fontScale: 130 / 175
+    // One knob for every text and icon size in the app. Bound to Preferences.font_scale in Main.qml
+    // (1.0 = 100%, 0.7..1.5 in 10% steps).
+    property real fontScale: 1.0
     function px(size) { return Math.max(7, Math.round(size * fontScale)) }
 
     readonly property int fontTiny: px(10)      // bit numbers

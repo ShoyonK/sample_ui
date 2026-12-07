@@ -10,7 +10,7 @@ Rectangle {
 
     objectName: "favorite_" + model.fullName
     width: ListView.view ? ListView.view.width : 180
-    height: 42
+    height: Math.max(42, Theme.px(42))
     radius: Theme.radiusSm
     color: hover.hovered ? Theme.surface2 : "transparent"
 
@@ -33,23 +33,31 @@ Rectangle {
 
     Row {
         anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: Theme.s2
+        anchors.rightMargin: Theme.s2
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.s2
         Icon {
+            id: starIcon
             name: "starFilled"
             size: 13
             color: Theme.warnFg
             anchors.verticalCenter: parent.verticalCenter
         }
         Column {
+            width: Math.max(0, parent.width - starIcon.width - parent.spacing)
             Text {
+                width: parent.width
+                elide: Text.ElideRight
                 text: model.fullName
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontSm
                 color: Theme.textPrimary
             }
             Text {
+                width: parent.width
+                elide: Text.ElideRight
                 text: model.address
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontXs

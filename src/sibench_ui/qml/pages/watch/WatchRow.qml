@@ -13,12 +13,12 @@ Rectangle {
     signal loggerRequested()
     property bool large: false   // bench density: values big enough to read from a step back
     readonly property int valueSize: large ? Theme.fontXl : Theme.fontSm
-    property var columns   // the panel's column table, shared with its header
-    readonly property real unit: (ListView.view ? ListView.view.width : 1100) - columns.reserve
+    property var columnWidths    // pixel widths computed by WatchListPanelForm and shared with its header
+    property real rowWidth: 1100
 
     objectName: "watchRow_" + model.name
-    width: ListView.view ? ListView.view.width : 1100
-    height: large ? 64 : 38
+    width: rowWidth
+    height: large ? Math.max(64, Theme.px(64)) : Math.max(38, Theme.px(38))
     color: Theme.rowColor(model.selected, area.containsMouse)
 
     MouseArea {
@@ -48,48 +48,57 @@ Rectangle {
         height: parent.height
 
         Text {
-            width: row.unit * row.columns.name; height: parent.height
+            width: row.columnWidths.name; height: parent.height
+            rightPadding: 6
             text: model.name
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             font.family: Theme.fontMono; font.pixelSize: row.large ? Theme.fontMd : Theme.fontSm; color: Theme.textPrimary
         }
         Rectangle {
-            width: row.unit * row.columns.value; height: parent.height
+            width: row.columnWidths.value; height: parent.height
             color: model.changed ? Theme.changed : "transparent"
             Text {
                 anchors.fill: parent
                 anchors.leftMargin: 6
+                anchors.rightMargin: 6
                 text: model.valueText
                 verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
                 font.family: Theme.fontMono; font.pixelSize: row.valueSize; color: Theme.textPrimary
                 font.weight: row.large ? Font.DemiBold : Font.Normal
             }
         }
         Text {
-            width: row.unit * row.columns.enumName; height: parent.height
+            width: row.columnWidths.enumName; height: parent.height
             leftPadding: 6
+            rightPadding: 6
             text: model.enumName || "—"
             verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
             font.family: Theme.fontMono; font.pixelSize: Theme.fontSm
             color: model.enumName ? Theme.okFg : Theme.borderStrong
         }
         Text {
-            width: row.unit * row.columns.calc; height: parent.height
+            width: row.columnWidths.calc; height: parent.height
+            rightPadding: 6
             text: model.calcText || "—"
             verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
             font.family: Theme.fontMono; font.pixelSize: row.valueSize
             font.weight: row.large ? Font.DemiBold : Font.Normal
             color: model.calcText ? Theme.infoFg : Theme.borderStrong
         }
         Text {
-            width: row.unit * row.columns.changed; height: parent.height
+            width: row.columnWidths.changed; height: parent.height
+            rightPadding: 6
             text: model.changedText
             verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
             font.pixelSize: Theme.fontSm; color: Theme.textMuted
         }
         Item {
-            width: row.unit * row.columns.trend; height: parent.height
+            width: row.columnWidths.trend; height: parent.height
             Sparkline {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(parent.width - 12, 110)

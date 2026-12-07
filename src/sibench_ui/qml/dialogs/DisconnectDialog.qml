@@ -8,7 +8,7 @@ ModalDialog {
     readonly property var vm: app.recovery
 
     shown: vm.visible
-    dialogWidth: 520
+    dialogWidth: 620
 
     contentItem: DisconnectDialogForm {
         header.title: "DUT " + dialog.vm.position + " connection lost"

@@ -117,9 +117,22 @@ def test_clicking_a_bit_writes_the_register(harness):
 
 @pytest.mark.req("5.format")
 def test_display_format_applies_everywhere_and_persists(harness):
-    harness.select("BUFC.LPMODE")
+    harness.select("AGC.RSSI")
+    # AGC.RSSI starts at 0x0000FFB4 -> 16-bit RSSI field = 0xFFB4
+    def field_val(name):
+        return next(r["valueText"] for r in harness.shell.detail.fields.items if r["name"] == name)
+
+    assert field_val("RSSI") == "0xFFB4"
+
+    harness.shell.detail.setFormatIndex(1)   # Dec
+    assert harness.shell.detail.valueText == "65460"
+    assert field_val("RSSI") == "65460"
+
+    harness.shell.detail.setFormatIndex(2)   # Bin
+    assert field_val("RSSI") == "0b1111_1111_1011_0100"
+    assert harness.shell.detail.widestFieldValue == "0b1111_1111_1011_0100"
+
     harness.shell.detail.setFormatIndex(1)
-    assert harness.shell.detail.valueText == "1"
     assert harness.restart().prefs.value.value_format == "dec"
 
 

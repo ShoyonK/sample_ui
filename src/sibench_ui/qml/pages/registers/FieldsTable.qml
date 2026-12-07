@@ -9,15 +9,25 @@ Item {
     clip: true
     property alias model: list.model
     property bool showCalculated: false
+    property string widestValue: ""
     signal valueEdited(int row, string text)
     signal noteEdited(string fullName, string text)
     signal watchClicked(int row)
     signal loggerClicked(int row)
     signal formulaClicked(int row)
 
+    // Measure the longest formatted field value so binary fields expand instead of eliding with "…".
+    TextMetrics {
+        id: valueMetrics
+        font.family: Theme.fontMono
+        font.pixelSize: Theme.fontSm
+        text: table.widestValue
+    }
+
     readonly property var columns: ({
-        bits: 50, name: 150, access: 104, value: 84, enumName: 110,
-        calc: showCalculated ? 120 : 0, actions: 92, notes: 210
+        bits: 50, name: 150, access: 104,
+        value: Math.max(96, Theme.px(96), Math.ceil(valueMetrics.advanceWidth) + 24),
+        enumName: 110, calc: showCalculated ? 120 : 0, actions: 92, notes: 210
     })
     readonly property real fixedWidth: 24 + columns.bits + columns.name + columns.access + columns.value
                                        + columns.enumName + columns.calc + columns.actions + columns.notes

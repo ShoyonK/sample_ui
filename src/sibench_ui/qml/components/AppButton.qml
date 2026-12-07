@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
 import "../theme"
 
 // variants: run (starts something that keeps going), primary (one main action per card), danger (delete, remove,
@@ -17,7 +18,8 @@ Button {
                               : variant === "danger" ? Theme.dangerFg : Theme.textPrimary
 
     hoverEnabled: true
-    implicitHeight: small ? 24 : 28
+    clip: true
+    implicitHeight: small ? Math.max(24, Theme.px(24)) : Math.max(28, Theme.px(28))
     leftPadding: small ? 8 : 10
     rightPadding: small ? 8 : 10
     topPadding: 0
@@ -34,20 +36,26 @@ Button {
     ToolTip.text: tip
     ToolTip.delay: 500
 
-    contentItem: Row {
+    contentItem: RowLayout {
         spacing: 6
         Icon {
+            id: icon
             visible: control.iconName !== "" || control.busy
             name: control.busy ? "sync" : control.iconName
             size: control.small ? 11 : 13
             color: control.fg
-            anchors.verticalCenter: parent.verticalCenter
+            Layout.alignment: Qt.AlignVCenter
         }
         Text {
             text: control.text
             font: control.font
             color: control.fg
-            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            // beside its icon (a wide button would otherwise centre the text away from it); centred without one
+            horizontalAlignment: icon.visible ? Text.AlignLeft : Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignVCenter
         }
     }
 

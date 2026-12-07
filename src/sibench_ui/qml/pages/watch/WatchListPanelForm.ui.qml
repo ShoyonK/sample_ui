@@ -24,10 +24,25 @@ Card {
     property alias popOutButton: popOutButton
     property alias list: list
     property alias emptyState: emptyState
-    // One column table for the header and the rows (WatchRow): each width is a share of the list's width, after
-    // `reserve` pixels for the margins.
-    readonly property var columns: ({ reserve: 80, name: 0.3, value: 0.12, enumName: 0.13, calc: 0.15,
-                                      changed: 0.1, trend: 0.12 })
+    property string widestValue: ""
+    property bool largeDensity: false
+
+    // Measure the widest watched value so binary values fit in the Value column without bleeding into Enum.
+    TextMetrics {
+        id: valueMetrics
+        font.family: Theme.fontMono
+        font.pixelSize: root.largeDensity ? Theme.fontXl : Theme.fontSm
+        font.weight: root.largeDensity ? Font.DemiBold : Font.Normal
+        text: root.widestValue
+    }
+    readonly property real valueColWidth: Math.max(100, Theme.px(100), Math.ceil(valueMetrics.advanceWidth) + 20)
+    readonly property real restMinWidth: 560
+    readonly property real rowWidth: Math.max(list.width, 52 + valueColWidth + restMinWidth)
+    readonly property real restWidth: Math.max(restMinWidth, rowWidth - 52 - valueColWidth)
+    readonly property var columnWidths: ({
+        name: restWidth * 0.36, value: valueColWidth, enumName: restWidth * 0.16,
+        calc: restWidth * 0.20, changed: restWidth * 0.12, trend: restWidth * 0.16
+    })
 
     ColumnLayout {
         anchors.fill: parent
@@ -64,22 +79,27 @@ Card {
             IconButton { id: popOutButton; objectName: "watchPopOutButton"; iconName: "export"; tip: "Open the watch list in its own window" }
         }
 
-        Row {
+        Item {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.s3
-            height: 30
-            Repeater {
-                model: [{ t: "Register / field", w: root.columns.name }, { t: "Value", w: root.columns.value },
-                        { t: "Enum", w: root.columns.enumName }, { t: "Calculated", w: root.columns.calc },
-                        { t: "Changed", w: root.columns.changed }, { t: "Trend", w: root.columns.trend }]
-                delegate: Text {
-                    width: (list.width - root.columns.reserve) * modelData.w
-                    height: 30
-                    text: modelData.t
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: Theme.fontXs
-                    font.weight: Font.DemiBold
-                    color: Theme.textMuted
+            implicitHeight: 30
+            clip: true
+            Row {
+                x: Theme.s3 - list.contentX
+                height: 30
+                Repeater {
+                    model: [{ t: "Register / field", w: root.columnWidths.name }, { t: "Value", w: root.columnWidths.value },
+                            { t: "Enum", w: root.columnWidths.enumName }, { t: "Calculated", w: root.columnWidths.calc },
+                            { t: "Changed", w: root.columnWidths.changed }, { t: "Trend", w: root.columnWidths.trend }]
+                    delegate: Text {
+                        width: modelData.w
+                        height: 30
+                        text: modelData.t
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.fontXs
+                        font.weight: Font.DemiBold
+                        color: Theme.textMuted
+                    }
                 }
             }
         }
@@ -92,8 +112,11 @@ Card {
             Layout.fillWidth: true
             Layout.fillHeight: true
             boundsBehavior: Flickable.StopAtBounds
+            contentWidth: root.rowWidth
+            flickableDirection: Flickable.AutoFlickIfNeeded
             ScrollBar.vertical: AppScrollBar {}
-            delegate: WatchRow { columns: root.columns }
+            ScrollBar.horizontal: AppScrollBar {}
+            delegate: WatchRow { columnWidths: root.columnWidths; rowWidth: root.rowWidth }
 
             EmptyState {
                 id: emptyState

@@ -4,7 +4,7 @@ import "../theme"
 
 ComboBox {
     id: control
-    implicitHeight: 24
+    implicitHeight: Math.max(24, Theme.px(24))
     font.family: Theme.fontUi
     font.pixelSize: Theme.fontXs
     property string accessibleName: ""   // the label shown beside it; screen readers read the value separately
@@ -37,7 +37,7 @@ ComboBox {
     }
     delegate: ItemDelegate {
         width: control.width
-        height: 26
+        height: Math.max(26, Theme.px(26))
         contentItem: Text {
             text: modelData
             font: control.font

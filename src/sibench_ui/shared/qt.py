@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from PyQt5 import QtCore
-from PyQt5.QtCore import Qt, QtMsgType
+from PyQt5.QtCore import QEvent, Qt, QtMsgType
 
 # Shim: PyQt5 5.15 ships QtCore.pyi without pyqtProperty, so `from PyQt5.QtCore import pyqtProperty` is a type
 # error (missing-module-attribute) even though it works at runtime. Fetching it with getattr gives every
@@ -30,3 +30,5 @@ COARSE_TIMER: "Qt.TimerType" = getattr(Qt, "CoarseTimer")
 QT_WARNING_MSG: int = int(getattr(QtMsgType, "QtWarningMsg"))
 QT_CRITICAL_MSG: int = int(getattr(QtMsgType, "QtCriticalMsg"))
 QT_FATAL_MSG: int = int(getattr(QtMsgType, "QtFatalMsg"))
+EVENT_WHEEL: int = int(getattr(QEvent, "Wheel"))
+CTRL_MODIFIER: int = int(getattr(Qt, "ControlModifier"))

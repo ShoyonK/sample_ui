@@ -15,7 +15,7 @@ Rectangle {
 
     objectName: "treeRow_" + model.fullName
     width: ListView.view ? ListView.view.width : 360
-    height: 26
+    height: Math.max(26, Theme.px(26))
     color: Theme.rowColor(model.selected, hover.hovered)
 
     HoverHandler { id: hover }
@@ -56,7 +56,7 @@ Rectangle {
             visible: row.isPeripheral
             name: model.expanded ? "chevronDown" : "chevronRight"
             size: 10
-            Layout.preferredWidth: 12
+            Layout.preferredWidth: Math.max(12, Theme.px(12))
         }
         Icon {
             visible: row.isPeripheral
@@ -83,7 +83,8 @@ Rectangle {
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
-            Layout.preferredWidth: 84
+            elide: Text.ElideRight
+            Layout.preferredWidth: Math.max(82, Theme.px(78))
         }
         Text {
             text: model.valueText
@@ -91,7 +92,8 @@ Rectangle {
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
             horizontalAlignment: Text.AlignRight
-            Layout.preferredWidth: 80
+            elide: Text.ElideRight
+            Layout.preferredWidth: Math.max(66, Theme.px(64))
         }
     }
 }

@@ -277,3 +277,40 @@ def test_the_saved_message_goes_back_to_the_idle_text_after_a_while(harness):
     assert hardware.statusText != IDLE_STATUS
     harness.scheduler.advance(1)
     assert hardware.statusText == IDLE_STATUS
+
+
+def test_text_size_defaults_to_normal_steps_and_persists(harness):
+    assert harness.shell.state.fontScale == 1.0 and harness.shell.state.zoomText == "100%"
+    assert harness.shell.settings.zoomText == "100%" and not harness.shell.settings.canResetZoom
+
+    harness.shell.settings.zoomIn()
+    assert harness.shell.state.fontScale == 1.1 and harness.shell.state.zoomText == "110%"
+    assert harness.shell.settings.canResetZoom
+    restarted = harness.restart()
+    assert restarted.shell.state.fontScale == 1.1 and restarted.shell.settings.zoomText == "110%"
+
+    for _ in range(10):
+        restarted.shell.state.zoomIn()
+    assert restarted.shell.state.fontScale == 1.5 and restarted.shell.state.zoomText == "150%"
+    assert not restarted.shell.state.canZoomIn
+
+    for _ in range(12):
+        restarted.shell.state.zoomOut()
+    assert restarted.shell.state.fontScale == 0.7 and restarted.shell.state.zoomText == "70%"
+    assert not restarted.shell.state.canZoomOut
+
+    restarted.shell.state.resetZoom()
+    assert restarted.shell.state.fontScale == 1.0 and restarted.shell.state.zoomText == "100%"
+
+    restarted.shell.settings.zoomIn()
+    restarted.ix.answer_next(True)
+    restarted.shell.settings.clearAllSettings()
+    assert restarted.shell.state.fontScale == 1.0 and restarted.shell.state.zoomText == "100%"
+
+
+def test_out_of_range_font_scale_falls_back_to_default():
+    from sibench_ui.stores.schemas.files import clean_preferences
+    from sibench_ui.stores.schemas.report import Report
+    report = Report("preferences.json")
+    cleaned = clean_preferences({"font_scale": 5.0}, report)
+    assert cleaned["font_scale"] == 1.0 and report.problems

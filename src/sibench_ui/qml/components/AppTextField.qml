@@ -24,8 +24,8 @@ TextField {
 
     onActiveFocusChanged: if (activeFocus && selectOnFocus) selectAll()
 
-    implicitHeight: 28
-    leftPadding: leadingIcon !== "" ? 28 : 9
+    implicitHeight: Math.max(28, Theme.px(28))
+    leftPadding: leadingIcon !== "" ? 9 + Theme.px(13) + 6 : 9
     rightPadding: 9
     topPadding: 0
     bottomPadding: 0

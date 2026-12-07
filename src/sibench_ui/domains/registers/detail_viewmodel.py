@@ -59,6 +59,7 @@ class RegisterDetailViewModel(BaseViewModel):
         self._mode = "empty"
         self._title = self._address_text = self._access_text = self._access_key = ""
         self._meta_text = self._description = self._value_text = self._chip_short = ""
+        self._widest_field_value = ""
         self._is_favorite = self._has_value = self._busy = self._show_calculated = False
         self._can_read = self._can_write = False
         self._format_index = prefs.value.format.ordinal
@@ -93,6 +94,7 @@ class RegisterDetailViewModel(BaseViewModel):
     bitValues = qprop("QVariantList", "_bit_values", changed)
     fieldBits = qprop("QVariantList", "_field_bits", changed)
     registerCount = qprop(int, "_register_count", changed)
+    widestFieldValue = qprop(str, "_widest_field_value", changed)
 
     @pyqtProperty(QObject, constant=True)
     def fields(self) -> DictListModel:
@@ -136,6 +138,9 @@ class RegisterDetailViewModel(BaseViewModel):
         value = self._registers.cached(reg.full_name)
         previous = self._registers.previous_value(reg.full_name)
         fmt = self._prefs.value.format
+        msb_first = sorted(reg.fields, key=lambda f: -f.lsb)
+        rows = [self._field_row(f, value, previous, fmt) for f in msb_first]
+        widest = max((r["valueText"] for r in rows), key=len, default="")
         self._update(
             mode="register", title=reg.full_name, address_text=f"0x{reg.address:08X}",
             access_text=reg.access.label, access_key=reg.access.value, description=reg.description,
@@ -146,13 +151,14 @@ class RegisterDetailViewModel(BaseViewModel):
             can_read=reg.access.readable and self._state.can("registers.read"),
             can_write=reg.access.writable and self._state.can("registers.write"),
             bit_values=bits.bit_list(value or 0, 32), field_bits=_field_bits(reg),
-            show_calculated=any(self._annotations.formula(f.full_name) for f in reg.fields), **common,
+            show_calculated=any(self._annotations.formula(f.full_name) for f in reg.fields),
+            widest_field_value=widest, **common,
         )
-        msb_first = sorted(reg.fields, key=lambda f: -f.lsb)
-        self._fields.set_items([self._field_row(f, value, previous) for f in msb_first])
+        self._fields.set_items(rows)
         self.changed.emit()
 
-    def _field_row(self, f: FieldDef, value: Optional[int], previous: Optional[int]) -> Dict[str, Any]:
+    def _field_row(self, f: FieldDef, value: Optional[int], previous: Optional[int],
+                   fmt: ValueFormat = ValueFormat.HEX) -> Dict[str, Any]:
         raw = f.extract(value) if value is not None else None
         old = f.extract(previous) if previous is not None else None
         changed = raw is not None and old is not None and raw != old
@@ -161,9 +167,11 @@ class RegisterDetailViewModel(BaseViewModel):
         return {
             "bits": f.bits_text, "name": f.name, "fullName": f.full_name,
             "accessText": f.access.label, "accessKey": f.access.value,
-            "valueText": format_field(raw) if raw is not None else "—",
+            "valueText": format_field(raw, fmt, f.width) if raw is not None else "—",
             "editable": f.access.writable, "hasValue": raw is not None,
-            "changed": changed, "changedTip": f"Value changed: was 0x{old:X}, now 0x{raw:X}" if changed else "",
+            "changed": changed,
+            "changedTip": (f"Value changed: was {format_field(old, fmt, f.width)}, "
+                           f"now {format_field(raw, fmt, f.width)}") if changed else "",
             "enumName": enum.name if enum else "", "enumTip": f"{enum.name} ({raw})\n{enum.description}" if enum else "",
             "calcText": self._annotations.format_calculated(f.full_name, raw), "description": f.description,
             "note": note, "hasNote": bool(note), "hasFormula": self._annotations.formula(f.full_name) is not None,
@@ -214,7 +222,7 @@ class RegisterDetailViewModel(BaseViewModel):
         if not (f and self._reg):
             return
         try:
-            value = parse_value(text, ValueFormat.HEX if text.strip().lower().startswith("0x") else ValueFormat.DEC)
+            value = parse_value(text, self._prefs.value.format)
         except ValueError as exc:
             self._interactions.toast("error", str(exc))
             return

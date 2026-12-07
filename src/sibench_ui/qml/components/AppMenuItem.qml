@@ -6,8 +6,9 @@ import "../theme"
 MenuItem {
     id: item
     property string iconName: ""
+    property string shortcut: ""
 
-    implicitHeight: visible ? 30 : 0
+    implicitHeight: visible ? Math.max(30, Theme.px(30)) : 0
     contentItem: RowLayout {
         spacing: Theme.s2
         Icon { name: item.iconName; size: 13; visible: item.iconName !== ""; color: Theme.textMuted }
@@ -17,6 +18,13 @@ MenuItem {
             font.pixelSize: Theme.fontSm
             color: item.enabled ? Theme.textPrimary : Theme.textMuted
             Layout.fillWidth: true
+        }
+        Text {
+            visible: item.shortcut !== ""
+            text: item.shortcut
+            font.family: Theme.fontMono
+            font.pixelSize: Theme.fontXs
+            color: Theme.textMuted
         }
     }
     background: Rectangle {

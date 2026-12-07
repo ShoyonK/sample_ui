@@ -5,4 +5,5 @@ StatusBarForm {
     backendLabel.text: app.state.backendText
     releaseLabel.text: app.state.releaseText
     activityLabel.text: app.state.activityText
+    zoomLabel.text: app.state.zoomText
 }

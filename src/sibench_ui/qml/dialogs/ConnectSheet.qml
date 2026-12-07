@@ -9,8 +9,8 @@ Drawer {
 
     edge: Qt.RightEdge
     width: 420
-    height: parent ? parent.height - 74 : 800
-    y: 48
+    y: Math.max(28, Theme.px(28)) + Math.max(48, Theme.px(48))
+    height: parent ? parent.height - y - Math.max(26, Theme.px(26)) : 800
     modal: false
     interactive: false
     // Non-modal so the app stays usable beside it: a click elsewhere doesn't close it, Escape does. However it

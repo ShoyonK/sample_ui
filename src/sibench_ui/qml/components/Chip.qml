@@ -11,13 +11,17 @@ Rectangle {
     readonly property bool hasAccent: accent.a > 0
 
     implicitWidth: label.implicitWidth + 14
-    implicitHeight: 20
+    implicitHeight: Math.max(20, Theme.px(20))
     radius: 5
+    clip: true
     color: hasAccent ? Qt.rgba(accent.r, accent.g, accent.b, Theme.dark ? 0.22 : 0.12) : Theme.toneBg(tone)
 
     Text {
         id: label
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, Math.max(0, parent.width - 8))
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
         text: root.text
         color: root.hasAccent ? root.accent : Theme.toneFg(root.tone)
         font.family: root.mono ? Theme.fontMono : Theme.fontUi

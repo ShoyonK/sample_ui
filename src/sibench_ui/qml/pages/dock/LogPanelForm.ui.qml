@@ -55,9 +55,10 @@ Card {
                 id: searchField
                 objectName: "logSearchField"
                 leadingIcon: "search"
-                implicitHeight: 24
+                implicitHeight: Math.max(24, Theme.px(24))
                 placeholderText: "Search"
                 Layout.fillWidth: true
+                Layout.minimumWidth: Math.max(80, Theme.px(84))   // room for the icon and "Search"
             }
             Text {
                 id: matchLabel
@@ -66,8 +67,8 @@ Card {
                 font.pixelSize: Theme.fontXs
                 color: Theme.textMuted
             }
-            IconButton { id: previousButton; objectName: "logPreviousMatch"; iconName: "up"; tip: "Previous match"; implicitWidth: 22; implicitHeight: 22 }
-            IconButton { id: nextButton; objectName: "logNextMatch"; iconName: "down"; tip: "Next match"; implicitWidth: 22; implicitHeight: 22 }
+            IconButton { id: previousButton; objectName: "logPreviousMatch"; iconName: "up"; tip: "Previous match"; implicitWidth: Math.max(22, Theme.px(22)); implicitHeight: Math.max(22, Theme.px(22)) }
+            IconButton { id: nextButton; objectName: "logNextMatch"; iconName: "down"; tip: "Next match"; implicitWidth: Math.max(22, Theme.px(22)); implicitHeight: Math.max(22, Theme.px(22)) }
         }
 
         ListView {
@@ -85,13 +86,12 @@ Card {
                 color: model.current ? Theme.changed : model.match ? Theme.noteBg : "transparent"
                 Text {
                     id: line
-                    width: parent.width
+                    width: Math.max(0, parent.width - 10)
                     text: model.text
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.fontXs
                     color: Theme.logColor(model.level)
-                    wrapMode: Text.NoWrap
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap
                 }
             }
         }

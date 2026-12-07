@@ -9,6 +9,7 @@ Item {
     width: 1600
     height: 950
 
+    property alias menuBar: menuBar
     property alias topBar: topBar
     property alias navRail: navRail
     property alias pageHost: pageHost
@@ -19,6 +20,11 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        MenuBarStrip {
+            id: menuBar
+            Layout.fillWidth: true
+        }
 
         TopBar {
             id: topBar

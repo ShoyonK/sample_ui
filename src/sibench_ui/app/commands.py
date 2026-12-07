@@ -30,6 +30,9 @@ def palette_commands(go: Go, connection: ConnectionViewModel, state: StateViewMo
     return [
         Command("connect", "Connect to DUT…", "Open the connection sheet", connection.openSheet),
         Command("dark", "Toggle dark mode", "Switch between light and dark", state.toggleDarkMode),
+        Command("text_larger", "Zoom in", "Increase text size by 10%", state.zoomIn, "Ctrl+="),
+        Command("text_smaller", "Zoom out", "Decrease text size by 10%", state.zoomOut, "Ctrl+-"),
+        Command("text_reset", "Reset zoom (100%)", "Return text size to 100%", state.resetZoom, "Ctrl+0"),
         Command("read", "Read the selected register", "Same as the Read button", detail.read, "F5"),
         Command("run_checked", "Run checked actions", "Same as Run checked", actions.runSelected, "Ctrl+R"),
         Command("toggle_live", "Start or pause the watch list", "Live refresh on the Watch page",

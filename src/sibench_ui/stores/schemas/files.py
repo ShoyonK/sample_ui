@@ -168,6 +168,7 @@ class PreferencesModel(BaseModel):
     dark_mode: bool = False
     last_position: int = Field(1, ge=1, le=4)
     watch_density: Literal["compact", "large"] = "compact"
+    font_scale: float = Field(1.0, ge=0.7, le=1.5)
 
 
 class HardwareConfigModel(BaseModel):

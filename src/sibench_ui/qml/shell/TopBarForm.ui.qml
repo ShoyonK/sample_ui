@@ -5,7 +5,7 @@ import "../components"
 
 Rectangle {
     id: root
-    implicitHeight: 48
+    implicitHeight: Math.max(48, Theme.px(48))
     color: Theme.surface
 
     property alias chipChip: chipChip
@@ -74,7 +74,9 @@ Rectangle {
             objectName: "searchButton"
             text: "Jump to register, page or action    Ctrl K"
             iconName: "search"
-            Layout.preferredWidth: 320
+            Layout.minimumWidth: 160
+            Layout.preferredWidth: Math.min(380, Math.max(240, Theme.px(280)))
+            Layout.maximumWidth: 380
         }
         AppButton {
             id: connectionButton

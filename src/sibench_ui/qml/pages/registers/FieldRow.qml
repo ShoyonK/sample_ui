@@ -69,8 +69,10 @@ Rectangle {
                 visible: !row.editing
                 anchors.fill: parent
                 anchors.leftMargin: 6
+                anchors.rightMargin: 4
                 text: model.valueText
                 verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
                 font.family: Theme.fontMono; font.pixelSize: Theme.fontSm
                 color: model.hasValue ? (model.editable ? Theme.textPrimary : Theme.textMuted) : Theme.borderStrong
             }

@@ -6,7 +6,7 @@ import "../components"
 // Disconnect recovery (req 3): reconnect, then optionally reload a PHY.
 ColumnLayout {
     id: root
-    width: 500
+    width: 600
     spacing: 14
 
     property alias header: header

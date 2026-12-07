@@ -25,6 +25,11 @@ ApplicationWindow {
         property: "dark"
         value: app.state.darkMode
     }
+    Binding {
+        target: Theme
+        property: "fontScale"
+        value: app.state.fontScale
+    }
 
     AppShell {
         anchors.fill: parent

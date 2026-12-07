@@ -11,6 +11,9 @@ LogPanelForm {
     searchField.onTextEdited: vm.setSearchText(searchField.text)
     searchField.onAccepted: vm.nextMatch()
     matchLabel.text: vm.matchText
+    // the match arrows only while searching, which leaves the search field room in a narrow dock
+    previousButton.visible: vm.searchText !== ""
+    nextButton.visible: previousButton.visible
     previousButton.enabled: vm.hasMatches
     previousButton.onClicked: vm.previousMatch()
     nextButton.enabled: previousButton.enabled

@@ -15,7 +15,7 @@ Rectangle {
 
     objectName: "actionRow_" + model.name
     width: ListView.view ? ListView.view.width : 600
-    height: 36
+    height: Math.max(36, Theme.px(36))
     color: model.selected ? Theme.infoBg : (hover.hovered ? Theme.surface2 : "transparent")
     Behavior on color { ColorAnimation { duration: 120 } }
 

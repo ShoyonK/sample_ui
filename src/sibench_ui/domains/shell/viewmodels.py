@@ -8,6 +8,8 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.shell.pages import PAGES, page_source
 from sibench_ui.domains.shell.tools import tool
+from sibench_ui.models.settings import (DEFAULT_FONT_SCALE, MAX_FONT_SCALE, MIN_FONT_SCALE, step_font_scale,
+                                        zoom_percent)
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.preferences import PreferencesState
@@ -28,6 +30,9 @@ class StateViewModel(BaseViewModel):
         self._status = status
         self._position = 1
         self._connected = self._dark_mode = False
+        self._font_scale = DEFAULT_FONT_SCALE
+        self._zoom_text = "100%"
+        self._can_zoom_in = self._can_zoom_out = True
         self._connection_text = self._connection_level = self._chip_label = self._chip_short = ""
         self._phy_text = self._activity_text = self._release_text = self._backend_text = self._status_message = ""
         self._refresh()
@@ -47,6 +52,10 @@ class StateViewModel(BaseViewModel):
     backendText = qprop(str, "_backend_text", changed)
     statusMessage = qprop(str, "_status_message", changed)
     darkMode = qprop(bool, "_dark_mode", changed)
+    fontScale = qprop(float, "_font_scale", changed)
+    zoomText = qprop(str, "_zoom_text", changed)
+    canZoomIn = qprop(bool, "_can_zoom_in", changed)
+    canZoomOut = qprop(bool, "_can_zoom_out", changed)
 
     def _refresh(self) -> None:
         s, facts = self._state, self._state.facts
@@ -58,12 +67,16 @@ class StateViewModel(BaseViewModel):
             text, level = "Connected", "ok"
         else:
             text, level = "Disconnected", "danger"
+        scale = self._prefs.value.font_scale
+        pct = zoom_percent(scale)
         self._update(
             position=s.position, connected=facts.dut_connected, connection_text=text, connection_level=level,
             chip_label=s.chip.label if s.chip else "No chip", chip_short=s.chip.short if s.chip else "",
             phy_text=f"PHY · {facts.phy}" if facts.phy else "", activity_text=f"Activity {facts.activity}",
             release_text=f"Service {s.release_id}" if s.release_id else "Service offline",
             backend_text=s.backend_label, status_message=self._status.text, dark_mode=self._prefs.value.dark_mode,
+            font_scale=scale, zoom_text=f"{pct}%",
+            can_zoom_in=pct < zoom_percent(MAX_FONT_SCALE), can_zoom_out=pct > zoom_percent(MIN_FONT_SCALE),
         )
 
     @pyqtSlot(int)
@@ -73,6 +86,18 @@ class StateViewModel(BaseViewModel):
     @pyqtSlot()
     def toggleDarkMode(self) -> None:  # noqa: N802
         self._prefs.update(dark_mode=not self._prefs.value.dark_mode)
+
+    @pyqtSlot()
+    def zoomIn(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, 1))
+
+    @pyqtSlot()
+    def zoomOut(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, -1))
+
+    @pyqtSlot()
+    def resetZoom(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=DEFAULT_FONT_SCALE)
 
 
 class ShellViewModel(BaseViewModel):

@@ -11,6 +11,7 @@ Item {
     default property alias actions: actionRow.data
 
     implicitHeight: Theme.headerHeight
+    clip: true
 
     RowLayout {
         anchors.fill: parent

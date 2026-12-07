@@ -18,14 +18,15 @@ SplitView {
 
     PeripheralTree {
         id: tree
-        // narrower in a small window, so the register detail keeps its minimum width
-        SplitView.preferredWidth: Math.max(260, Math.min(360, root.width * 0.28))
+        // grows with zoom so names stay readable, but at most 28% of the page so the register detail keeps its
+        // minimum width (560) down to the 1180 px window
+        SplitView.preferredWidth: Math.max(260, Math.min(Math.max(360, Theme.px(360)), root.width * 0.28))
         SplitView.minimumWidth: 260
     }
 
     FavoritesPanel {
         id: favorites
-        SplitView.preferredWidth: Math.max(150, Math.min(190, root.width * 0.15))
+        SplitView.preferredWidth: Math.max(150, Math.min(Math.max(190, Theme.px(190)), root.width * 0.15))
         SplitView.minimumWidth: 150
     }
 

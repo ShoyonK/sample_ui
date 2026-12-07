@@ -239,3 +239,109 @@ def test_the_test_list_still_scrolls_during_a_run(running, qtbot):
     assert not ui.find(f"testRow_{first}").property("enabled")   # the rows are what locks
     running.h.fake.auto_resolve = True
     running.h.fake.release()
+
+
+def test_view_menu_and_settings_show_and_change_zoom_percentage(running, qtbot):
+    from pages import MENU_OPEN_MS
+    ui = Ui(running.app, qtbot)
+    assert ui.text("statusZoom") == "100%"
+    normal_px = running.window.property("font").pixelSize()
+    assert normal_px == 13
+
+    # Top-bar View button opens the View menu with live zoom percentage
+    ui.click("viewButton")
+    ui.wait_for(lambda: ui.find("viewMenu").property("opened"))
+    ui.settle(MENU_OPEN_MS)
+    assert ui.text("viewMenuZoomPercent") == "100%"
+    ui.click("viewMenuZoomIn")
+    ui.wait_for(lambda: ui.text("statusZoom") == "110%")
+    assert running.window.property("font").pixelSize() > normal_px
+
+    # Settings reflects the same percentage and lets you step/reset
+    ui.navigate("settings")
+    ui.wait_for(lambda: ui.exists("zoomPercentLabel"))
+    assert ui.text("zoomPercentLabel") == "110%"
+    ui.click("zoomOutButton")
+    ui.wait_for(lambda: ui.text("zoomPercentLabel") == "100%")
+    ui.click("zoomOutButton")
+    ui.wait_for(lambda: ui.text("zoomPercentLabel") == "90%")
+    assert running.window.property("font").pixelSize() < normal_px
+    ui.click("zoomResetButton")
+    ui.wait_for(lambda: ui.text("zoomPercentLabel") == "100%" and ui.text("statusZoom") == "100%")
+
+
+def test_ctrl_scroll_steps_text_size(running, qtbot):
+    from PyQt5.QtCore import QPoint, QPointF, Qt
+    from PyQt5.QtGui import QGuiApplication, QWheelEvent
+
+    def wheel(dy: int, modifiers=Qt.ControlModifier) -> None:
+        pos = QPointF(200, 200)
+        event = QWheelEvent(pos, pos, QPoint(), QPoint(0, dy), Qt.NoButton, modifiers, Qt.NoScrollPhase, False)
+        QGuiApplication.sendEvent(running.window, event)
+
+    wheel(120, Qt.NoModifier)
+    assert running.h.shell.state.zoomText == "100%"        # plain scroll doesn't zoom
+
+    wheel(120)
+    assert running.h.shell.state.zoomText == "110%"
+    wheel(-120)
+    assert running.h.shell.state.zoomText == "100%"
+    wheel(-120)
+    assert running.h.shell.state.zoomText == "90%"
+    wheel(60)                                              # fine trackpad ticks wait for a full step
+    assert running.h.shell.state.zoomText == "90%"
+    wheel(60)
+    assert running.h.shell.state.zoomText == "100%"
+
+
+def test_max_zoom_does_not_leak_topbar_navrail_or_search_icons(running, qtbot):
+    from PyQt5.QtCore import QPointF
+    ui = Ui(running.app, qtbot)
+    # File / View / Window sit in their own top menu strip above the main toolbar
+    view_btn = ui.find("viewButton")
+    chip = ui.find("chipLabel")
+    assert ui.exists("fileMenuButton") and ui.exists("windowMenuButton")
+    assert view_btn.mapToScene(QPointF(0, view_btn.height())).y() <= chip.mapToScene(QPointF(0, 0)).y()
+
+    running.h.prefs.update(font_scale=1.5)
+    ui.wait_for(lambda: ui.text("statusZoom") == "150%")
+    ui.settle()
+    search = ui.find("searchButton")
+    conn = ui.find("connectionButton")
+    assert search.property("clip") is True
+    assert search.mapToScene(QPointF(search.width(), 0)).x() <= conn.mapToScene(QPointF(0, 0)).x() + 1
+    field = ui.find("treeSearchField")
+    assert field.property("leftPadding") >= 9 + round(13 * 1.5) + 4
+    nav_inst = ui.find("nav_instruments")
+    assert nav_inst.property("width") >= 90
+    # Peripheral names keep enough room to display cleanly at 150%
+    row = ui.find("treeRow_AMUXCP0")
+    assert row.property("width") >= 360
+
+
+def test_a_menu_button_closes_its_own_menu(running, qtbot):
+    """Found in review: the press closed the menu and the click opened it again."""
+    from pages import MENU_OPEN_MS
+    ui = Ui(running.app, qtbot)
+    menu = ui.find("viewMenu")
+    ui.click("viewButton")
+    ui.wait_for(lambda: menu.property("opened"))
+    ui.settle(MENU_OPEN_MS)
+    ui.click("viewButton")
+    ui.wait_for(lambda: not menu.property("visible"))
+    ui.settle(MENU_OPEN_MS)
+    assert not menu.property("visible")
+
+
+def test_the_register_detail_fits_the_smallest_window(running, qtbot):
+    """Found in review: at 1180 px the tree and favourites left the detail under its 560 px minimum, so it ran
+    off the window's right edge."""
+    from PyQt5.QtCore import QPointF
+    from pages import RegistersPage
+    page = RegistersPage(running.app, qtbot)
+    running.window.resize(1180, 950)
+    page.open_register("CMU.CLKEN0")
+    page.settle(100)
+    write = page.find("writeButton")
+    right = write.mapToScene(QPointF(write.width(), 0)).x()
+    assert right <= running.window.width()

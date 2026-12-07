@@ -9,7 +9,7 @@ Rectangle {
     property bool compact: false
 
     implicitWidth: row.implicitWidth + 20
-    implicitHeight: compact ? 22 : 26
+    implicitHeight: compact ? Math.max(22, Theme.px(22)) : Math.max(26, Theme.px(26))
     radius: height / 2
     color: "transparent"
     border.color: Theme.border

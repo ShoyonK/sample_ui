@@ -5,6 +5,13 @@ SettingsPageForm {
 
     darkModeBox.checked: vm.darkMode
     darkModeBox.onClicked: vm.setDarkMode(darkModeBox.checked)
+    zoomOutButton.enabled: vm.canZoomOut
+    zoomOutButton.onClicked: vm.zoomOut()
+    zoomPercentLabel.text: vm.zoomText
+    zoomInButton.enabled: vm.canZoomIn
+    zoomInButton.onClicked: vm.zoomIn()
+    zoomResetButton.enabled: vm.canResetZoom
+    zoomResetButton.onClicked: vm.resetZoom()
     autoReadBox.checked: vm.autoRead
     autoReadBox.onClicked: vm.setAutoRead(autoReadBox.checked)
     confirmBox.checked: vm.confirmCritical

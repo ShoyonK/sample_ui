@@ -25,8 +25,8 @@ AbstractButton {
     function partOpen(key) { return control.openKeys.indexOf(key) >= 0 }
 
     objectName: "nav_" + pageKey
-    implicitWidth: 60
-    implicitHeight: 48
+    implicitWidth: Math.max(60, Theme.px(68))
+    implicitHeight: Math.max(48, Theme.px(48))
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     Accessible.role: Accessible.PageTab
@@ -47,6 +47,9 @@ AbstractButton {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                width: control.width - 4
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
                 text: control.label
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fontXs

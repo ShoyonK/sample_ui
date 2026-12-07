@@ -20,7 +20,7 @@ Card {
 
         Item {
             Layout.fillWidth: true
-            implicitHeight: 48
+            implicitHeight: Math.max(48, Theme.px(28) + 20)
             AppTextField {
                 id: searchField
                 objectName: "treeSearchField"
@@ -37,15 +37,25 @@ Card {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.s3
             Layout.rightMargin: Theme.s3
-            implicitHeight: 26
-            Text { text: "Name"; color: Theme.textMuted; font.pixelSize: Theme.fontXs; Layout.fillWidth: true }
-            Text { text: "Address"; color: Theme.textMuted; font.pixelSize: Theme.fontXs; Layout.preferredWidth: 84 }
+            implicitHeight: Math.max(26, Theme.px(26))
+            Text {
+                text: "Name"
+                color: Theme.textMuted
+                font.pixelSize: Theme.fontXs
+                Layout.fillWidth: true
+            }
+            Text {
+                text: "Address"
+                color: Theme.textMuted
+                font.pixelSize: Theme.fontXs
+                Layout.preferredWidth: Math.max(82, Theme.px(78))
+            }
             Text {
                 text: "Value"
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontXs
                 horizontalAlignment: Text.AlignRight
-                Layout.preferredWidth: 80
+                Layout.preferredWidth: Math.max(66, Theme.px(64))
             }
         }
 

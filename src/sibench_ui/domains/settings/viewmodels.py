@@ -15,7 +15,8 @@ from sibench_ui.domains.settings.transfer import SettingsTransfer
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.scheduler import Handle, Scheduler
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest
-from sibench_ui.models.settings import HardwareConfig
+from sibench_ui.models.settings import (DEFAULT_FONT_SCALE, HardwareConfig, MAX_FONT_SCALE, MIN_FONT_SCALE,
+                                        step_font_scale, zoom_percent)
 from sibench_ui.shared.interactions import InteractionService, save_file
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, qprop
@@ -41,6 +42,9 @@ class SettingsViewModel(BaseViewModel):
         self._transfer = transfer
         self._interactions = interactions
         self._dark_mode = self._auto_read = self._confirm_critical = self._show_secure = False
+        self._zoom_text = "100%"
+        self._can_zoom_in = self._can_zoom_out = True
+        self._can_reset_zoom = False
         self._about_rows: List[Dict[str, str]] = []
         self._refresh()
         prefs.changed.connect(lambda _: self._refresh())
@@ -50,6 +54,10 @@ class SettingsViewModel(BaseViewModel):
     autoRead = qprop(bool, "_auto_read", changed)
     confirmCritical = qprop(bool, "_confirm_critical", changed)
     showSecure = qprop(bool, "_show_secure", changed)
+    zoomText = qprop(str, "_zoom_text", changed)
+    canZoomIn = qprop(bool, "_can_zoom_in", changed)
+    canZoomOut = qprop(bool, "_can_zoom_out", changed)
+    canResetZoom = qprop(bool, "_can_reset_zoom", changed)
     aboutRows = qprop("QVariantList", "_about_rows", changed)
 
     def _refresh(self) -> None:
@@ -62,9 +70,12 @@ class SettingsViewModel(BaseViewModel):
             {"key": "Python", "value": platform.python_version()},
             {"key": "Qt / PyQt", "value": f"{QT_VERSION_STR} / {PYQT_VERSION_STR}"},
         ]
+        pct = zoom_percent(p.font_scale)
         self._update(dark_mode=p.dark_mode, auto_read=p.auto_read_on_click,
                      confirm_critical=p.confirm_critical_writes, show_secure=p.show_secure_peripherals,
-                     about_rows=about)
+                     zoom_text=f"{pct}%", can_zoom_in=pct < zoom_percent(MAX_FONT_SCALE),
+                     can_zoom_out=pct > zoom_percent(MIN_FONT_SCALE),
+                     can_reset_zoom=pct != zoom_percent(DEFAULT_FONT_SCALE), about_rows=about)
 
     # ---- preferences -------------------------------------------------------------------------------
 
@@ -83,6 +94,18 @@ class SettingsViewModel(BaseViewModel):
     @pyqtSlot(bool)
     def setShowSecure(self, on: bool) -> None:  # noqa: N802
         self._prefs.update(show_secure_peripherals=on)
+
+    @pyqtSlot()
+    def zoomIn(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, 1))
+
+    @pyqtSlot()
+    def zoomOut(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, -1))
+
+    @pyqtSlot()
+    def resetZoom(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=DEFAULT_FONT_SCALE)
 
     @pyqtSlot()
     def clearRegisterCache(self) -> None:  # noqa: N802

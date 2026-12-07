@@ -55,6 +55,7 @@ RegisterDetailForm {
     fieldsCountChip.text: vm.fieldCount + (vm.fieldCount === 1 ? " field" : " fields")
     fieldsTable.model: vm.fields
     fieldsTable.showCalculated: vm.showCalculated
+    fieldsTable.widestValue: vm.widestFieldValue
     fieldsTable.onValueEdited: vm.setFieldValue(row, text)
     fieldsTable.onNoteEdited: vm.setNote(fullName, text)
     fieldsTable.onWatchClicked: shortcuts.addToWatch(vm.fields.get(row).fullName)

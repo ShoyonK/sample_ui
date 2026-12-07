@@ -15,7 +15,7 @@ Rectangle {
     signal activated(int index)
 
     implicitWidth: row.implicitWidth + 2
-    implicitHeight: small ? 24 : 28
+    implicitHeight: small ? Math.max(24, Theme.px(24)) : Math.max(28, Theme.px(28))
     radius: Theme.radiusSm
     color: Theme.surface
     border.color: Theme.borderStrong
