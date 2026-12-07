@@ -16,7 +16,9 @@ Text {
         code: "", save: "", download: "", upload: "", add: "",
         close: "", edit: "", warning: "", check: "", plug: "",
         moon: "", sun: "", up: "", down: "", info: "",
-        error: "", fold: "", next: "", export: "", erase: "", textSize: ""
+        error: "", fold: "", next: "", export: "", erase: "", textSize: "",
+        // the main window's own caption buttons (it draws its title bar itself)
+        chromeMinimize: "\uE921", chromeMaximize: "\uE922", chromeRestore: "\uE923", chromeClose: "\uE8BB"
     })
 
     text: glyphs[name] || ""

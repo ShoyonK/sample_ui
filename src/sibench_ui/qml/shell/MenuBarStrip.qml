@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import "../theme"
 import "../components"
 
@@ -23,6 +24,51 @@ MenuBarStripForm {
     fileButton.onClicked: toggle(fileMenu, fileButton)
     viewButton.onClicked: toggle(viewMenu, viewButton)
     windowButton.onClicked: toggle(windowMenu, windowButton)
+
+    // ---- title bar: the main window is frameless, so this strip moves, maximises and closes it ----
+    readonly property var hostWindow: Window.window
+    readonly property bool maximized: hostWindow !== null && hostWindow.visibility === Window.Maximized
+
+    function toggleMaximized() {
+        if (maximized)
+            hostWindow.showNormal()
+        else
+            hostWindow.showMaximized()
+    }
+
+    titleText.text: hostWindow ? hostWindow.title : ""
+    minimizeButton.onClicked: hostWindow.showMinimized()
+    maximizeButton.iconName: maximized ? "chromeRestore" : "chromeMaximize"
+    maximizeButton.tip: maximized ? "Restore" : "Maximise"
+    maximizeButton.onClicked: toggleMaximized()
+    closeButton.onClicked: hostWindow.close()
+
+    MouseArea {
+        id: drag
+        parent: bar.dragArea
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        property point pressedAt
+
+        onPressed: pressedAt = Qt.point(mouse.x, mouse.y)
+        onDoubleClicked: bar.toggleMaximized()
+        // Windows moves the window once the press turns into a drag (so a double-click still reaches us)
+        onPositionChanged: {
+            if (!pressed || Math.abs(mouse.x - pressedAt.x) + Math.abs(mouse.y - pressedAt.y) < Qt.styleHints.startDragDistance)
+                return
+            const win = bar.hostWindow
+            if (bar.maximized) {
+                // like a native title bar: restore, keeping the cursor at the same place along the window
+                const inWindow = drag.mapToItem(null, mouse.x, mouse.y)
+                const along = inWindow.x / Math.max(1, win.width)
+                const cursor = drag.mapToGlobal(mouse.x, mouse.y)
+                win.showNormal()
+                win.x = Math.round(cursor.x - along * win.width)
+                win.y = Math.round(cursor.y - inWindow.y)
+            }
+            win.startSystemMove()
+        }
+    }
 
     AppMenu {
         id: fileMenu

@@ -14,6 +14,8 @@ ApplicationWindow {
     minimumHeight: 700
     visible: true
     title: "SiBench — " + app.state.chipLabel
+    // no Windows title bar: the menu strip at the top (MenuBarStrip) is the title bar, with its own buttons
+    flags: Qt.Window | Qt.FramelessWindowHint
     color: Theme.canvas
     // Pop-out windows don't keep the app running once the main window is closed.
     onClosing: Qt.quit()
@@ -37,6 +39,12 @@ ApplicationWindow {
 
     DialogHost {
         anchors.fill: parent
+    }
+
+    // the frameless window's border and resize handles, above everything so the edges stay grabbable
+    WindowResizeFrame {
+        anchors.fill: parent
+        z: 1000
     }
 
     LogWindow { }

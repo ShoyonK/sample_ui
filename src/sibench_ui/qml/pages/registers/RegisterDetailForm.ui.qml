@@ -85,6 +85,7 @@ Item {
                     }
                     Text {
                         id: descriptionLabel
+                        objectName: "detailDescription"
                         anchors.right: parent.right
                         text: "Low power mode"
                         font.family: Theme.fontUi

@@ -13,7 +13,7 @@ RegisterDetailForm {
     accessChip.text: vm.accessText
     accessChip.tone: Theme.accessTone(vm.accessKey)
     metaLabel.text: vm.metaText
-    chipLabel.text: vm.chipShort
+    chipLabel.text: vm.chipShort || " "   // a space keeps the line's height with no chip, so the header doesn't jump
     descriptionLabel.text: vm.description
 
     // `value`, not `text`: a watch poll or an action updating this register would reset what's being typed.

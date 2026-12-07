@@ -23,18 +23,18 @@ Rectangle {
         anchors.rightMargin: 14
         spacing: Theme.s3
 
-        Text {
-            text: "SiBench"
-            font.family: Theme.fontUi
-            font.pixelSize: Theme.fontHeading
-            font.weight: Font.Bold
-            color: Theme.textPrimary
-        }
-        Chip {
-            id: chipChip
-            objectName: "chipLabel"
-            text: "EFR32XG29XFULL · revA0"
-            mono: true
+        // a fixed slot, so switching to a DUT with a shorter (or no) chip name doesn't shift the DUT buttons
+        Item {
+            Layout.preferredWidth: Math.max(170, Theme.px(170))
+            Layout.preferredHeight: chipChip.implicitHeight
+
+            Chip {
+                id: chipChip
+                objectName: "chipLabel"
+                text: "EFR32XG29XFULL · revA0"
+                mono: true
+                width: Math.min(implicitWidth, parent.width)   // a longer name elides
+            }
         }
         Text {
             text: "DUT"
@@ -51,6 +51,8 @@ Rectangle {
             id: connectionPill
             objectName: "connectionPill"
             text: "Connected"
+            // wide enough for "Disconnected" and "Connecting…", so the pill keeps its size as the status changes
+            Layout.preferredWidth: Math.max(implicitWidth, Theme.px(124))
         }
         AppButton {
             id: recoverButton

@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import QApplication
 
 from sibench_ui import __version__
 from sibench_ui.app.container import ServiceContainer
+from sibench_ui.app.frameless import keep_taskbar_window_controls
 from sibench_ui.app.paths import qml_dir
 from sibench_ui.models.settings import step_font_scale
 from sibench_ui.shared.qt import (AA_ENABLE_HIGH_DPI_SCALING, AA_USE_HIGH_DPI_PIXMAPS, CTRL_MODIFIER, EVENT_WHEEL,
@@ -115,6 +116,7 @@ class Application:
         if not isinstance(window, QQuickWindow):
             raise RuntimeError(f"Couldn't load {main}; see the session log for QML errors")
         self.window = window
+        keep_taskbar_window_controls(window)
         icon = qml_dir() / "assets" / "sibench.png"
         if icon.exists():
             self.qt_app.setWindowIcon(QIcon(str(icon)))

@@ -345,3 +345,40 @@ def test_the_register_detail_fits_the_smallest_window(running, qtbot):
     write = page.find("writeButton")
     right = write.mapToScene(QPointF(write.width(), 0)).x()
     assert right <= running.window.width()
+
+
+def test_the_title_bar_shows_the_title_and_maximises_restores_and_minimises(running, qtbot):
+    """The main window is frameless: the menu strip carries its title and its caption buttons."""
+    from PyQt5.QtGui import QWindow
+    ui = Ui(running.app, qtbot)
+    window = running.window
+    assert ui.find("titleBarTitle").property("text") == window.title()
+    assert window.title().startswith("SiBench")
+    ui.click("maximizeButton")
+    ui.wait_for(lambda: window.visibility() == QWindow.Maximized)
+    assert ui.find("maximizeButton").property("tip") == "Restore"
+    ui.click("maximizeButton")
+    ui.wait_for(lambda: window.visibility() == QWindow.Windowed)
+    assert ui.find("maximizeButton").property("tip") == "Maximise"
+    ui.click("minimizeButton")
+    ui.wait_for(lambda: window.visibility() == QWindow.Minimized)
+    window.showNormal()
+    ui.wait_for(lambda: window.visibility() == QWindow.Windowed)
+
+
+def test_switching_to_a_dut_without_a_chip_moves_nothing_in_the_top_bar_or_register_header(running, qtbot):
+    """Found by the user: the chip name, the connection status and the header's chip line changed size with
+    the DUT, which shifted the DUT buttons and the register's description."""
+    from PyQt5.QtCore import QPointF
+    page = RegistersPage(running.app, qtbot)
+    page.open_register("CMU.CLKEN0")
+    page.settle(100)
+
+    def places():
+        found = {name: page.find(name) for name in ("positionControl", "connectionPill", "detailDescription")}
+        return {name: (item.mapToScene(QPointF(0, 0)), item.width()) for name, item in found.items()}
+    before = places()
+    running.h.shell.state.setPosition(2)
+    page.wait_for(lambda: page.text("connectionPill") != "Connected")
+    page.settle(100)
+    assert places() == before
