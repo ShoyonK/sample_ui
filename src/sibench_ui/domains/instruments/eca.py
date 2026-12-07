@@ -14,7 +14,7 @@ from sibench_ui.core.observable import Event
 from sibench_ui.domains.instruments.bench import InstrumentBench, InstrumentService
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.call import Call
-from sibench_ui.gateway.errors import ApiError
+from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import InstrumentsPort
 from sibench_ui.models.instruments import Capture
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, CapturePage, CaptureSpec, EcaSources
@@ -40,12 +40,20 @@ class EcaService(InstrumentService):
         self.activity = ""
         self.progress_text = ""
         self.downloading = False
+        # A start call is out: busy already, so a double-click can't start a second capture before the first
+        # one's reply (and its activity id) arrives
+        self._starting = False
         self.changed = Event()
         self._watch_connection()
 
     @property
+    def capturing(self) -> bool:
+        """A capture is running, or its start call is still out."""
+        return bool(self.activity) or self._starting
+
+    @property
     def busy(self) -> bool:
-        return bool(self.activity) or self.downloading
+        return self.capturing or self.downloading
 
     def _connection_changed(self, connected: bool, was_connected: bool) -> None:
         if connected and not was_connected:
@@ -61,16 +69,27 @@ class EcaService(InstrumentService):
             loaded, lambda e: self._log.warning(f"Couldn't load the ECA sources ({e.message})"))
 
     def start(self, spec: CaptureSpec) -> Call[str]:
-        """Starts a capture; when it finishes the capture is downloaded and replaces the previous one."""
+        """Starts a capture; when it finishes the capture is downloaded and replaces the previous one. Refused
+        (BUSY) while one is starting, running or downloading."""
+        if self.busy:
+            return Call.failed(ApiError(ErrorCode.BUSY, "A capture is already running"))
+
         def started(activity_id: str) -> None:
+            self._starting = False
             self.activity = activity_id
             self.progress_text = "Starting"
             self._bench.follow(activity_id, instrument_id, self._progress, self._finished)
             self.changed.emit()
 
+        def failed(error: ApiError) -> None:
+            self._starting = False
+            self.changed.emit()
+            self._errors.present(error, "Start capture")
+
         instrument_id = self.instrument_id
-        return self._gateway.eca_capture(instrument_id, spec).then(
-            started, lambda e: self._errors.present(e, "Start capture"))
+        self._starting = True
+        self.changed.emit()
+        return self._gateway.eca_capture(instrument_id, spec).then(started, failed)
 
     def abort(self) -> None:
         if self.activity:

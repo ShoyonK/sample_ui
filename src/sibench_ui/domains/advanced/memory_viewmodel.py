@@ -166,13 +166,14 @@ class MemoryViewModel(BaseViewModel):
         address, value = parse_number(self._writeAddress) or 0, parse_number(self._writeValue) or 0
         name, size = WRITE_SIZES[self._writeSize]
         digits = size * 2
+        position = self._state.position   # the write goes to the DUT the confirmation names, or nowhere
         request = ConfirmRequest("Confirm memory write", f"Write 0x{value:0{digits}X} to address 0x{address:08X}?",
                                  [("Size", f"{name} ({size} byte{'s' if size > 1 else ''})"),
-                                  ("DUT", str(self._state.position))],
+                                  ("DUT", str(position))],
                                  warning="Raw memory writes bypass the register access policy.",
                                  confirm_text="Write", tone="danger")
         self._interactions.confirm(request).then(
-            lambda a: self._service.write(address, value, size) if a.accepted else None)
+            lambda a: self._service.write(position, address, value, size) if a.accepted else None)
 
     @pyqtSlot()
     def copyDump(self) -> None:  # noqa: N802

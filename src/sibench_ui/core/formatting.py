@@ -72,7 +72,8 @@ def parse_value(text: str, default: ValueFormat = ValueFormat.HEX) -> int:
     cleaned = (text or "").strip().replace("_", "").replace(" ", "").lower()
     if not cleaned:
         raise ValueError("Enter a value")
-    if cleaned.startswith("-"):
+    # Anywhere, not just first: int() accepts a sign after the prefix is cut off, so "0x-1" came out as -1
+    if "-" in cleaned:
         raise ValueError("Negative values aren't allowed")
     try:
         if cleaned.startswith("0x"):

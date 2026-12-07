@@ -46,6 +46,10 @@ class Series:
     values: List[float] = field(default_factory=list)  # calculated value when a formula exists, else raw
 
 
+def _keep_samples(old: Series, new: Series) -> None:
+    new.samples, new.times, new.values = old.samples, old.times, old.values
+
+
 def clamp_rate(rate_s: float) -> float:
     return max(RATE_MIN_S, min(RATE_MAX_S, rate_s))
 
@@ -72,7 +76,9 @@ class DataLoggerService:
         self._poll_out = False   # a poll's read_many is still out: the next tick skips rather than piling up
         names, rate = read_data_logger(store.load())
         self.rate_s = clamp_rate(rate)
-        self._list: SavedList[Series] = SavedList(catalog, names, self._make_series)
+        # The register tree loads again on a DUT switch or a reconnect; the samples recorded so far stay
+        # ("Your data is kept"): only Clear data empties them.
+        self._list: SavedList[Series] = SavedList(catalog, names, self._make_series, carry=_keep_samples)
         self.sample_count = 0
         self.t0: Optional[float] = None
         self.last_ts: Optional[float] = None
@@ -80,12 +86,16 @@ class DataLoggerService:
         gateway.events.connect(self._on_event)
         catalog.loaded.connect(self._resolve_saved)
         state.disconnected.connect(self._on_disconnected)
+        state.released.connect(self._on_disconnected)   # a manual disconnect ends the station's watch just the same
 
     def reload(self) -> None:
         self._stop_sources()
         names, rate = read_data_logger(self._store.load())
         self.rate_s = clamp_rate(rate)
         self._list.reset(names)
+        # the rebuilt series start empty, so the count and the clock start over with them
+        self.sample_count = 0
+        self.t0 = self.last_ts = None
         self._resolve_saved()
         self.updated.emit()
 

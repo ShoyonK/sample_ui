@@ -97,6 +97,10 @@ class Application:
         qt_app.installEventFilter(self._wheel_zoom)
         qt_app.aboutToQuit.connect(self.shutdown)
 
+    def add_shutdown_step(self, step: Callable[[], None]) -> None:
+        """Runs `step` last when the app shuts down, after the on_shutdown ones."""
+        self._on_shutdown.append(step)
+
     def _step_text_size(self, step: int) -> None:
         prefs = self.container.prefs
         prefs.update(font_scale=step_font_scale(prefs.value.font_scale, step))
@@ -137,6 +141,12 @@ class Application:
         if self.engine is None:
             return
         self.qt_app.removeEventFilter(self._wheel_zoom)
+        # A QApplication owned by another program (launch_viewer from PyCharm) outlives this app: without this its
+        # aboutToQuit would keep this whole app alive until that program quits.
+        try:
+            self.qt_app.aboutToQuit.disconnect(self.shutdown)
+        except TypeError:   # already disconnected
+            pass
         self.container.stop()
         engine, self.engine, self.window = self.engine, None, None
         sip.delete(engine)  # synchronous: the engine destroys its root objects first

@@ -79,3 +79,33 @@ def test_another_owner_going_idle_doesnt_touch_this_activity():
     source.events.emit(status(dut_activity="idle", eca_activity="capturing"))
     clock.advance(GRACE_MS)
     assert done == []
+
+
+def test_a_finish_that_arrives_before_the_start_reply_still_reaches_the_follower():
+    """Found in the third review: the station promises no order between a start call's reply and the activity's
+    events, so a quick run's finish could come before follow() and be dropped; the run then showed Running…"""
+    source, clock, tracker, done = setup()
+    source.events.emit(status(dut_activity="busy"))
+    source.events.emit(ActivityFinished("a1", 1, True))
+    source.events.emit(status(dut_activity="idle"))
+    tracker.follow("a1", lambda _: None, done.append, position=1)
+    assert [d.ok for d in done] == [True]
+
+
+def test_following_an_activity_whose_owner_already_shows_idle_ends_it_after_the_grace():
+    """The idle status came before follow(), and no later status change would have noticed it."""
+    source, clock, tracker, done = setup()
+    source.events.emit(status(dut_activity="idle"))
+    tracker.follow("a1", lambda _: None, done.append, position=1)
+    clock.advance(GRACE_MS)
+    assert len(done) == 1 and not done[0].ok
+
+
+def test_an_owner_that_turns_busy_within_the_grace_keeps_a_new_activity_running():
+    """The idle status seen at follow() was from before the start: the station's busy status comes next."""
+    source, clock, tracker, done = setup()
+    source.events.emit(status(dut_activity="idle"))
+    tracker.follow("a1", lambda _: None, done.append, position=1)
+    source.events.emit(status(dut_activity="busy"))
+    clock.advance(GRACE_MS * 2)
+    assert done == []

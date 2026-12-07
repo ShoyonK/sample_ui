@@ -9,7 +9,7 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.automation.sequences import SequenceRun, SequenceService, Step
-from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
+from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, DictListModel, qprop
@@ -184,7 +184,15 @@ class SequencesViewModel(BaseViewModel):
     def deleteSequence(self) -> None:  # noqa: N802
         name = self._selected
         request = ConfirmRequest(f"Delete {name}", "The actions it uses are kept.", confirm_text="Delete", tone="danger")
-        self._interactions.confirm(request).then(lambda a: self._sequences.delete(name) if a.accepted else None)
+        def answered(answer: ConfirmAnswer) -> None:
+            if not answer.accepted:
+                return
+            try:
+                self._sequences.delete(name)
+            except ValueError as exc:   # it's running
+                self._interactions.toast("error", str(exc))
+
+        self._interactions.confirm(request).then(answered)
 
     @pyqtSlot()
     def addToActions(self) -> None:  # noqa: N802

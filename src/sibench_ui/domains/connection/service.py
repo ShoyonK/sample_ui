@@ -104,6 +104,11 @@ class ConnectionService:
 
         def done(_: None) -> None:
             self.refresh_status()
+            # Showing this DUT while it was down emptied the tree (show_position), and a reconnect doesn't load
+            # one the way connect() does: without this the DUT shows Connected with an empty tree.
+            if position == self._state.position and not self._catalog.peripherals:
+                self._catalog.load(position).then(
+                    None, lambda e: self._errors.present(e, f"Load the register tree of DUT {position}"))
             out.resolve(None)
 
         def failed(error: ApiError) -> None:
@@ -132,6 +137,7 @@ class ConnectionService:
     def disconnect(self, position: int) -> Call:
         """Disconnects the DUT; its chip is cleared, and the register catalog if that DUT is the selected one."""
         def done(_: object) -> None:
+            self._state.mark_released(position)   # the watch list and data logger stop following it
             self._state.set_chip(position, None)
             if position == self._state.position:
                 self._catalog.clear()

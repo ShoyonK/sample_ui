@@ -30,9 +30,13 @@ class SavedList(Generic[T]):
     """
 
     def __init__(self, catalog: RegisterCatalog, names: List[str],
-                 make: Callable[[str, RegisterDef, Optional[FieldDef]], T]) -> None:
+                 make: Callable[[str, RegisterDef, Optional[FieldDef]], T],
+                 carry: Optional[Callable[[T, T], None]] = None) -> None:
+        """carry(old, new): moves what an item holds (the logger's samples) to its rebuilt self when the catalog
+        loads again, e.g. after a DUT switch or a reconnect; without it a rebuilt item starts empty."""
         self._catalog = catalog
         self._make = make
+        self._carry = carry
         self.items: List[T] = []
         self._saved = list(names)
         self._resolved = False
@@ -53,10 +57,12 @@ class SavedList(Generic[T]):
         if not self._catalog.peripherals:
             return False   # catalog cleared on disconnect: keep the list as it is
         names = self.names
+        old = {i.name: i for i in self.items}
         self._resolved = True
         self.items = []
         for name in names:
-            self.add(name)
+            if self.add(name) and self._carry is not None and name in old:
+                self._carry(old[name], self.items[-1])
         return True
 
     def add(self, full_name: str) -> bool:
@@ -71,9 +77,13 @@ class SavedList(Generic[T]):
 
     def remove(self, full_name: str) -> None:
         self.items = [i for i in self.items if i.name != full_name]
+        self._saved = [n for n in self._saved if n != full_name]   # before the catalog loads, names come from here
 
     def clear(self) -> None:
+        """Empties the list, saved names too: before the catalog loads, clearing only the (still empty) items
+        left the file's names to come back on the next connect."""
         self.items = []
+        self._saved = []
 
     def get(self, full_name: str) -> Optional[T]:
         return next((i for i in self.items if i.name == full_name), None)

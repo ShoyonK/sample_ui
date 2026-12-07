@@ -79,7 +79,7 @@ def siggen_problems(sg_type: str, frequency: str, power: str, overrides: str) ->
 def siggen_code(s: SiggenSettings, instrument_id: str = DEFAULT_SIGGEN) -> str:
     """Req 25 "Includes generated code for reproduction"."""
     return "\n".join([
-        f"sg_role = dut.instruments['{instrument_id}']  # the bench's signal generator role",
+        f"sg_role = dut.instruments[{instrument_id!r}]  # the bench's signal generator role",
         "config = {",
         f"    'Type': {s.sg_type!r},",
         f"    'InputConfigName': {s.input_config_name!r},",
@@ -208,7 +208,7 @@ def gfsk_code(g: GfskPacket, instrument_id: str = DEFAULT_SIGGEN) -> str:
         f"    bt={g.bt:g},",
         ")",
         "iq = modulator.modulate(payload)",
-        f"sg_role = dut.instruments['{instrument_id}']",
+        f"sg_role = dut.instruments[{instrument_id!r}]",
         f"sg_role.PlayIq(iq, frequency_hz={g.frequency_mhz * 1e6:.0f}, power_dbm={g.power_dbm:g})",
     ])
 

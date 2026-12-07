@@ -65,6 +65,7 @@ class WatchService:
         catalog.loaded.connect(self._resolve_saved)
         registers.value_changed.connect(self._on_register_value)
         state.disconnected.connect(self._on_disconnected)
+        state.released.connect(self._on_disconnected)   # a manual disconnect ends the station's watch just the same
 
     def reload(self) -> None:
         self.stop()

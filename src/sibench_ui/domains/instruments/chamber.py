@@ -12,7 +12,7 @@ from sibench_ui.core.observable import Event
 from sibench_ui.domains.instruments.bench import InstrumentBench, InstrumentService
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.call import Call
-from sibench_ui.gateway.errors import ApiError
+from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import InstrumentsPort
 from sibench_ui.gateway.scheduler import Handle, Scheduler
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, ChamberReading
@@ -39,6 +39,7 @@ class ChamberService(InstrumentService):
         self.interval_s = 2.0
         self.wait_activity = ""
         self.wait_text = ""
+        self._wait_starting = False   # a wait_stable call is out (see `waiting`)
         self.changed = Event()
         self._poll: Optional[Handle] = None
         self._poll_failed = False
@@ -94,17 +95,34 @@ class ChamberService(InstrumentService):
         return self._gateway.chamber_set_temp(self.instrument_id, celsius).then(
             done, lambda e: self._errors.present(e, "Set temperature"))
 
+    @property
+    def waiting(self) -> bool:
+        """A wait is running, or its start call is still out: so a double-click can't start a second wait before
+        the first one's reply (and its activity id) arrives."""
+        return bool(self.wait_activity) or self._wait_starting
+
     def wait_stable(self, tolerance_c: float, hold_s: float) -> Call[str]:
-        """Starts waiting until the reading stays within tolerance for hold_s (an abortable activity)."""
+        """Starts waiting until the reading stays within tolerance for hold_s (an abortable activity). Refused
+        (BUSY) while a wait is starting or running."""
+        if self.waiting:
+            return Call.failed(ApiError(ErrorCode.BUSY, "Already waiting for the chamber to settle"))
+
         def started(activity_id: str) -> None:
+            self._wait_starting = False
             self.wait_activity = activity_id
             self.wait_text = "Waiting for the chamber to settle"
             self._bench.follow(activity_id, instrument_id, self._progress, self._finished)
             self.changed.emit()
 
+        def failed(error: ApiError) -> None:
+            self._wait_starting = False
+            self.changed.emit()
+            self._errors.present(error, "Wait for stable")
+
         instrument_id = self.instrument_id
-        return self._gateway.chamber_wait_stable(instrument_id, tolerance_c, hold_s).then(
-            started, lambda e: self._errors.present(e, "Wait for stable"))
+        self._wait_starting = True
+        self.changed.emit()
+        return self._gateway.chamber_wait_stable(instrument_id, tolerance_c, hold_s).then(started, failed)
 
     def abort_wait(self) -> None:
         if self.wait_activity:

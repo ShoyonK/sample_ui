@@ -73,6 +73,14 @@ def test_search_the_log_panel(running, qtbot):
     assert log.matchText == "1 of 2"
 
 
+def test_the_log_search_box_shows_the_search_the_list_is_filtered_by(running, qtbot):
+    """Found in the third review: the dock and the popped-out log share one view model, but a search typed in one
+    left the other's box empty while its list was filtered."""
+    ui = Ui(running.app, qtbot)
+    running.h.shell.log.setSearchText("CONNECTED")   # as typed in the other panel
+    ui.wait_for(lambda: ui.text("logSearchField") == "CONNECTED")
+
+
 @pytest.mark.req("plan.palette")
 def test_ctrl_k_jumps_to_a_register(running, qtbot):
     from PyQt5.QtCore import Qt

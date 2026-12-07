@@ -17,6 +17,7 @@ from typing import Callable, Optional, TextIO
 
 RETENTION_DAYS = 30
 SESSION_FORMAT = "%(asctime)s - %(levelname)s - %(name)s - %(message)s"
+_installed = False   # setup_logging() has run
 
 
 class DailyFormatter(logging.Formatter):
@@ -54,7 +55,10 @@ class DailyFileHandler(logging.Handler):
             except ValueError:
                 continue
             if day < cutoff:
-                path.unlink(missing_ok=True)
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:   # open in an editor, or no permission: try again next start, and log anyway
+                    pass
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -69,10 +73,13 @@ class DailyFileHandler(logging.Handler):
             self.handleError(record)
 
     def _open(self, day: dt.date) -> None:
-        if self._stream:
-            self._stream.close()
-        self._date = day
+        # The old stream is let go before the new one is opened, and the date set only once that worked: if the
+        # open fails (folder gone, disk full), the next record tries again instead of writing to a closed file.
+        stream, self._stream = self._stream, None
+        if stream:
+            stream.close()
         self._stream = self.path_for(day).open("a", encoding="utf-8")
+        self._date = day
 
     def close(self) -> None:
         if self._stream:
@@ -83,9 +90,13 @@ class DailyFileHandler(logging.Handler):
 
 def setup_logging(level: int, session_dir: Path, daily_dir: Path) -> Optional[Path]:
     """Installs console, session and daily handlers once. Returns the session log path."""
+    global _installed
     root = logging.getLogger()
-    if any(isinstance(h, DailyFileHandler) for h in root.handlers):
+    # A flag, not a look for the DailyFileHandler: when its folder can't be made there is none, and a second call
+    # (launch_viewer again) added another console and session handler, so every line was logged twice.
+    if _installed:
         return None
+    _installed = True
     root.setLevel(level)
     if sys.stderr is not None:  # a windowed .exe has no console
         console = logging.StreamHandler()

@@ -3,7 +3,8 @@
 - start() connects on a background thread. Requests made while a connection attempt is running wait for it (up
   to their timeout); requests made while waiting to retry fail at once with the reason.
 - If the connection drops, pending requests fail and the link retries with backoff: 0.5 s, doubling, at most
-  10 s. Once back it subscribes again to the topics subscribe() last asked for.
+  10 s. Once back it subscribes again to the topics subscribe() last asked for; if the station won't
+  take them, that connection is dropped and the link tries again.
 - After `heartbeat_s` with nothing from the station, it sends sys.hello; no answer means the link is dead.
 - Each notification is passed on with `gap` true when its `seq` shows some were lost (then the owner should
   refetch sys.status).
@@ -142,7 +143,6 @@ class Link:
             self._wait_and_retry()
             return
         self.state, self.reason = OPEN, ""
-        self._retry_s = self._retry_first_s
         self._last_seq = 0
         reconnect, self._was_open = self._was_open, True
         resync, self._lost_requests = reconnect or self._lost_requests, False
@@ -152,11 +152,34 @@ class Link:
             self._conn.request(h.method, h.params, h.timeout_ms, h.done)
         # On a reconnect, or a first open after the startup's own subscribe failed, nobody else asks again
         if self._topics is not None and not any(h.method == "sys.subscribe" for h in held):
-            self._conn.request("sys.subscribe", {"topics": self._topics}, HEARTBEAT_TIMEOUT_MS, lambda *_: None)
+            self._resubscribe(self._topics)
+        else:
+            self._retry_s = self._retry_first_s
         if self.state == OPEN:   # sending those can find the connection already gone (LOST has been said)
             self._on_change(LinkChange(OPENED, reconnect=reconnect, resync=resync))
 
+    def _resubscribe(self, topics: List[str]) -> None:
+        """Asks for the topics again on a new connection. If the station doesn't take them, this connection is
+        no use: a link that looks open but never gets an event leaves watches, runs and the log silently frozen.
+        So it's dropped, and the link reconnects and asks again. The retry delay is only reset once the topics are
+        taken, so a station that keeps refusing is asked less and less often, not in a tight loop."""
+        conn = self._conn
+
+        def done(_: Any, error: Optional[ApiError]) -> None:
+            if conn is not self._conn or self.state != OPEN:
+                return   # that connection already ended (its LOST was said) or the link was closed
+            if error is None:
+                self._retry_s = self._retry_first_s
+            else:
+                conn.shutdown(f"The station didn't take the event subscription again: {error.message}")
+
+        conn.request("sys.subscribe", {"topics": list(topics)}, HEARTBEAT_TIMEOUT_MS, done)
+
     def _wait_and_retry(self) -> None:
+        # The owner can close the link from a callback that ran just before this (UNREACHABLE, LOST, or a failed
+        # request's done): a closed link must stay closed, not go back to waiting and reconnect.
+        if self.state == CLOSED:
+            return
         self.state = WAITING
         delay = self._retry_s
         self._retry_s = min(self._retry_s * 2, self._retry_max_s)

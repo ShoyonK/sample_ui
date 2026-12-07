@@ -8,6 +8,7 @@ tests then ask for its schema (stores/schemas/operations.py) and its color (qml/
 
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
@@ -99,19 +100,19 @@ def editable(kind: str) -> bool:
 _register(OpKind(
     "register_write",
     describe=lambda op: f"{op['register']} = 0x{int(op['value']):08X}",
-    code=lambda op, _: [f"dut.rm.writeByName('{op['register']}', 0x{int(op['value']):08X})"],
+    code=lambda op, _: [f"dut.rm.writeByName({op['register']!r}, 0x{int(op['value']):08X})"],
     wire_fields=("register", "value"), editable=True))
 
 _register(OpKind(
     "field_write",
     describe=lambda op: f"{op['register']}.{op['field']} = 0x{int(op['value']):X}",
-    code=lambda op, _: [f"dut.rm.writeByName('{op['register']}.{op['field']}', {int(op['value'])})"],
+    code=lambda op, _: [f"dut.rm.writeByName({op['register'] + '.' + op['field']!r}, {int(op['value'])})"],
     wire_fields=("register", "field", "value"), editable=True))
 
 _register(OpKind(   # only produced from History; never saved in an action
     "register_read",
     describe=lambda op: f"Read {op['register']}",
-    code=lambda op, _: [f"value = dut.rm.readByName('{op['register']}')"]))
+    code=lambda op, _: [f"value = dut.rm.readByName({op['register']!r})"]))
 
 
 # ---- radio and bench -------------------------------------------------------------------------------------
@@ -123,15 +124,15 @@ def _describe_rf(op: Op) -> str:
 
 _register(OpKind(
     "rf_switch", describe=_describe_rf,
-    code=lambda op, _: [f"SwitchUtils._connect_switch_path_for_role_name('{op.get('path')}', "
-                        f"dut_position={op.get('dut_position', 1)})"],
+    code=lambda op, _: [f"SwitchUtils._connect_switch_path_for_role_name({str(op.get('path'))!r}, "
+                        f"dut_position={int(op.get('dut_position', 1))})"],
     wire_fields=("path",)))   # the run's position is the DUT position
 
 _register(OpKind(
     "load_phy",
     describe=lambda op: f"Load PHY {op.get('phy_name')}",
-    code=lambda op, _: [f"# PHY: {op.get('phy_name', '')}",
-                        f"dut.{op.get('method_path') or op.get('method_name') or 'load_phy'}(dut)"],
+    code=lambda op, _: [f"# PHY: {comment_text(op.get('phy_name', ''))}",
+                        _call_line("dut", op.get("method_path") or op.get("method_name") or "load_phy", "(dut)")],
     wire_fields=("phy_name", "method_name")))
 
 
@@ -200,10 +201,56 @@ _register(OpKind(
 
 # ---- Python on the DUT -------------------------------------------------------------------------------------
 
+# ---- making generated code safe from what the files hold ---------------------------------------------------
+# Names in actions.json and sequences.json are only checked to be non-empty, and those files get shared and
+# imported. Strings therefore go into the script through repr(), comments lose their line breaks, and dotted
+# attribute paths must be plain identifiers: a quote or a newline in a name would otherwise break the script, or
+# put code of its own into it.
+
+def comment_text(text: Any) -> str:
+    """Text for a # comment: a line break would end the comment and start code."""
+    return str(text).replace("\r", " ").replace("\n", " ")
+
+
+def _call_line(owner: str, path: str, args: str) -> str:
+    """owner.path + args, or a comment saying why not when path isn't a dotted name."""
+    if path and all(part.isidentifier() for part in path.split(".")):
+        return f"{owner}.{path}{args}"
+    return f"# Skipped: {comment_text(path)!r} isn't a valid method path"
+
+
+def _has_top_level_return(code: str) -> bool:
+    """Whether the code returns from its top level. The station runs a custom function as a function body, so a
+    top-level `return` is allowed there; parsing it as one finds it (a nested def's return doesn't count)."""
+    try:
+        body = ast.parse("def _f():\n" + "\n".join("    " + line for line in code.splitlines()) + "\n    pass")
+    except SyntaxError:   # broken code: pasted as it is, and Python reports it where it is
+        return False
+    func = body.body[0]
+    pending: List[ast.AST] = list(func.body) if isinstance(func, ast.FunctionDef) else []
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.Return):
+            return True
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            pending.extend(ast.iter_child_nodes(node))
+    return False
+
+
 def _function_code(op: Op, functions: Functions) -> List[str]:
     name = op.get("function_name", "")
     code = functions.get(name)
-    return [f"# Custom function: {name}"] + (code.splitlines() if code else ["# (function code not found)"])
+    title = f"# Custom function: {comment_text(name)}"
+    if not code:
+        return [title, "# (function code not found)"]
+    if not _has_top_level_return(code):
+        # Pasted as it is, so what it assigns stays visible to the ops after it, as on the station
+        return [title] + code.splitlines()
+    # A top-level `return` (the station allows one: it gives the function a result) pasted into main(dut) would
+    # end the whole script there, so later ops and actions would silently never run. Run it as its own function.
+    helper = "_custom_" + "".join(c if c.isalnum() else "_" for c in name)
+    return ([title, f"def {helper}(dut):"] + ["    " + line if line.strip() else "" for line in code.splitlines()]
+            + [f"{helper}(dut)"])
 
 
 def _function_wire(op: Op, functions: Functions) -> Op:
@@ -222,10 +269,14 @@ _register(OpKind(
 
 
 def _method_code(op: Op, _: Functions) -> List[str]:
+    """method_path is the method's full dotted path ("lpw.ble.StartAdvertising"), or the object's path with the
+    method in method_name. A top-level method ("Reset") has no object path: it gave dut_control.Reset.Reset."""
     path = str(op.get("method_path", ""))
-    method = op.get("method_name") or path.rsplit(".", 1)[-1]
-    base = path[: -len(method) - 1] if path.endswith("." + method) else path
-    return [f"dut.dut_control.{base}.{method}(**{op.get('params', {})!r})"]
+    method = str(op.get("method_name") or path.rsplit(".", 1)[-1])
+    if path == method or path.endswith("." + method):
+        path = path[: -len(method)].rstrip(".")
+    target = f"{path}.{method}" if path else method
+    return [_call_line("dut.dut_control", target, f"(**{op.get('params', {})!r})")]
 
 
 _register(OpKind(
@@ -244,4 +295,5 @@ _register(OpKind(
 _register(OpKind(   # expanded into its actions' ops by the client (core/wire_ops.py), never sent
     "sequence",
     describe=lambda op: f"Sequence {op.get('sequence_name')}",
-    code=lambda op, _: [f"# Sequence {op.get('sequence_name')}: {', '.join(op.get('action_names', []))}"]))
+    code=lambda op, _: [f"# Sequence {comment_text(op.get('sequence_name'))}: "
+                        f"{comment_text(', '.join(op.get('action_names', [])))}"]))

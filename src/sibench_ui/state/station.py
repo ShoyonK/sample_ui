@@ -31,6 +31,10 @@ class StationState:
 
         self.changed = Event()              # facts, chips, instruments, connecting, position
         self.disconnected = Event()         # (position, cause, detected_by)
+        # (position) the user disconnected it. Kept apart from `disconnected`, which also opens the recovery
+        # dialog; the station sends no dut.disconnected for a disconnect it was asked for, yet it has still ended
+        # that DUT's watches, so what watched it must hear about it from here.
+        self.released = Event()
         self.position_changed = Event()     # (position)
 
     # ---- facts -------------------------------------------------------------
@@ -74,12 +78,22 @@ class StationState:
 
     def mark_disconnected(self, position: int, cause: str, detected_by: str) -> None:
         """A dut.disconnected event: clears what a disconnect resets and tells `disconnected` listeners."""
+        self._reset_dut(position)
+        self.disconnected.emit(position, cause, detected_by)
+        self.changed.emit()
+
+    def mark_released(self, position: int) -> None:
+        """The user's dut.disconnect succeeded: clears what a disconnect resets and tells `released` listeners."""
+        self._reset_dut(position)
+        self.released.emit(position)
+        self.changed.emit()
+
+    def _reset_dut(self, position: int) -> None:
+        """What the station resets on any disconnect (docs/STATION_API.md); the next sys.status confirms it."""
         facts = self._facts.setdefault(position, PositionFacts(position))
         facts.dut_connected = False
         facts.phy = None
         facts.watching = False
-        self.disconnected.emit(position, cause, detected_by)
-        self.changed.emit()
 
     def facts_for(self, position: int) -> PositionFacts:
         return self._facts.get(position) or PositionFacts(position)

@@ -100,7 +100,12 @@ class HistoryViewModel(BaseViewModel):
                 continue
             if entry.operation == READ:
                 self._registers.read(reg)
-            elif entry.field and (fdef := reg.field(entry.field)) is not None:
+            elif entry.field:
+                fdef = reg.field(entry.field)
+                if fdef is None:   # never fall back to writing the field's value over the whole register
+                    self._interactions.toast(
+                        "error", f"{entry.register} has no field {entry.field} on this chip; that write was skipped")
+                    continue
                 self._registers.write_field(reg, fdef, entry.value)
             else:
                 self._registers.write(reg, entry.value)

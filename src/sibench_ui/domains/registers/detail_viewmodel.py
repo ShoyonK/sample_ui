@@ -111,8 +111,10 @@ class RegisterDetailViewModel(BaseViewModel):
         self._periph = selection if isinstance(selection, PeripheralDef) else None
         self._refresh()
         reg = self._reg
+        # Never on its own for a read-sensitive register (a FIFO, a clear-on-read flag): reading it changes the
+        # hardware, so opening it to look at its fields mustn't. The Read button still reads it.
         if (by_user and reg and self._prefs.value.auto_read_on_click and reg.access.readable
-                and self._state.can("registers.read")):
+                and not reg.read_sensitive and self._state.can("registers.read")):
             self._registers.read(reg, manual=False)
 
     def _on_value(self, full_name: str, value: Optional[int]) -> None:
@@ -182,8 +184,11 @@ class RegisterDetailViewModel(BaseViewModel):
         return self._reg.field(name) if self._reg and name else None
 
     def _reread_quietly(self) -> None:
-        if self._reg and self._reg.access.readable and self._state.can("registers.read"):
-            self._registers.read(self._reg, manual=False)
+        """After actions ran (they may have written the open register): shows its new value. Skips a read-sensitive
+        register, since this read isn't one the user asked for, and only logs a failure: nobody clicked anything."""
+        reg = self._reg
+        if reg and reg.access.readable and not reg.read_sensitive and self._state.can("registers.read"):
+            self._registers.read(reg, manual=False, quiet=True)
 
     # ---- user intents --------------------------------------------------------------------------
 

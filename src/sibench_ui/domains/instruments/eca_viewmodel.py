@@ -107,7 +107,7 @@ class EcaViewModel(InstrumentViewModel):
 
     @pyqtProperty(bool, notify=changed)
     def capturing(self) -> bool:
-        return bool(self._service.activity)
+        return self._service.capturing
 
     @pyqtProperty(str, notify=changed)
     def progressText(self) -> str:  # noqa: N802

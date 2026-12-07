@@ -13,7 +13,8 @@ import pytest
 
 from posted import pump
 
-from station_client.link import CONNECTING, LOST, OPEN, OPENED, UNREACHABLE, WAITING, Link
+from station_client.connection import Connection
+from station_client.link import CLOSED, CONNECTING, LOST, OPEN, OPENED, UNREACHABLE, WAITING, Link
 from station_client.threads import ThreadScheduler
 from station_protocol import jsonrpc
 from station_protocol.errors import ErrorCode
@@ -249,4 +250,69 @@ def test_a_seq_gap_is_reported():
         assert seen == [False, False, True]
     finally:
         link.close()
+        clock.stop()
+
+
+# ---- found in the third review --------------------------------------------------------------------------------
+
+def test_closing_the_link_when_told_the_station_is_unreachable_keeps_it_closed(make):
+    """The owner may close the link from on_change; the link went back to waiting and reconnected anyway."""
+    h = make(listen=False)
+
+    def close_on_unreachable(change):
+        h.changes.append(change)
+        if change.kind == UNREACHABLE:
+            h.link.close()
+    h.link._on_change = close_on_unreachable
+    h.link.start()
+    h.pump(lambda: UNREACHABLE in h.kinds())
+    started = time.monotonic()
+    h.pump(lambda: time.monotonic() - started > 0.3)   # several retry delays
+    assert h.link.state == CLOSED
+
+
+def test_a_refused_resubscribe_drops_the_connection_and_tries_again(make):
+    """A reconnect whose subscribe failed looked open but never got another event: watches and runs froze."""
+    h = make()
+    h.link.open()
+    h.link.subscribe(["watch"], 5000, lambda *_: None)
+    h.pump(lambda: h.server_clock.run(lambda: bool(h.fake.calls_to("sys.subscribe"))))
+    h.server_clock.run(lambda: h.fake.fail_next("sys.subscribe", ErrorCode.BUSY))
+    h.server.drop_connections()
+    h.pump(lambda: any(c.kind == LOST and "subscription" in c.reason for c in h.changes))
+    h.pump(lambda: h.link.state == OPEN and len(h.server_clock.run(lambda: h.fake.calls_to("sys.subscribe"))) >= 3)
+    h.wait(h.send("dut.connect", pos=1, config_type="EFR32", config_file=""))
+    raw, _ = h.wait(h.send("registers.watch", pos=1, names=["BUFC.LPMODE"], interval_s=0.1))
+    h.pump(lambda: any(n.method == "registers.watch" and n.data["sub_id"] == raw["sub_id"] for n in h.notes))
+
+
+def test_a_station_that_stops_reading_cant_freeze_the_sender():
+    """Requests are sent on the GUI thread; with the station's buffers full, sendall() blocked it for good."""
+    deaf = socket.socket()
+    deaf.bind(("127.0.0.1", 0))
+    deaf.listen()
+    accepted: List[socket.socket] = []
+    threading.Thread(target=lambda: accepted.append(deaf.accept()[0]), daemon=True).start()
+    clock = ThreadScheduler("conn-deaf").start()
+    conn = Connection("127.0.0.1", deaf.getsockname()[1], clock, lambda fn: None, lambda note: None,
+                      lambda reason: None, send_timeout_s=0.3)
+
+    def send_until_closed() -> None:
+        big = "x" * (4 * 1024 * 1024)
+        for _ in range(64):   # far more than the send and receive buffers hold
+            if not conn.is_open:
+                return
+            conn.request("sys.hello", {"client": big}, 60000, lambda raw, error: None)
+    try:
+        conn.open()
+        sender = threading.Thread(target=send_until_closed, daemon=True)
+        sender.start()
+        sender.join(15)
+        assert not sender.is_alive(), "the sender is stuck in sendall()"
+        assert not conn.is_open and "Lost the connection" in conn.closed_reason
+    finally:
+        for sock in accepted:
+            sock.close()
+        deaf.close()
+        conn.close()
         clock.stop()

@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 from sibench_ui.core.observable import Event
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.call import Call
-from sibench_ui.gateway.errors import ApiError
+from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import MemoryPort
 from sibench_ui.models.station import MemoryBlock, MemoryWriteRes
 from sibench_ui.shared.error_presenter import ErrorPresenter
@@ -74,16 +74,23 @@ class MemoryService:
 
         return self._gateway.memory_read(self._state.position, address, size).then(done, failed)
 
-    def write(self, address: int, value: int, size: int) -> Call[MemoryWriteRes]:
-        """Writes a byte, word or dword; a write inside the shown block reads the block again."""
+    def write(self, position: int, address: int, value: int, size: int) -> Call[MemoryWriteRes]:
+        """Writes a byte, word or dword to the DUT the user confirmed it for; a write inside the shown block reads
+        the block again. Refused when the selected DUT has changed since (while the confirmation was open)."""
+        if position != self._state.position:
+            error = ApiError(ErrorCode.WRONG_STATE, f"Memory write cancelled: switched away from DUT {position}")
+            self._errors.present(error, "Memory write")
+            return Call.failed(error)
+
         def done(res: MemoryWriteRes) -> None:
             digits = size * 2
-            self._log.success(f"Wrote 0x{value:0{digits}X} to 0x{address:08X} "
+            self._log.success(f"Wrote 0x{value:0{digits}X} to 0x{address:08X} on DUT {position} "
                               f"(read back 0x{res.value_readback:0{digits}X})")
-            if self.block is not None and self.block[0] <= address < self.block[0] + len(self.block[1]):
+            if (position == self._state.position and self.block is not None
+                    and self.block[0] <= address < self.block[0] + len(self.block[1])):
                 self.read(*self.requested)
 
-        return self._gateway.memory_write(self._state.position, address, value, size).then(
+        return self._gateway.memory_write(position, address, value, size).then(
             done, lambda e: self._errors.present(e, "Memory write"))
 
     def reload(self) -> None:

@@ -65,3 +65,18 @@ def test_parse_value_rejects_bad_input_with_a_message(text):
 def test_format_field_follows_hex_dec_and_bin(value, fmt, width, expected):
     assert format_field(value, fmt, width) == expected
     assert parse_value(expected, fmt) == value
+
+
+@pytest.mark.parametrize("text", ["0x-1", "0b-1", "0o-1", "-0x1", "1-"])
+def test_a_minus_sign_after_the_prefix_is_still_negative(text):
+    """Found in the third review: "0x-1" parsed as -1, and the action editor saved it."""
+    with pytest.raises(ValueError, match="Negative"):
+        parse_value(text)
+
+
+def test_highlighted_code_keeps_every_character_around_unicode_line_breaks():
+    """Found in the third review: offsets came from str.splitlines(), which also breaks at U+2028 and form feeds,
+    unlike tokenize, so code after one was dropped or repeated."""
+    from sibench_ui.core.highlight import _spans
+    for code in ("x = '\u2028'\nprint(x)\n", "a = 1\n\x0cb = 2\nprint(a + b)\n"):
+        assert "".join(text for _, text in _spans(code)) == code

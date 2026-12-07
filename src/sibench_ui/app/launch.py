@@ -122,10 +122,23 @@ def _start_viewer(log_level: int, scenario: str) -> Application:
     global _running
     setup_logging(log_level, session_log_dir(), daily_log_dir())
     app, chosen = build_app("fake", scenario)
+    # Remembered only once the window is up: an app whose QML failed to load was remembered before, and every
+    # later launch_viewer() only "brought to front" its missing window, so SiBench could never open again.
+    try:
+        app.load()
+    except BaseException:
+        app.shutdown()
+        raise
     _running = app
-    app.load()
+    app.add_shutdown_step(lambda: _forget(app))   # shut down (the host app quit): a later launch starts afresh
     app.container.start(autoconnect=chosen.autoconnect)
     return app
+
+
+def _forget(app: Application) -> None:
+    global _running
+    if _running is app:
+        _running = None
 
 
 # `parent` is unused; it keeps the call signature the old SiRAT launcher uses (req 1).

@@ -8,6 +8,9 @@ LogPanelForm {
     levelControl.model: vm.levelLabels
     levelControl.checkedStates: vm.levelStates
     levelControl.onActivated: vm.toggleLevel(index)
+    // Bound both ways: the dock and the popped-out log are two panels on one view model, so a search typed in
+    // one shows in the other (it showed an empty box while the list was still filtered).
+    searchField.text: vm.searchText
     searchField.onTextEdited: vm.setSearchText(searchField.text)
     searchField.onAccepted: vm.nextMatch()
     matchLabel.text: vm.matchText

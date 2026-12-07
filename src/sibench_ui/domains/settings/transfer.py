@@ -47,7 +47,7 @@ class SettingsTransfer:
         """
         source = Path(path).name
         try:
-            raw = json.loads(Path(path).read_text(encoding="utf-8"))
+            raw = json.loads(Path(path).read_text(encoding="utf-8-sig"))   # -sig: see JsonStore.load
             bundle = SettingsBundle.model_validate(raw)
         except ValidationError:   # before ValueError: it's a subclass
             raise ValueError(f"{source} isn't a SiBench settings export") from None

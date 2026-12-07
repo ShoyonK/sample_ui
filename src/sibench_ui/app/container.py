@@ -85,6 +85,7 @@ from sibench_ui.domains.station_tests.viewmodel import StationTestsViewModel
 from sibench_ui.gateway.activities import ActivityTracker
 from sibench_ui.gateway.port import StationGateway
 from sibench_ui.gateway.scheduler import Scheduler
+from sibench_ui.models.registers import PeripheralDef, RegisterDef
 from sibench_ui.models.settings import Preferences
 from sibench_ui.shared.dialogs import DialogsViewModel, QmlInteractions
 from sibench_ui.shared.error_presenter import ErrorPresenter
@@ -151,6 +152,9 @@ class ServiceContainer:
         self.state.position_changed.connect(lambda position: self.prefs.update(last_position=position))
         self.state.position_changed.connect(self._position_changed)
         self.selection = SelectionState()
+        self._selected_name = ""   # what was open, kept while a tree without it is shown (see _reselect)
+        self._reselecting = False
+        self.selection.changed.connect(self._selection_changed)
         self.status = StatusLine()
 
         self.dialogs = DialogsViewModel(is_dark=lambda: self.prefs.value.dark_mode)
@@ -166,6 +170,8 @@ class ServiceContainer:
         history = HistoryLog()
         errors = ErrorPresenter(self.interactions, log)
         catalog = RegisterCatalog(self.gateway, self.prefs)
+        # first, so the tree and detail see the new selection when they rebuild for the new catalog
+        catalog.loaded.connect(lambda: self._reselect(catalog))
         registers = RegisterService(self.gateway, self.state, self.prefs, self.status, history, self.interactions,
                                     errors, log)
         read_all = ReadAllService(registers, log)
@@ -176,6 +182,7 @@ class ServiceContainer:
         logger = DataLoggerService(self.gateway, self.state, catalog, annotations, self.stores.data_logger, errors,
                                    self.scheduler)
         activities = ActivityTracker(self.gateway, self.scheduler)
+        self._activities = activities   # stop() cancels its timers
         actions = ActionService(self.stores.actions, self.gateway, self.state, activities, errors, log,
                                 self.stores.custom_functions)
         sequences = SequenceService(self.stores.sequences, actions, self.gateway, self.state, activities, errors, log)
@@ -341,10 +348,16 @@ class ServiceContainer:
                                        commands=commands)
 
     def stop(self) -> None:
-        """On exit: one last auto-save, so closing doesn't lose up to 5 minutes of history."""
+        """On exit: one last auto-save, so closing doesn't lose up to 5 minutes of history, then every repeating
+        timer stops. Inside another program's Qt event loop (launch_viewer from PyCharm) that loop keeps running
+        after the window closes, and a timer left going would poll the station and call into deleted objects."""
         self.services.sessions.stop_autosave()
         self.services.sessions.autosave()
         self.services.chamber.stop_polling()
+        self.services.watch.stop()        # also ends its watch on the station, so it doesn't run on for nobody
+        self.services.logger.stop()
+        self.services.station_tests.stop_ticker()
+        self._activities.stop()
         close = getattr(self.gateway, "close", None)   # ApiStationGateway: end the link and its retries
         if callable(close):
             close()
@@ -357,6 +370,30 @@ class ServiceContainer:
                         s.packets, s.functions, s.memory):
             service.reload()
         self.report_settings_problems()
+
+    def _reselect(self, catalog: RegisterCatalog) -> None:
+        """The register tree was loaded or cleared (a DUT switch, connect or disconnect): the open register or
+        peripheral is looked up again by name in the new tree, so nothing shows, reads or writes the previous
+        chip's definition (its address, fields, reset value or critical flag) on this DUT. One this chip doesn't
+        have closes, and opens again when a tree that has it comes back."""
+        if not self._selected_name:
+            return
+        found = catalog.register(self._selected_name) or catalog.peripheral(self._selected_name)
+        if found is not self.selection.current:
+            self._reselecting = True
+            try:
+                self.selection.select(found, by_user=False)
+            finally:
+                self._reselecting = False
+
+    def _selection_changed(self, selection: object, *_: object) -> None:
+        """Remembers what the user opened; closing it forgets it, but a tree without it only hides it."""
+        if isinstance(selection, RegisterDef):
+            self._selected_name = selection.full_name
+        elif isinstance(selection, PeripheralDef):
+            self._selected_name = selection.name
+        elif not self._reselecting:
+            self._selected_name = ""
 
     def _position_changed(self, position: int) -> None:
         """Switching DUT: whatever reads or streams from the old one stops and says why, and its cached values go,

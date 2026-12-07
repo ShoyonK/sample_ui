@@ -89,25 +89,33 @@ class PrsService:
 
     def apply(self, route: PrsRoute) -> Call[None]:
         """A channel drives one pin and a pin shows one channel, so an older route using either is replaced."""
-        def done(_: None) -> None:
-            self.routes = [r for r in self.routes if r.channel != route.channel and r.pin != route.pin] + [route]
-            self._log.success(f"Routed {route.signal} to {route.pin} via PRS channel {route.channel}")
-            self.changed.emit()
+        position = self._state.position
 
-        return self._gateway.prs_route(self._state.position, route).then(
+        def done(_: None) -> None:
+            self._log.success(f"Routed {route.signal} to {route.pin} via PRS channel {route.channel} on DUT {position}")
+            # The reply can come after a switch to another DUT: its route then isn't added to that DUT's list
+            if position == self._shown:
+                self.routes = [r for r in self.routes if r.channel != route.channel and r.pin != route.pin] + [route]
+                self.changed.emit()
+
+        return self._gateway.prs_route(position, route).then(
             done, lambda e: self._errors.present(e, "PRS route"))
 
     def remove(self, route: PrsRoute) -> Call[None]:
         """Disables the route; the register writes that stands for are recorded in History (req 24)."""
+        position = self._state.position
+
         def done(_: None) -> None:
             for register, field_name, value in removal_ops(route.pin, route.channel):
                 self._history.record(WRITE, register, value, field_name=field_name)
-            self.routes = [r for r in self.routes if r != route]
-            self._log.info(f"Removed PRS route {route.signal} from {route.pin} (channel {route.channel})")
-            self.changed.emit()
+            self._log.info(f"Removed PRS route {route.signal} from {route.pin} (channel {route.channel}) on DUT "
+                           f"{position}")
+            if position == self._shown:   # as in apply(): another DUT's list isn't touched
+                self.routes = [r for r in self.routes if r != route]
+                self.changed.emit()
 
         disable = PrsRoute(DISABLE, route.pin, route.channel)
-        return self._gateway.prs_route(self._state.position, disable).then(
+        return self._gateway.prs_route(position, disable).then(
             done, lambda e: self._errors.present(e, "Remove PRS route"))
 
     def add_action(self, route: PrsRoute) -> Action:

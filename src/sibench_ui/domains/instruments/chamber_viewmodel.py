@@ -64,7 +64,7 @@ class ChamberViewModel(InstrumentViewModel):
 
     @pyqtProperty(bool, notify=changed)
     def waiting(self) -> bool:
-        return bool(self._service.wait_activity)
+        return self._service.waiting
 
     @pyqtProperty(str, notify=changed)
     def waitText(self) -> str:  # noqa: N802
@@ -109,7 +109,7 @@ class ChamberViewModel(InstrumentViewModel):
 
     @pyqtProperty(bool, notify=changed)
     def canWait(self) -> bool:  # noqa: N802
-        return (not {"tolerance", "hold"} & set(self._errors) and not self._service.wait_activity
+        return (not {"tolerance", "hold"} & set(self._errors) and not self._service.waiting
                 and self._service.can("instruments.chamber.wait_stable"))
 
     @pyqtSlot(str, str)

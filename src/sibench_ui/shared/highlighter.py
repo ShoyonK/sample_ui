@@ -63,11 +63,9 @@ class PythonHighlighter(QSyntaxHighlighter):
         pos = 0
         while True:
             if state == 0:
-                hits = ((text.find(q, pos), i + 1) for i, q in enumerate(_TRIPLE))
-                found = [hit for hit in hits if hit[0] >= 0]
-                if not found:
+                start, state = _next_triple(text, pos)
+                if state == 0:
                     break
-                start, state = min(found)
                 pos = start + 3
             else:
                 end = text.find(_TRIPLE[state - 1], pos)
@@ -77,6 +75,39 @@ class PythonHighlighter(QSyntaxHighlighter):
                 self.setFormat(start, end + 3 - start, self._formats["string"])
                 pos, state = end + 3, 0
         self.setCurrentBlockState(state)
+
+
+def _next_triple(text: str, pos: int) -> Tuple[int, int]:
+    """Where the next triple quote that opens a string is, and the state it starts (1 or 2); (-1, 0) when none.
+
+    Comments and one-line strings are skipped: three double quotes inside a comment such as "# don't use them
+    here", or inside a one-line string, don't start a string (they did, and every line after was coloured as one)."""
+    i = pos
+    while i < len(text):
+        ch = text[i]
+        if ch == "#":
+            return -1, 0
+        if ch in "\"'":
+            for n, quote in enumerate(_TRIPLE):
+                if text.startswith(quote, i):
+                    return i, n + 1
+            i = _after_string(text, i)
+            continue
+        i += 1
+    return -1, 0
+
+
+def _after_string(text: str, i: int) -> int:
+    """The index just past the one-line string that starts at text[i] (the end of the line if it isn't closed)."""
+    quote, i = text[i], i + 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == quote:
+            return i + 1
+        i += 1
+    return len(text)
 
 
 class HighlighterHost:

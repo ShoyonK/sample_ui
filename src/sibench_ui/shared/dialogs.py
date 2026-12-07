@@ -74,15 +74,22 @@ class DialogsViewModel(BaseViewModel):
         return call
 
     def prompt_request(self, request: PromptRequest) -> Call:
-        if self._prompt_call is not None:
-            self._prompt_call.resolve(None)
-        self._prompt_call = Call()
+        """Shows a prompt; one already open is cancelled (answered None) to make room for it."""
+        call: Call = Call()
+        # Take the slot before cancelling the old prompt: its callback may open a prompt of its own, which must
+        # then replace this one rather than be overwritten by it (and never answered).
+        previous, self._prompt_call = self._prompt_call, call
+        if previous is not None:
+            previous.resolve(None)
+            if self._prompt_call is not call:   # that callback's prompt is the one on screen now
+                call.resolve(None)
+                return call
         self._update(prompt={
             "title": request.title, "message": request.message, "confirmText": request.confirm_text,
             "fields": [{"key": f.key, "label": f.label, "value": f.value, "placeholder": f.placeholder,
                         "options": list(f.options), "multiline": f.multiline} for f in request.fields],
         })
-        return self._prompt_call
+        return call
 
     def show_alert(self, alert: Alert) -> None:
         self._update(alert={"title": alert.title, "message": alert.message, "level": alert.level})
@@ -133,7 +140,10 @@ class DialogsViewModel(BaseViewModel):
         self._update(confirm={})
         if call:
             call.resolve(ConfirmAnswer(accepted, dont_show_again))
-        self._show_next_confirm()
+        # The answer's callback may have asked a new confirm, which then went on screen already; showing the
+        # next one now would replace it without it ever being answered
+        if self._confirm_call is None:
+            self._show_next_confirm()
 
     @pyqtSlot("QVariantMap")
     def submitPrompt(self, values: Dict[str, Any]) -> None:  # noqa: N802

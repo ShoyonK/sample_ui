@@ -46,6 +46,7 @@ class TestRun:
     current: Optional[StationTest] = None
     results: List[TestResult] = field(default_factory=list)
     stop_reason: str = ""             # why the run ended early, or "" if every test ran
+    stop_requested: bool = False      # Stop pressed before the start reply gave the run its activity id
 
     def summary(self) -> str:
         passed = sum(1 for r in self.results if r.passed)
@@ -115,6 +116,8 @@ class StationTestService:
             run.activity_id = activity_id
             self._activities.follow(activity_id, self._on_progress, self._on_finished, position=run.position)
             self._ticker = self._scheduler.every(500, self.progress.emit)
+            if run.stop_requested:   # the user pressed Stop while this reply was on its way
+                self._gateway.abort_activity(activity_id)
 
         def failed(error: ApiError) -> None:
             run.running, run.finished, run.stop_reason = False, self._clock(), "Couldn't start"
@@ -124,11 +127,17 @@ class StationTestService:
         self._gateway.run_tests(run.position, [t.id for t in tests]).then(started, failed)
 
     def stop(self) -> None:
+        """Stops the run. Before the station has given it an id, the stop is remembered and sent as soon as it
+        does (it was dropped before)."""
         run = self.run
-        if run is not None and run.running and run.activity_id:
-            run.stop_reason = "Stopping…"
+        if run is None or not run.running:
+            return
+        run.stop_reason = "Stopping…"
+        if run.activity_id:
             self._gateway.abort_activity(run.activity_id)
-            self.progress.emit()
+        else:
+            run.stop_requested = True
+        self.progress.emit()
 
     def _on_progress(self, event: ActivityProgress) -> None:
         run = self.run
@@ -147,13 +156,17 @@ class StationTestService:
             run.current = None
         self.progress.emit()
 
+    def stop_ticker(self) -> None:
+        """On exit: the 500 ms progress ticker must not keep firing into a page that's gone."""
+        if self._ticker is not None:
+            self._ticker.cancel()
+            self._ticker = None
+
     def _on_finished(self, event: ActivityFinished) -> None:
         run = self.run
         if run is None:
             return
-        if self._ticker is not None:
-            self._ticker.cancel()
-            self._ticker = None
+        self.stop_ticker()
         run.running, run.finished, run.current = False, self._clock(), None
         run.stop_reason = "" if event.ok else (event.error.message if event.error else "Stopped")
         ended = "finished" if event.ok else f"stopped ({run.stop_reason})"

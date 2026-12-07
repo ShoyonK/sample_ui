@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import itertools
 import socket
+import struct
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -23,6 +25,10 @@ from station_protocol.errors import ApiError, ErrorCode
 from station_protocol.framing import FrameError, FrameReader, decode_body, encode_frame
 
 GRACE_MS = 2000   # how long past timeout_ms the client waits for the station's own timeout reply
+# Requests are sent on the owner's thread (the GUI thread). A station that stops reading (hung, or its machine
+# frozen) lets the socket's send buffer fill, and a plain sendall() would then block that thread for good: the
+# whole app freezes. With this limit the send fails instead, and the connection is ended as lost.
+SEND_TIMEOUT_S = 10.0
 
 Done = Callable[[Any, Optional[ApiError]], None]
 
@@ -40,13 +46,15 @@ class Connection:
 
     def __init__(self, host: str, port: int, timers: Timers, post: Post,
                  on_notification: Callable[[jsonrpc.Notification], None],
-                 on_closed: Callable[[str], None], connect_timeout_s: float = 5.0) -> None:
+                 on_closed: Callable[[str], None], connect_timeout_s: float = 5.0,
+                 send_timeout_s: float = SEND_TIMEOUT_S) -> None:
         self.host, self.port = host, port
         self._timers = timers
         self._post = post
         self._on_notification = on_notification
         self._on_closed = on_closed
         self._connect_timeout_s = connect_timeout_s
+        self._send_timeout_s = send_timeout_s
         self._sock: Optional[socket.socket] = None
         self._send_lock = threading.Lock()
         self._ids = itertools.count(1)
@@ -101,7 +109,10 @@ class Connection:
         except OSError as exc:
             reason = f"Can't reach the station at {self.host}:{self.port}: {exc}"   # set by the owner's thread
             raise ApiError(ErrorCode.INTERNAL, reason, {"station": f"{self.host}:{self.port}"}) from None
+        # Blocking, with no timeout: the reader thread waits in recv() for as long as the station is quiet (the
+        # heartbeat finds a dead one). settimeout() would limit recv() too, so sends get their own OS-level limit.
         sock.settimeout(None)
+        _set_send_timeout(sock, self._send_timeout_s)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)   # the OS notices a peer that vanished
         return sock
@@ -140,7 +151,7 @@ class Connection:
             with self._send_lock:
                 assert self._sock is not None
                 self._sock.sendall(frame)
-        except OSError as exc:
+        except OSError as exc:   # the send timeout too: part of a frame may have gone, so the stream is spoilt
             self._shutdown(f"Lost the connection to the station: {exc}")
 
     def _expire(self, request_id: int) -> None:
@@ -204,3 +215,12 @@ class Connection:
             self._settle(request_id, error=ApiError(ErrorCode.INTERNAL, reason))
         if not self._closing:
             self._on_closed(reason)
+
+
+def _set_send_timeout(sock: socket.socket, seconds: float) -> None:
+    """SO_SNDTIMEO: Windows takes milliseconds as a DWORD, other systems a struct timeval."""
+    if sys.platform == "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, max(1, int(seconds * 1000)))
+    else:
+        whole = int(seconds)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", whole, int((seconds - whole) * 1e6)))

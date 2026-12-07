@@ -6,7 +6,7 @@ the fake resolves synchronously or through its scheduler.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Generic, List, Optional, TypeVar
+from typing import Any, Callable, Generic, List, Optional, Tuple, TypeVar
 
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 
@@ -82,10 +82,9 @@ class Call(Generic[T]):
         if self._state != _PENDING:
             return
         self._state, self._result = _OK, result
-        for callback in self._on_ok:
+        callbacks = self._take_callbacks()[0]
+        for callback in callbacks:
             callback(result)
-        self._on_ok.clear()
-        self._on_err.clear()
 
     def reject(self, error: ApiError) -> None:
         """Settles the call with an error; later resolve() or reject() calls are ignored."""
@@ -94,10 +93,16 @@ class Call(Generic[T]):
         if not isinstance(error, ApiError):   # a plain exception passed through by mistake still reaches on_err
             error = ApiError(ErrorCode.INTERNAL, str(error))
         self._state, self._error = _ERROR, error
-        for callback in self._on_err:
+        callbacks = self._take_callbacks()[1]
+        for callback in callbacks:
             callback(error)
-        self._on_ok.clear()
-        self._on_err.clear()
+
+    def _take_callbacks(self) -> Tuple[List[Callable[[T], Any]], List[Callable[[ApiError], None]]]:
+        """Empties the lists before any callback runs. A callback that raises then leaves no stale callbacks
+        behind holding on to their view models, and nothing a callback does can change the list being walked."""
+        taken = (self._on_ok, self._on_err)
+        self._on_ok, self._on_err = [], []
+        return taken
 
     def map(self, fn: Callable[[T], U]) -> "Call[U]":
         """A new call that resolves with fn(result), or rejects with this call's error.
@@ -108,10 +113,15 @@ class Call(Generic[T]):
         out: Call[U] = Call()
 
         def on_ok(result: T) -> None:
+            # Only fn's own ApiError rejects `out`. Resolving stays outside the try: an ApiError raised by one of
+            # out's callbacks is a bug there, and catching it here would hide it (out is already resolved, so the
+            # reject would do nothing).
             try:
-                out.resolve(fn(result))
+                value = fn(result)
             except ApiError as exc:
                 out.reject(exc)
+                return
+            out.resolve(value)
 
         self.then(on_ok, out.reject)
         return out

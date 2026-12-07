@@ -93,3 +93,29 @@ def test_generated_code_is_valid_python_for_every_op_kind():
     source = codegen.generate(actions.values())
     compile(source, "<generated>", "exec")
     assert "dut.rm.writeByName('BUFC.LPMODE', 0x00000003)" in source
+
+
+# ---- found in the third review --------------------------------------------------------------------------------
+
+def test_chained_powers_are_refused_before_they_freeze_the_app():
+    """((2**256)**256)**256)**256 passed the exponent check at every step and took 15 s and hundreds of MB."""
+    import time
+    started = time.perf_counter()
+    with pytest.raises(formula.FormulaError, match="too large"):
+        formula.evaluate("((((2**256)**256)**256)**256)", 1)
+    with pytest.raises(formula.FormulaError, match="too large"):
+        formula.evaluate("pow(pow(2, 256), 256)", 1)
+    assert time.perf_counter() - started < 0.5
+    assert formula.evaluate("2**10", 1) == 1024 and formula.evaluate("pow(x, 2)", 3) == 9
+
+
+def test_a_formula_that_fails_only_at_x_1_is_accepted():
+    """Validation tried x = 1 alone, so a pole there rejected a good formula (and dropped it from the file)."""
+    assert formula.validate("1000 / (x - 1)") is None
+    assert formula.validate("1 / 0") is not None              # fails for every x
+    assert "Unknown name" in formula.validate("y + 1")         # malformed: the same for every x
+
+
+def test_a_non_finite_result_is_an_error():
+    with pytest.raises(formula.FormulaError, match="finite"):
+        formula.evaluate("1e308 * x", 10)
