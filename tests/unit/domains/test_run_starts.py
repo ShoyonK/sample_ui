@@ -73,3 +73,77 @@ def test_a_second_wait_click_before_the_first_reply_starts_nothing(harness):
     ch.waitForStable()
     release(harness)
     assert len(harness.fake.calls_to("instruments.chamber.wait_stable")) == 1
+
+
+def test_an_abort_pressed_before_the_waits_start_reply_still_aborts(harness):
+    """The Stop button shows from the click, but pressing it before the reply did nothing."""
+    ch = harness.shell.chamber
+    hold_replies(harness)
+    ch.waitForStable()
+    ch.abortWait()
+    release(harness)
+    assert len(harness.fake.calls_to("activity.abort")) == 1
+
+
+def test_an_abort_pressed_before_the_captures_start_reply_still_aborts(harness):
+    eca = harness.shell.eca
+    hold_replies(harness)
+    eca.capture()
+    eca.abort()
+    release(harness)
+    assert len(harness.fake.calls_to("activity.abort")) == 1
+
+
+# ---- an activity that finishes before its start reply -------------------------------------------------------
+
+def finishing_before_its_reply(harness, method):
+    """The station sends the activity's finish before the reply that names it, which the API allows."""
+    from sibench_ui.gateway.call import Call
+    from sibench_ui.models.station import ActivityFinished
+    original = getattr(harness.fake, method)
+
+    def early(position, *args, **kwargs):
+        original(position, *args, **kwargs)   # recorded, as a real call is
+        harness.fake.events.emit(ActivityFinished("early-1", position, True))
+        return Call.succeeded("early-1")
+    setattr(harness.fake, method, early)
+
+
+def test_a_test_run_that_finished_before_its_reply_leaves_no_ticker_running(harness):
+    """The 500 ms progress ticker started after the run had already ended, and fired for good."""
+    tests = harness.services.station_tests
+    tests.load()
+    harness.scheduler.run_pending()
+    finishing_before_its_reply(harness, "run_tests")
+    ticks = []
+    tests.progress.connect(lambda *_: ticks.append(1))
+    tests.start([t.id for t in tests.tests][:1])
+    harness.scheduler.run_pending()
+    assert not tests.run.running
+    ticks.clear()
+    harness.scheduler.advance(2000)
+    assert ticks == []
+    assert harness.fake.calls_to("activity.abort") == []
+
+
+def test_an_action_that_finished_before_its_reply_says_it_started_before_it_finished(harness):
+    actions = harness.services.actions
+    finishing_before_its_reply(harness, "run_sequence")
+    lines = []
+    actions.console.connect(lambda level, text: lines.append(text))
+    actions.run([next(iter(actions.actions))])
+    harness.scheduler.run_pending()
+    started = next(i for i, t in enumerate(lines) if t.startswith("▶"))
+    assert all(not t.startswith("✓") for t in lines[:started])
+
+
+def test_a_stopped_tracker_arms_no_timer_for_a_status_that_comes_during_teardown(harness):
+    from sibench_ui.models.station import ActivityFinished
+    tracker = harness.container._activities
+    done = []
+    tracker.follow("a-1", lambda e: None, done.append, position=1)
+    tracker.stop()
+    harness.fake.drop_dut(1)   # a status showing DUT 1 idle: it armed a grace timer
+    harness.scheduler.advance(5000)
+    harness.fake.events.emit(ActivityFinished("a-1", 1, True))
+    assert done == []

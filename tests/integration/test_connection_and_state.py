@@ -103,3 +103,27 @@ def test_hello_is_sent_again_when_the_station_comes_up_after_a_failed_start(harn
     assert harness.state.protocol is None
     harness.connect_also(2)   # any status change from the station
     assert harness.state.protocol is not None
+
+
+def test_the_connect_sheet_disconnect_follows_the_sheets_dut_not_the_top_bars(harness):
+    """Disconnect was enabled or not by the top bar's DUT, whichever DUT the sheet showed."""
+    sheet = harness.shell.connection
+    sheet.openSheet()
+    sheet.setPosition(2)
+    assert sheet.connected is False       # DUT 1 (the top bar's) is connected, DUT 2 isn't
+    sheet.setPosition(1)
+    assert sheet.connected is True
+
+
+def test_recovering_a_dut_that_isnt_shown_loads_its_phy_on_it(harness):
+    """Load PHY opened the Radio page on the shown DUT, so the PHY went onto another DUT than the one that dropped."""
+    harness.connect_also(2)
+    harness.state.set_position(1)
+    harness.scheduler.run_pending()
+    harness.fake.drop_dut(2, "power cycle", "heartbeat")
+    recovery = harness.shell.recovery
+    assert recovery.position == 2
+    recovery.reconnect()
+    harness.scheduler.run_pending()
+    recovery.loadLpwPhy()
+    assert harness.state.position == 2 and harness.shell.currentPage == "radio"

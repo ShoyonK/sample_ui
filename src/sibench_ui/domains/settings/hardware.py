@@ -56,8 +56,14 @@ class HardwareConfigService:
         self.config_changed = Event()
 
     def reload(self) -> None:
+        """After a settings import or clear. A new timeout is sent to the station, as Save does: otherwise the file
+        said one timeout while the station used the old one until the next Save or launch."""
+        before = self.config.rpc_timeout
         self.config = HardwareConfig.from_json(self._store.load())
         self.config_changed.emit()
+        if self.config.rpc_timeout != before:
+            self.apply_timeout().then(None, lambda e: self._log.warning(
+                f"Couldn't apply the imported RPC timeout ({e.message}); it applies when the station answers"))
 
     def save(self, config: HardwareConfig) -> Call:
         """Writes the file, applies the timeout to the station and selects the DUT position."""

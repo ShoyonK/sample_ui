@@ -41,20 +41,29 @@ Card {
             Repeater {
                 model: root.vm.series
                 delegate: ColumnLayout {
-                    visible: model.name === root.fieldName
+                    id: series
+                    // A row is updated in place when the list changes but keeps its length (one field removed and
+                    // another added), so whether it's this window's field can change after it's made: counted
+                    // only on create and destroy, the window went blank or showed "Not logged" over a live plot.
+                    readonly property bool mine: model.name === root.fieldName
+                    onMineChanged: root.matches += mine ? 1 : -1
+                    visible: mine
                     anchors.fill: parent
                     spacing: 6
-                    Component.onCompleted: if (visible) root.matches += 1
-                    Component.onDestruction: if (visible) root.matches -= 1
+                    Component.onCompleted: if (mine) root.matches += 1
+                    Component.onDestruction: if (mine) root.matches -= 1
                     Text {
+                        // a field the DUT's chip lacks: the same quiet note as its row, not a big value
                         text: model.lastText
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.fontXl
-                        font.weight: Font.DemiBold
-                        color: Theme.infoFg
+                        font.family: model.available ? Theme.fontMono : Theme.fontUi
+                        font.pixelSize: model.available ? Theme.fontXl : Theme.fontMd
+                        font.weight: model.available ? Font.DemiBold : Font.Normal
+                        font.italic: !model.available
+                        color: model.available ? Theme.infoFg : Theme.textMuted
                     }
                     TimePlot {
                         objectName: "graphPlot_" + model.name
+                        visible: model.available
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         samples: model.samples

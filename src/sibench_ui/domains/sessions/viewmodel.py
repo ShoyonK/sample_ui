@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.naming import count
-from sibench_ui.domains.sessions.service import SessionInfo, SessionService
+from sibench_ui.domains.sessions.service import SessionInfo, SessionService, size
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.shared.qt import pyqtProperty
@@ -85,18 +85,18 @@ class SessionsViewModel(BaseViewModel):
         if not name:
             return []
         data: Dict[str, Any] = self._service.preview(name)
-        favorites = data.get("favorites") or []
-        actions = list((data.get("actions") or {}).keys())
+        favorites = [str(f) for f in data.get("favorites") or []] if isinstance(data.get("favorites"), list) else []
+        actions = list(data["actions"]) if isinstance(data.get("actions"), dict) else []
         return [
             {"key": "Name", "value": str(data.get("session_name", name))},
             {"key": "Created", "value": _when(str(data.get("created", "")))},
             {"key": "Modified", "value": _when(str(data.get("modified", "")))},
             {"key": "Actions", "value": _listing(actions)},
             {"key": "Favorites", "value": _listing(favorites)},
-            {"key": "Notes", "value": str(len(data.get("field_notes") or {}))},
-            {"key": "Formulas", "value": str(len(data.get("formulas") or []))},
-            {"key": "History", "value": count(len(data.get("history") or []), "entry", "entries")},
-            {"key": "Dumps", "value": str(len(data.get("dumps") or []))},
+            {"key": "Notes", "value": str(size(data.get("field_notes")))},
+            {"key": "Formulas", "value": str(size(data.get("formulas")))},
+            {"key": "History", "value": count(size(data.get("history")), "entry", "entries")},
+            {"key": "Dumps", "value": str(size(data.get("dumps")))},
         ]
 
     # ---- Save Session ----------------------------------------------------------------------------
@@ -168,6 +168,9 @@ class SessionsViewModel(BaseViewModel):
             except ValueError as exc:
                 self._interactions.toast("error", str(exc))
                 return
+            except OSError as exc:   # a settings file it writes back is locked or read-only
+                self._interactions.toast("error", f"Couldn't load session {name}: {exc}")
+                return
             self._update(browser_open=False)
             skipped = self._service.last_problems
             if skipped:
@@ -185,4 +188,12 @@ class SessionsViewModel(BaseViewModel):
             return
         request = ConfirmRequest(f"Delete session {name}?", "The session file is removed. You can't undo it.",
                                  confirm_text="Delete", tone="danger")
-        self._interactions.confirm(request).then(lambda a: self._service.delete(name) if a.accepted else None)
+        def answered(answer: ConfirmAnswer) -> None:
+            if not answer.accepted:
+                return
+            try:
+                self._service.delete(name)
+            except OSError as exc:   # open in another program, or read-only
+                self._interactions.toast("error", f"Couldn't delete session {name}: {exc}")
+
+        self._interactions.confirm(request).then(answered)

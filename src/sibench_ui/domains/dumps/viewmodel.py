@@ -158,6 +158,10 @@ class DumpsViewModel(BaseViewModel):
             self._interactions.alert(Alert("Dump stopped", f"The dump stopped: {job.stopped_reason}. Nothing was saved.",
                                            "error"))
             return
+        if not job.values:   # e.g. the DUT went while the picker was open: nothing to save, not an empty dump
+            self._interactions.alert(Alert("Nothing was read", "No register could be read (is the DUT still "
+                                           "connected?). Nothing was saved.", "error"))
+            return
         message = f"Read {count(len(job.values), 'register')}"
         if job.failed:
             message += f"; {job.failed} couldn't be read and are left out"

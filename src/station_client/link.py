@@ -136,7 +136,9 @@ class Link:
             return
         if error is not None:
             first = self.reason != error.message
-            self.reason = error.message
+            # Waiting before anyone hears of it: a request made from a failed request's callback or the
+            # UNREACHABLE notice was held as if still connecting, instead of failing now and asking for a resync
+            self.state, self.reason = WAITING, error.message
             self._fail_held(error.message)
             if first:   # say it once, not on every retry
                 self._on_change(LinkChange(UNREACHABLE, error.message))
@@ -188,7 +190,9 @@ class Link:
     def _closed(self, reason: str) -> None:
         if self.state == CLOSED:
             return
-        self.reason = reason
+        # Waiting before LOST is said: a request made from that notice went to the dead connection while the link
+        # still said OPEN, so it failed without the next open resyncing for it
+        self.state, self.reason = WAITING, reason
         self._on_change(LinkChange(LOST, reason))
         self._wait_and_retry()
 

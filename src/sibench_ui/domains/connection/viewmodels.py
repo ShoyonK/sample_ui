@@ -43,10 +43,9 @@ class ConnectionViewModel(BaseViewModel):
         self._config_type = "EFR32"
         self._config_file = ""
         self._busy = False
-        self._connected = state.connected
         self._console = ConsoleModel(self, CONSOLE_LINES)
         log.added.connect(self._on_log)
-        state.changed.connect(lambda: self._update(connected=state.connected, busy=state.connecting))
+        state.changed.connect(lambda: self._update_always(busy=state.connecting))
 
     sheetOpen = qprop(bool, "_sheet_open", changed)
     override = qprop(bool, "_override", changed)
@@ -60,7 +59,11 @@ class ConnectionViewModel(BaseViewModel):
 
     configFile = qprop(str, "_config_file", changed)
     busy = qprop(bool, "_busy", changed)
-    connected = qprop(bool, "_connected", changed)
+
+    @pyqtProperty(bool, notify=changed)
+    def connected(self) -> bool:
+        """The sheet's DUT, which can be another than the top bar's: Disconnect acts on it."""
+        return self._state.facts_for(self._position).dut_connected
 
     @pyqtProperty(QObject, constant=True)
     def console(self) -> ConsoleModel:
@@ -183,7 +186,7 @@ class DisconnectRecoveryViewModel(BaseViewModel):
     @pyqtProperty(bool, notify=changed)
     def wifiAvailable(self) -> bool:  # noqa: N802
         """Req 3/23: Load WiFi PHY only for Everest-family chips."""
-        return supports_wifi(self._state.chip)
+        return supports_wifi(self._state.chip_for(self._position))   # the dropped DUT's chip, not the shown one's
 
     def _on_disconnected(self, position: int, cause: str, detected_by: str) -> None:
         if self._visible:  # one dialog at a time (req §3 debounce)
@@ -200,8 +203,10 @@ class DisconnectRecoveryViewModel(BaseViewModel):
             lambda e: self._update(busy=False, status_text=f"Reconnect failed: {e.message}", status_level="danger"))
 
     def _open_radio(self) -> None:
-        """Closes the dialog and opens the Radio and PHY page, where the PHY is chosen and loaded (req 23)."""
+        """Closes the dialog and opens the Radio and PHY page, where the PHY is chosen and loaded (req 23).
+        The page works on the selected DUT, so the dropped one is selected: it loaded onto the shown DUT before."""
         self._update(visible=False)
+        self._state.set_position(self._position)
         self._open_radio_page()
 
     @pyqtSlot()

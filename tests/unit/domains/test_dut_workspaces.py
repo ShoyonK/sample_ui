@@ -243,7 +243,7 @@ def test_a_register_read_answered_after_a_new_connection_isnt_kept(harness):
     reg = harness.register("BUFC.LPMODE")
     harness.fake.auto_resolve = False
     call = harness.services.registers.read(reg)
-    harness.state.set_chip(1, harness.state.chip)   # the connect reply of a new connection lands first
+    harness.state.set_chip(1, harness.state.chip, harness.state.session)   # the connect reply of a new connection lands first
     harness.fake.auto_resolve = True
     harness.fake.release()
     run(harness)
@@ -257,7 +257,7 @@ def test_a_watch_refresh_answered_after_a_new_connection_isnt_shown(harness):
     watch.add("BUFC.LPMODE")
     harness.fake.auto_resolve = False
     watch.refresh_once()
-    harness.state.set_chip(1, harness.state.chip)
+    harness.state.set_chip(1, harness.state.chip, harness.state.session)
     harness.fake.auto_resolve = True
     harness.fake.release()
     run(harness)
@@ -279,3 +279,74 @@ def test_a_list_of_names_the_chip_lacks_starts_no_watch(harness):
     run(harness)
     assert len(harness.fake.calls_to("registers.watch")) == watches
     assert not watch.live and not logger.recording
+
+
+def test_a_fresh_connect_is_one_session_whichever_of_reply_and_status_comes_first(harness):
+    """The station's status event (DUT connected) comes before the dut.connect reply here, as the API allows: the
+    reply ended the session that event began, so every connect began two sessions and cut the first one short."""
+    started, ended = [], []
+    harness.state.session_started.connect(started.append)
+    harness.state.session_ended.connect(ended.append)
+    harness.fake.replace_dut(2)
+    harness.services.connection.connect(2)
+    run(harness)
+    assert len(started) == 1 and ended == []
+    assert harness.state.session_for(2) is started[0] and started[0].active
+
+
+def test_connecting_a_connected_dut_through_the_service_ends_its_old_session(harness):
+    first = harness.state.session
+    harness.services.connection.connect(1)
+    run(harness)
+    assert not first.active
+    assert harness.state.session is not None and harness.state.session.epoch == first.epoch + 1
+
+
+def test_connecting_again_ends_the_python_session_and_the_api_tree(harness):
+    """Another board connected over a connected DUT keeps it connected, so nothing that only watched for a
+    disconnect noticed: the console kept the old connection's variables and the explorer the old board's API."""
+    session, control = harness.services.session, harness.services.dut_control
+    session.ensure()
+    control.load()
+    run(harness)
+    assert session.session_id and control.tree is not None
+    old = session.session_id
+    harness.services.connection.connect(1)
+    run(harness)
+    assert session.session_id == "" and control.tree is None
+    assert any(c.params.get("session_id") == old for c in harness.fake.calls_to("advanced.console.close"))
+
+
+def test_a_session_retry_after_a_dut_switch_isnt_run_on_the_other_dut(harness):
+    """The retry opened a session on the DUT now shown and sent its id with the first DUT's position."""
+    from sibench_ui.gateway.errors import ErrorCode
+    harness.connect_also(2)
+    session = harness.services.session
+    session.ensure()
+    run(harness)
+    harness.fake.fail_next("advanced.custom_function", ErrorCode.NOT_FOUND, "no such session", {"session_id": "x"})
+    harness.fake.auto_resolve = False
+    calls = []
+    out = session.with_session(lambda sid: calls.append(sid) or harness.fake.custom_function(1, "f", "1", sid))
+    harness.state.set_position(2)
+    harness.fake.auto_resolve = True
+    harness.fake.release()
+    run(harness)
+    assert out.error is not None and "Switched away from DUT 1" in out.error.message
+    assert len(calls) == 1
+
+
+def test_a_failed_prs_signal_load_isnt_asked_again_on_every_status(harness):
+    """Each state change (every status event) sent rf.prs_signals again after one failed, and logged a warning."""
+    from sibench_ui.gateway.errors import ErrorCode
+    harness.services.connection.disconnect(1)
+    run(harness)
+    for _ in range(10):   # a station that can't give the list, however often it's asked
+        harness.fake.fail_next("rf.prs_signals", ErrorCode.INTERNAL, "no list")
+    before = len(harness.fake.calls_to("rf.prs_signals"))   # the harness's own connect asked once
+    harness.services.connection.connect(1)
+    run(harness)
+    for _ in range(3):
+        harness.services.connection.refresh_status()
+        run(harness)
+    assert len(harness.fake.calls_to("rf.prs_signals")) - before == 1

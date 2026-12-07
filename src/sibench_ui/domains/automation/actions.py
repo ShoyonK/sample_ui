@@ -135,10 +135,12 @@ class ActionService:
         position = self._state.position
 
         def started(activity_id: str) -> None:
-            self._activities.follow(activity_id, self._progress, lambda event: self._finished(label, event),
-                                    position=position)
+            # said before follow(): an activity that already finished calls its finish from inside follow(),
+            # and "▶" printed after its "✓" read as if it started again
             self._log.info(f"Running {label} ({len(ops)} ops)…")
             self.console.emit("info", f"▶ {label} ({len(ops)} ops)")
+            self._activities.follow(activity_id, self._progress, lambda event: self._finished(label, event),
+                                    position=position)
 
         def failed(error: ApiError) -> None:
             self.running = False

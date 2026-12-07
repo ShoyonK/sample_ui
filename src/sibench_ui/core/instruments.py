@@ -6,6 +6,8 @@ The generated scripts import from `packet_generator`, the station's packet gener
 
 from __future__ import annotations
 
+import math
+
 from typing import Any, Dict, Optional, Tuple
 
 from sibench_ui.core.ops import DEFAULT_SIGGEN
@@ -18,11 +20,13 @@ POWER_RANGE_DBM = (-150.0, 30.0)
 
 
 def parse_float(text: str) -> Optional[float]:
-    """The text as a float, or None when it isn't a number."""
+    """The text as a float, or None when it isn't a number. inf and nan aren't: JSON has no such numbers, so an
+    override such as MODE=INF was written to the settings file and sent as invalid JSON."""
     try:
-        return float(text.strip())
+        value = float(text.strip())
     except ValueError:
         return None
+    return value if math.isfinite(value) else None
 
 
 def _coerce(value: str) -> Any:

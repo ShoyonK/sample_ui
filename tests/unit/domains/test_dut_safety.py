@@ -190,3 +190,45 @@ def test_a_prs_route_answered_after_a_dut_switch_isnt_listed_for_the_new_dut(har
     harness.scheduler.run_pending()
     assert harness.services.prs.routes == []
     assert harness.fake.calls_to("rf.prs_route")[-1].position == 1
+
+
+def test_rerunning_history_waits_for_each_write_and_stops_at_a_refused_one(harness):
+    """Every selected entry was started at once: the write after a critical one went out before its confirmation
+    was answered, and even when the user refused it."""
+    history = harness.services.history
+    history.record(WRITE, "CMU.CTRL", 1)       # critical: asks first
+    history.record(WRITE, "BUFC.LPMODE", 1)
+    vm = harness.shell.history
+    vm.select(0, "single")
+    vm.select(len(vm.model.items) - 1, "range")
+    harness.ix.answer_next(False)               # the user refuses the critical write
+    vm.runSelected()
+    harness.scheduler.run_pending()
+    assert "BUFC.LPMODE" not in [c.params.get("name") for c in harness.fake.calls_to("registers.write")]
+    assert "Stopped at entry 1 of 2" in harness.ix.toasts[-1][1]
+
+
+def test_a_watch_write_typed_after_switching_dut_is_not_sent(harness):
+    """The prompt didn't keep its DUT: a switch in the top bar while typing sent the write to the other DUT."""
+    second_dut(harness)
+    watch = harness.services.watch
+    watch.clear()
+    watch.add("BUFC.LPMODE")
+    harness.state.set_position(2)
+    harness.scheduler.run_pending()
+    watch.add("BUFC.LPMODE")
+    harness.state.set_position(1)
+    harness.scheduler.run_pending()
+    vm = harness.shell.watch
+    ask = harness.ix.prompt
+
+    def switch_then_answer(request):
+        harness.state.set_position(2)
+        harness.scheduler.run_pending()
+        harness.ix.answer_next({"value": "1"})
+        return ask(request)
+    harness.ix.prompt = switch_then_answer
+    vm.writeValue(0)
+    harness.scheduler.run_pending()
+    assert harness.fake.calls_to("registers.write_field") == [] and harness.fake.calls_to("registers.write") == []
+    assert "wasn't written" in harness.ix.toasts[-1][1]

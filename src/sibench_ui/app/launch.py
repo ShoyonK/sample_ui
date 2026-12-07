@@ -98,7 +98,8 @@ def _parse(argv: List[str]) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="station service port (api)")
     parser.add_argument("--home", type=Path, default=None, help="folder holding user settings")
     parser.add_argument("--no-demo-data", action="store_true", help="don't seed demo favorites/actions")
-    parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--log-level", default="INFO", type=str.upper,   # any other name was looked up in logging
+                        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
     return parser.parse_args(argv)
 
 
@@ -131,7 +132,8 @@ def _start_viewer(log_level: int, scenario: str) -> Application:
         raise
     _running = app
     app.add_shutdown_step(lambda: _forget(app))   # shut down (the host app quit): a later launch starts afresh
-    app.container.start(autoconnect=chosen.autoconnect)
+    # the DUT selected when SiBench last closed, as the standalone launch does (it connected DUT 1 before)
+    app.container.start(autoconnect=chosen.autoconnect, position=app.container.state.position)
     return app
 
 

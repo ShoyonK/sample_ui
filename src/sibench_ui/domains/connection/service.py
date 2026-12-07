@@ -68,13 +68,14 @@ class ConnectionService:
             rpc: Overrides the workspace config's address for this connection only; None uses it.
         """
         out: Call[ConnectResult] = Call()
+        over = self._state.session_for(position)   # the connection this one replaces, if any (see set_chip)
         self._state.set_connecting(True)
         where = f" at {rpc.host}:{rpc.port}" if rpc else ""
         self._log.info(f"Connecting to DUT {position} ({config_type}){where}…")
 
         def connected(result: ConnectResult) -> None:
             self._last_config[position] = (config_type, config_file, rpc)
-            self._state.set_chip(position, result.chip)
+            self._state.set_chip(position, result.chip, over)
             self._log.success(f"Connected to DUT {position} · {result.chip.part} rev{result.chip.revision}")
             self.refresh_status()
             if position != self._state.position:   # not the DUT on screen: its tree loads when you switch to it

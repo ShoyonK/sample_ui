@@ -115,6 +115,11 @@ class StationTestService:
         def started(activity_id: str) -> None:
             run.activity_id = activity_id
             self._activities.follow(activity_id, self._on_progress, self._on_finished, position=run.position)
+            # follow() finishes the run at once when its activity.finished came before this reply: then there's
+            # no ticker to start (it would fire every 500 ms for good) and nothing to stop
+            if not run.running:
+                return
+            self.stop_ticker()
             self._ticker = self._scheduler.every(500, self.progress.emit)
             if run.stop_requested:   # the user pressed Stop while this reply was on its way
                 self._gateway.abort_activity(activity_id)

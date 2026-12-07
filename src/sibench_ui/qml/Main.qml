@@ -4,6 +4,7 @@ import QtQuick.Controls 2.15
 import QtQuick.Window 2.15
 import "theme"
 import "shell"
+import "components"
 
 ApplicationWindow {
     id: window
@@ -64,6 +65,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+Q"
+        context: Qt.ApplicationShortcut   // from a pop-out window too, not only the main one
         onActivated: Qt.quit()
     }
 
@@ -74,6 +76,9 @@ ApplicationWindow {
             Shortcut {
                 sequence: modelData.sequence
                 context: Qt.ApplicationShortcut
+                // Application-wide shortcuts ignore modal dialogs: Ctrl+R ran the checked actions behind a
+                // confirmation, F5 read behind it. They wait until it's answered.
+                enabled: ActiveOverlay.modalsOpen === 0
                 onActivated: app.palette.trigger(modelData.kind, modelData.key)
             }
         }
@@ -82,6 +87,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+K"
         context: Qt.ApplicationShortcut
+        enabled: ActiveOverlay.modalsOpen === 0
         onActivated: app.palette.open()
     }
 }

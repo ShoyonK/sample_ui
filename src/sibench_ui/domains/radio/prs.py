@@ -43,6 +43,9 @@ class _DutPrs:
     signals: List[Signal] = field(default_factory=fallback_signals)
     routes: List[PrsRoute] = field(default_factory=list)
     loading: bool = False
+    # asked once per connection: a failed load (the built-in list is used then) isn't asked again on every state
+    # change, which sent rf.prs_signals and logged a warning on each status event
+    attempted: bool = False
 
 
 class PrsService:
@@ -95,7 +98,7 @@ class PrsService:
     def _on_state(self, *_: object) -> None:
         """A DUT connecting, or a switch to another one: its family's signals, loaded once per connection."""
         dut = self._shown()
-        if dut.session is not None and dut.catalog is None and not dut.loading:
+        if dut.session is not None and dut.catalog is None and not dut.loading and not dut.attempted:
             self.load_signals()
         self.changed.emit()
 
@@ -108,7 +111,7 @@ class PrsService:
         """The family's signals, categorized where the name is known; the built-in list if that fails."""
         dut = self._shown()
         position = self._state.position
-        dut.loading = True
+        dut.loading = dut.attempted = True
 
         def loaded(catalog: PrsSignalCatalog) -> None:
             dut.loading = False

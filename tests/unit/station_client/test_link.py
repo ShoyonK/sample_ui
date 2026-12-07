@@ -316,3 +316,23 @@ def test_a_station_that_stops_reading_cant_freeze_the_sender():
         deaf.close()
         conn.close()
         clock.stop()
+
+
+def test_what_the_link_says_lost_or_unreachable_is_said_once_it_is_waiting(make):
+    """The notices ran while the link still said CONNECTING or OPEN: a request made from them was held as if still
+    connecting, or went to the dead connection without the next open resyncing for it."""
+    h = make(listen=False)
+    seen: list = []
+
+    def note(change: Any) -> None:
+        seen.append((change.kind, h.link.state))
+        h.changes.append(change)
+    h.link._on_change = note
+    h.link.start()
+    h.pump(lambda: any(kind == UNREACHABLE for kind, _ in seen))
+    assert (UNREACHABLE, WAITING) in seen
+    h.serve()
+    h.pump(lambda: h.link.state == OPEN)
+    h.link.drop("pulled the cable")
+    h.pump(lambda: any(kind == LOST for kind, _ in seen))
+    assert (LOST, WAITING) in seen

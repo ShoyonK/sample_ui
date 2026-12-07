@@ -320,3 +320,14 @@ def test_instrument_methods_check_the_instrument_not_the_dut(disconnected):
     errors = []
     disconnected.fake.eca_capture("eca1", eca.spec()).then(None, errors.append)
     assert errors[0].code == ErrorCode.WRONG_STATE and errors[0].data["missing"] == ["idle"]
+
+
+def test_switching_rf_keeps_a_value_still_being_typed(harness):
+    """Switching RF (or the waveform list arriving) refilled the form from the saved settings, wiping a value
+    typed but not valid yet."""
+    sg = harness.shell.siggen
+    sg.setField("frequency", "24")
+    sg.setField("frequency", "")           # cleared to type a new one: not valid, so not remembered
+    harness.services.siggen.set_rf(True)
+    harness.scheduler.run_pending()
+    assert sg.frequency == ""

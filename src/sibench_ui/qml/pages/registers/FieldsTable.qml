@@ -9,6 +9,7 @@ Item {
     clip: true
     property alias model: list.model
     property bool showCalculated: false
+    property bool canWrite: true   // the register can be written now (connected, writes allowed)
     property string widestValue: ""
     signal valueEdited(int row, string text)
     signal noteEdited(string fullName, string text)
@@ -87,6 +88,7 @@ Item {
             width: table.rowWidth
             columns: table.columns
             descWidth: table.descWidth
+            canWrite: table.canWrite
             onValueEdited: table.valueEdited(index, text)
             onNoteEdited: table.noteEdited(fullName, text)
             onWatchClicked: table.watchClicked(index)

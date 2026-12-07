@@ -58,6 +58,10 @@ class SystemInfoViewModel(BaseViewModel):
         if shown == self._shown:
             return
         self._shown = shown
+        # The previous DUT's tables go first: they stayed on screen (and in Copy All) under the new DUT, and a
+        # read still out for it kept the page busy for good, since its answer is dropped as another DUT's
+        self._info = None
+        self._update(sections=[], busy=False)
         if shown:
             self.refresh()
         else:

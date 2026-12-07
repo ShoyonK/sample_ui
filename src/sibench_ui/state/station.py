@@ -87,6 +87,9 @@ class StationState:
     def chip(self) -> Optional[ChipInfo]:
         return self._chips.get(self.position)
 
+    def chip_for(self, position: int) -> Optional[ChipInfo]:
+        return self._chips.get(position)
+
     # ---- connections -------------------------------------------------------
 
     @property
@@ -124,16 +127,25 @@ class StationState:
         self.instruments = list(status.instruments)
         self.changed.emit()
 
-    def set_chip(self, position: int, chip: Optional[ChipInfo]) -> None:
-        """A connect answered with the chip (a new session starts), or a disconnect cleared it."""
+    def set_chip(self, position: int, chip: Optional[ChipInfo], over: Optional[DutSession] = None) -> None:
+        """A connect answered with the chip, or a disconnect cleared it.
+
+        Args:
+            over: The DUT's session when the connect was sent (`session_for` then), or None if it wasn't connected.
+        """
         if chip is None:
             self._chips.pop(position, None)
         else:
             self._chips[position] = chip
             # Connect stays enabled while a DUT is connected, and the station allows it (dut.connect only
             # requires no_fault): connecting again, e.g. after swapping the board, is a new connection, so the
-            # old one's confirmations, reads and routes must not carry over to it.
-            self._end(position, f"DUT {position} was connected again")
+            # old one's confirmations, reads and routes must not carry over to it. Only the session from before
+            # the connect ends: the station's status event can arrive before this reply and begin the new
+            # connection's session, and ending that one too gave every connect two sessions, the first cut short.
+            if over is not None and self._sessions.get(position) is over:
+                self._end(position, f"DUT {position} was connected again")
+            # the connect succeeded, so the DUT is connected even if the status saying so hasn't come yet
+            self._facts.setdefault(position, PositionFacts(position)).dut_connected = True
             self._begin(position)
         self.changed.emit()
 

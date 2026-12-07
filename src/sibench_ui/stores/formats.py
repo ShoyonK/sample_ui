@@ -50,7 +50,7 @@ def read_other_duts(raw: Any) -> Dict[int, List[str]]:
     out: Dict[int, List[str]] = {}
     if isinstance(table, dict):
         for key, names in table.items():
-            if str(key).isdigit() and int(key) >= 2:
+            if str(key).isascii() and str(key).isdigit() and int(key) >= 2:   # not "²", which int() refuses
                 out[int(key)] = _names(names)
     return out
 

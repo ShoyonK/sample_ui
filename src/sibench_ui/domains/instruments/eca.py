@@ -43,6 +43,7 @@ class EcaService(InstrumentService):
         # A start call is out: busy already, so a double-click can't start a second capture before the first
         # one's reply (and its activity id) arrives
         self._starting = False
+        self._abort_requested = False   # Abort pressed while the capture call was out: sent once its id arrives
         self.changed = Event()
         self._watch_connection()
 
@@ -79,10 +80,14 @@ class EcaService(InstrumentService):
             self.activity = activity_id
             self.progress_text = "Starting"
             self._bench.follow(activity_id, instrument_id, self._progress, self._finished)
+            if self._abort_requested and self.activity:   # still running (it may have finished already)
+                self._bench.abort(activity_id)
+            self._abort_requested = False
             self.changed.emit()
 
         def failed(error: ApiError) -> None:
             self._starting = False
+            self._abort_requested = False
             self.changed.emit()
             self._errors.present(error, "Start capture")
 
@@ -92,8 +97,12 @@ class EcaService(InstrumentService):
         return self._gateway.eca_capture(instrument_id, spec).then(started, failed)
 
     def abort(self) -> None:
+        """Stops the capture. Pressed before the station has given it an id (the Abort button shows from the
+        click), the abort is remembered and sent as soon as it does; it was dropped before."""
         if self.activity:
             self._bench.abort(self.activity)
+        elif self._starting:
+            self._abort_requested = True
 
     def _progress(self, event: ActivityProgress) -> None:
         self.progress_text = f"{event.message} ({event.step}/{event.total})"

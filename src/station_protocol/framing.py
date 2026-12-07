@@ -16,7 +16,8 @@ class FrameError(Exception):
 
 def encode_frame(message: Any) -> bytes:
     """One message as a frame. Raises FrameError when the body is over MAX_FRAME."""
-    body = json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    # allow_nan=False: NaN and Infinity aren't JSON, so they're refused here (a ValueError), not sent to the station
+    body = json.dumps(message, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(body) > MAX_FRAME:
         raise FrameError(f"Message is {len(body)} bytes; the limit is {MAX_FRAME}")
     return _HEADER.pack(len(body)) + body

@@ -40,6 +40,7 @@ class ChamberService(InstrumentService):
         self.wait_activity = ""
         self.wait_text = ""
         self._wait_starting = False   # a wait_stable call is out (see `waiting`)
+        self._abort_requested = False   # Abort pressed while that call was out: sent once its id arrives
         self.changed = Event()
         self._poll: Optional[Handle] = None
         self._poll_failed = False
@@ -112,10 +113,14 @@ class ChamberService(InstrumentService):
             self.wait_activity = activity_id
             self.wait_text = "Waiting for the chamber to settle"
             self._bench.follow(activity_id, instrument_id, self._progress, self._finished)
+            if self._abort_requested and self.wait_activity:   # still running (it may have finished already)
+                self._bench.abort(activity_id)
+            self._abort_requested = False
             self.changed.emit()
 
         def failed(error: ApiError) -> None:
             self._wait_starting = False
+            self._abort_requested = False
             self.changed.emit()
             self._errors.present(error, "Wait for stable")
 
@@ -125,8 +130,12 @@ class ChamberService(InstrumentService):
         return self._gateway.chamber_wait_stable(instrument_id, tolerance_c, hold_s).then(started, failed)
 
     def abort_wait(self) -> None:
+        """Stops the wait. Pressed before the station has given it an id (the Stop button shows from the click),
+        the abort is remembered and sent as soon as it does; it was dropped before."""
         if self.wait_activity:
             self._bench.abort(self.wait_activity)
+        elif self._wait_starting:
+            self._abort_requested = True
 
     def _progress(self, event: ActivityProgress) -> None:
         self.wait_text = event.message

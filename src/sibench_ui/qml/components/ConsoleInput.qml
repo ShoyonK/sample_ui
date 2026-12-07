@@ -20,6 +20,9 @@ Rectangle {
     border.color: area.activeFocus ? Theme.textPrimary : Theme.borderStrong
 
     onValueChanged: if (area.text !== value) { area.text = value; area.cursorPosition = area.length }
+    // A value it starts with doesn't fire onValueChanged: a draft typed before popping the console out (or back)
+    // still ran on Enter but didn't show
+    Component.onCompleted: if (value !== "") { area.text = value; area.cursorPosition = area.length }
 
     Text {
         id: prompt

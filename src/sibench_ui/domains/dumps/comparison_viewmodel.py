@@ -3,6 +3,8 @@ with sorting for the radio table and Save report."""
 
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
@@ -119,6 +121,8 @@ class ComparisonViewModel(BaseViewModel):
         if result is None:
             return
         title = result.title if isinstance(result, Comparison) else f"radio_{Path(result.config_name).stem}"
-        suggested = str(self._reports_dir / f"comparison_{title.replace(' ', '_')}.csv")
+        # dump names can hold characters a file name can't (/ : * ? " < > |), and the save dialog refused them
+        safe = re.sub(r'[\\/:*?"<>|]+', "_", title.replace(" ", "_"))
+        suggested = str(self._reports_dir / f"comparison_{safe}.csv")
         save_text(self._interactions, "Save comparison report", suggested, "CSV files (*.csv)", result.report_csv,
                   lambda path: f"Saved report to {path}", encoding="utf-8-sig")   # BOM: Excel shows ✓ ⚠ ❌

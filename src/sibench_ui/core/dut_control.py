@@ -7,6 +7,7 @@ values and failures into advice.
 from __future__ import annotations
 
 import ast
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -98,8 +99,27 @@ def build_kwargs(params: List[Dict[str, Any]], texts: Dict[str, str]) -> Tuple[D
             continue
         if p.get("default_repr") is not None and text == default_text(p["default_repr"]):
             continue   # unchanged default: let the method use its own
-        kwargs[p["name"]] = parse_value(text, p.get("annotation", ""))
+        value = parse_value(text, p.get("annotation", ""))
+        if not sendable(value):
+            problems.append(f"{p['name']}: {text} can't be sent; use numbers, text, True/False, None, lists or dicts")
+            continue
+        kwargs[p["name"]] = value
     return kwargs, problems
+
+
+def sendable(value: Any) -> bool:
+    """Whether a parsed value can go to the station as JSON. Python literals such as {1, 2}, 1+2j, b"x" or a
+    number too big for a float (inf) parse, but couldn't be sent: the call crashed, leaving the explorer stuck
+    running, and one recorded as an action broke saving the actions file from then on."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return True
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, (list, tuple)):
+        return all(sendable(v) for v in value)
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and sendable(v) for k, v in value.items())
+    return False
 
 
 def hint_for(cause: str) -> str:

@@ -13,7 +13,9 @@ ModalDialog {
 
     shown: req.title !== undefined
     dialogWidth: 440
-    onOpened: {
+    // The defaults are taken when a new prompt comes, not on opened: that fires after the 120 ms fade-in, and
+    // replaced what was typed during it, so the old default was submitted while the typed text showed.
+    onReqChanged: {
         var v = {}
         var fields = req.fields || []
         for (var i = 0; i < fields.length; i++) v[fields[i].key] = fields[i].value

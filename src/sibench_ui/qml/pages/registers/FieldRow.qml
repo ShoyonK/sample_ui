@@ -9,6 +9,7 @@ Rectangle {
     property var columns
     property real descWidth: 200
     property bool editing: false
+    property bool canWrite: true
     signal valueEdited(string text)
     signal noteEdited(string fullName, string text)
     signal watchClicked()
@@ -88,7 +89,8 @@ Rectangle {
                 Keys.onEscapePressed: row.editing = false
             }
             TapHandler {
-                enabled: model.editable && !row.editing
+                // a writable field, and a DUT it can be written to now: the editor opened while disconnected too
+                enabled: model.editable && row.canWrite && !row.editing
                 onDoubleTapped: {
                     valueEditor.text = model.valueText === "—" ? "" : model.valueText
                     row.editing = true

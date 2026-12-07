@@ -46,6 +46,26 @@ def test_same_rows_send_nothing_and_an_edit_changes_one_row(qapp):
     assert seen == [("changed", 1)]
 
 
+def test_one_row_gone_from_the_middle_removes_only_that_row(qapp):
+    """Closing a pop-out window that wasn't the first reset the model, so every other pop-out was rebuilt: back to
+    its default place and size, its page reloaded."""
+    model = DictListModel(["text"])
+    model.set_items(rows(1, 2, 3, 4))
+    seen = recorder(model)
+    model.set_items(rows(1, 2, 4))
+    assert seen == [("removed", 2, 2)]
+    assert model.items == rows(1, 2, 4)
+
+
+def test_one_row_added_in_the_middle_inserts_only_that_row(qapp):
+    model = DictListModel(["text"])
+    model.set_items(rows(1, 2, 4))
+    seen = recorder(model)
+    model.set_items(rows(1, 2, 3, 4))
+    assert seen == [("inserted", 2, 2)]
+    assert model.items == rows(1, 2, 3, 4)
+
+
 def test_unrelated_rows_reset_the_model(qapp):
     model = DictListModel(["text"])
     model.set_items(rows(1, 2, 3))

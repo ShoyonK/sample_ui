@@ -67,7 +67,7 @@ def _other_duts(data: Dict[str, Any], report: Report) -> Dict[str, Any]:
         report.add(OTHER_DUTS, f"expected an object, got {type(table).__name__}; ignoring the other DUTs' lists")
         return {}
     for key, names in table.items():
-        if not (str(key).isdigit() and int(key) >= 2):
+        if not (str(key).isascii() and str(key).isdigit() and int(key) >= 2):   # "²".isdigit() too
             report.add(f"{OTHER_DUTS}.{key}", "not a DUT position from 2 up; skipped")
             continue
         checked = _names(names, report, f"{OTHER_DUTS}.{key}")

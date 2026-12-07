@@ -12,7 +12,7 @@ from sibench_ui.core.observable import Event
 from sibench_ui.gateway.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import AdvancedPort
-from sibench_ui.state.station import StationState
+from sibench_ui.state.station import DutSession, StationState
 
 T = TypeVar("T")
 
@@ -28,6 +28,9 @@ class PythonSession:
         self._opening_position = 0
         self.ended = Event()    # (reason)
         state.changed.connect(self._on_state)
+        # A connect over a connected DUT (another board) keeps it connected, so _on_state doesn't see it: the
+        # session's variables belong to the old connection
+        state.session_ended.connect(self._on_session_ended)
 
     @property
     def open(self) -> bool:
@@ -41,11 +44,13 @@ class PythonSession:
         if self._opening is not None and self._opening.pending and self._opening_position == position:
             return self._opening
         opening: Call[str] = Call()
+        connection = self._state.session_for(position)
 
         def opened(session_id: str) -> None:
-            # dropped, replaced, or the DUT switched or disconnected while it was opening
+            # dropped, replaced, or the DUT switched, disconnected or was connected again while it was opening
             if (self._opening is not opening or position != self._state.position
-                    or not self._state.facts_for(position).dut_connected):
+                    or not self._state.facts_for(position).dut_connected
+                    or self._state.session_for(position) is not connection):
                 if self._opening is opening:
                     self._opening = None
                 self._gateway.console_close(session_id)
@@ -61,6 +66,7 @@ class PythonSession:
     def with_session(self, run: Callable[[str], Call[T]]) -> Call[T]:
         """Runs `run(session_id)`, reopening once if the station says the session has ended."""
         out: Call[T] = Call()
+        position = self._state.position
 
         def attempt(retry: bool) -> None:
             def failed(error: ApiError) -> None:
@@ -69,6 +75,11 @@ class PythonSession:
                     attempt(False)
                 else:
                     out.reject(error)
+            # The retry opens a session on the selected DUT: after a switch that's another DUT's, and a caller
+            # that names its DUT (a custom function) would send that session's id with its own position
+            if self._state.position != position:
+                out.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
+                return
             self.ensure().then(lambda sid: run(sid).then(out.resolve, failed), out.reject)
 
         attempt(True)
@@ -85,6 +96,15 @@ class PythonSession:
         self.session_id, self.position, self._opening = "", 0, None
         if had:
             self.ended.emit(reason)
+
+    def _on_session_ended(self, session: DutSession) -> None:
+        if not self.session_id or session.position != self.position:
+            return
+        if not self._state.facts_for(self.position).dut_connected:   # a disconnect: the station dropped it
+            self._drop(f"DUT {self.position} disconnected; the session ended and its variables are gone")
+            return
+        self._gateway.console_close(self.session_id)
+        self._drop(f"DUT {self.position} was connected again; a new session starts on the next run")
 
     def _on_state(self) -> None:
         if not self.session_id:

@@ -28,8 +28,12 @@ class RegisterCatalog:
 
     def load(self, position: int) -> Call[List[PeripheralDef]]:
         """Fetches the position's tree and replaces the catalog with it, unless another load or a clear came after
-        (you switched DUT again meanwhile): then the late tree is dropped and the call resolves with the current."""
-        self._generation += 1
+        (you switched DUT again meanwhile): then the late tree is dropped and the call resolves with the current.
+
+        The old tree goes at once: while the new one was on its way (and for good if it failed) the selected DUT
+        was already the new one, but the open register and every lookup still gave the previous DUT's definitions
+        (address, fields, access, critical flag), which reads and writes on the new DUT then used."""
+        self.clear()
         generation = self._generation
 
         def landed(peripherals: List[PeripheralDef]) -> List[PeripheralDef]:

@@ -92,6 +92,8 @@ class DumpService:
 
     def delete(self, path: Path) -> None:
         Path(path).unlink(missing_ok=True)
+        # forgotten too: a session saved afterwards kept it, and loading that session wrote the file back
+        self.dumps = [d for d in self.dumps if d.file_name != Path(path).name]
         self._log.info(f"Deleted dump {Path(path).name}")
         self.changed.emit()
 

@@ -55,8 +55,14 @@ class SessionInfo:
 
 
 def _counts(data: Dict[str, Any]) -> Dict[str, int]:
-    return {key: len(data.get(key) or []) for key in ("dumps", "field_notes", "formulas", "actions",
-                                                     "favorites", "history")}
+    return {key: size(data.get(key)) for key in ("dumps", "field_notes", "formulas", "actions", "favorites",
+                                                 "history")}
+
+
+def size(value: Any) -> int:
+    """How many entries a part of a session file holds. The browser lists files before they're checked, and a part
+    of the wrong type (a number, or a list where a mapping goes) crashed listing or previewing them."""
+    return len(value) if isinstance(value, (list, dict)) else 0
 
 
 def file_name(name: str) -> str:

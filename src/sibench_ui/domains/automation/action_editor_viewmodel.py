@@ -49,6 +49,7 @@ class ActionEditorViewModel(BaseViewModel):
         self._edit_title = ""
         self._edit_name: Optional[str] = None
         self._pending: Dict[int, str] = {}
+        self._edited_kinds: Dict[int, str] = {}
         self._rows = DictListModel(EDIT_ROLES, self)
 
     viewOpen = qprop(bool, "_view_open", changed)
@@ -104,12 +105,16 @@ class ActionEditorViewModel(BaseViewModel):
                              "valueText": "", "info": "Not editable here. Re-create it from its tool page."})
         self._edit_name = name
         self._pending = {}
+        self._edited_kinds = {i: op_kind(op) for i, op in enumerate(action.operations)}   # to notice it changing
         self._rows.set_items(rows)
         self._update(edit_open=True, edit_title=f"Edit action: {name}")
 
     @pyqtSlot(int, str)
     def setEditValue(self, row: int, text: str) -> None:  # noqa: N802
         self._pending[row] = text
+        # Kept in the row too: the dialog's list recreates rows scrolled out of view from the model, so an edit
+        # scrolled away and back showed the old value, while Save still saved the edit
+        self._rows.set_items([dict(r, valueText=text) if r["index"] == row else r for r in self._rows.items])
 
     @pyqtSlot()
     def saveEdit(self) -> None:  # noqa: N802
@@ -119,6 +124,12 @@ class ActionEditorViewModel(BaseViewModel):
             self.cancelEdit()
             return
         ops = [dict(op) for op in action.operations]
+        # the action changed while this dialog was open (an import or a session load replaced it): the rows no
+        # longer match its operations, and saving would write values into the wrong ones (or crash)
+        if any(row >= len(ops) or op_kind(ops[row]) != kind for row, kind in self._edited_kinds.items()):
+            self._interactions.toast("error", f"{action.name} changed while you edited it; open it again")
+            self.cancelEdit()
+            return
         for row, text in self._pending.items():
             op = ops[row]
             try:

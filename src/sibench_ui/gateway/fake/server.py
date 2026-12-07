@@ -55,7 +55,7 @@ class _Connection:
             return
         try:
             frame = encode_frame(message)
-        except FrameError as exc:   # a result too big for one frame: say so instead of dropping the call
+        except (FrameError, ValueError) as exc:   # too big for one frame, or not JSON (NaN): say so, not drop it
             if message.get("id") is None:
                 return
             frame = encode_frame(jsonrpc.error_reply(message["id"], jsonrpc.error_object(

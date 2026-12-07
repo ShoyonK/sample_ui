@@ -105,6 +105,21 @@ class DictListModel(QAbstractListModel):
                     index = self.index(row)
                     self.dataChanged.emit(index, index)
             return
+        # One row gone from, or added in, the middle (a pop-out window closed or opened): only that row changes.
+        # A reset made the views rebuild every row, and every other pop-out window with it (back to its default
+        # place and size, its page reloaded, an open dialog in it gone).
+        changed = _one_row_apart(self._items, items)
+        if changed is not None:
+            if len(items) < len(self._items):
+                self.beginRemoveRows(QModelIndex(), changed, changed)
+                del self._items[changed]
+                self.endRemoveRows()
+            else:
+                self.beginInsertRows(QModelIndex(), changed, changed)
+                self._items.insert(changed, items[changed])
+                self.endInsertRows()
+            self.countChanged.emit()
+            return
         self.beginResetModel()
         self._items = items
         self.endResetModel()
@@ -129,6 +144,16 @@ class DictListModel(QAbstractListModel):
             if tries == 4:
                 break
         return None
+
+
+def _one_row_apart(old: List[Dict[str, Any]], new: List[Dict[str, Any]]) -> Optional[int]:
+    """Where the one row is that the longer list has and the shorter one lacks, or None when they differ in more
+    than that."""
+    short, long = (old, new) if len(old) < len(new) else (new, old)
+    if len(long) - len(short) != 1:
+        return None
+    row = next((i for i, (a, b) in enumerate(zip(short, long)) if a != b), len(short))
+    return row if short[row:] == long[row + 1:] else None
 
 
 def clock_text(ts: float) -> str:

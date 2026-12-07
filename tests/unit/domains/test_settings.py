@@ -156,6 +156,23 @@ def test_system_info_refreshes_when_a_dut_connects(disconnected):
     assert info.currentRows and "EFR32XG29XFULL" in info.statusText
 
 
+def test_switching_to_an_empty_dut_clears_the_previous_dut_info_and_its_busy_state(harness):
+    """The old DUT's tables stayed (and Copy All copied them) under the new DUT, and a read still out kept the
+    page busy for good."""
+    info = harness.shell.systemInfo
+    assert info.currentRows
+    harness.fake.auto_resolve = False
+    info.refresh()
+    assert info.busy
+    harness.state.set_position(3)   # nothing connected there
+    harness.fake.auto_resolve = True
+    harness.fake.release()
+    harness.scheduler.run_pending()
+    assert info.currentRows == [] and not info.busy and "not connected" in info.statusText
+    info.copyAll()
+    assert harness.ix.toasts[-1:] != [("info", "System information copied")]
+
+
 def test_system_info_copy_all_uses_the_req_31_format(harness):
     calls = []
     harness.fake.dut_info(1).then(calls.append)

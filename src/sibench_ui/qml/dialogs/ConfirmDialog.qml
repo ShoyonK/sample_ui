@@ -20,7 +20,12 @@ ModalDialog {
         dontShowBox.visible: !!dialog.req.allowDontShow
         confirmButton.text: dialog.req.confirmText || "Confirm"
         confirmButton.variant: dialog.req.tone === "danger" ? "danger" : "primary"
-        cancelButton.onClicked: dialog.vm.answerConfirm(false, false)
+        // unticked on Cancel too: left ticked, the next confirm offering it (a critical write) opened ticked,
+        // and confirming that one turned the confirmation off without the user choosing to
+        cancelButton.onClicked: {
+            dontShowBox.checked = false
+            dialog.vm.answerConfirm(false, false)
+        }
         confirmButton.onClicked: {
             dialog.vm.answerConfirm(true, dontShowBox.checked)
             dontShowBox.checked = false

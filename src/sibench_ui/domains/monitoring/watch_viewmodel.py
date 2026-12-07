@@ -18,6 +18,7 @@ from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
 from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
+from sibench_ui.state.station import StationState
 
 ROLES = ["name", "valueText", "enumName", "calcText", "changed", "changedText", "trend", "writable", "selected",
          "available"]
@@ -41,9 +42,11 @@ class WatchListViewModel(BaseViewModel):
     changed = pyqtSignal()
 
     def __init__(self, watch: WatchService, logger: DataLoggerService, annotations: AnnotationService,
-                 interactions: InteractionService, prefs: PreferencesState, parent: Optional[QObject] = None) -> None:
+                 interactions: InteractionService, prefs: PreferencesState, state: StationState,
+                 parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._prefs = prefs
+        self._state = state
         self._watch = watch
         self._logger = logger
         self._annotations = annotations
@@ -162,9 +165,16 @@ class WatchListViewModel(BaseViewModel):
             self._interactions.toast("error", f"{name} is read-only")
             return
         fmt = self._prefs.value.format
+        # The write goes to the DUT (and connection) the prompt was opened for, or nowhere: writes go to the
+        # selected DUT, so a switch in the top bar while typing sent it to the other one
+        position, session = self._state.position, self._state.session
 
         def answered(values: Optional[Dict[str, Any]]) -> None:
             if not values:
+                return
+            if self._state.position != position or session is None or not session.active:
+                self._interactions.toast("error", f"DUT {position} isn't the one shown any more, or it was "
+                                                  f"reconnected; {name} wasn't written")
                 return
             try:
                 value = parse_value(values.get("value", ""), fmt)

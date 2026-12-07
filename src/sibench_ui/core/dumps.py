@@ -44,10 +44,12 @@ def parse_csv(text: str, file_name: str, modified: dt.datetime) -> RegisterDump:
     """
     stem = file_name[:-4] if file_name.lower().endswith(".csv") else file_name
     match = _FILE_RE.match(stem)
+    name, stamp = stem, modified.replace(microsecond=0)
     if match:
-        name, stamp = match["name"], dt.datetime.strptime(match["stamp"], STAMP)
-    else:
-        name, stamp = stem, modified.replace(microsecond=0)
+        try:   # 8 and 6 digits that aren't a date and time (e.g. 20261399_256199) leave the name as it is
+            name, stamp = match["name"], dt.datetime.strptime(match["stamp"], STAMP)
+        except ValueError:
+            pass
     dump = RegisterDump(name, stamp)
     rows = csv.reader(io.StringIO(text))
     header = next(rows, None)

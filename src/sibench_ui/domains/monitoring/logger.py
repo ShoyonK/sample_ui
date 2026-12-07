@@ -146,6 +146,11 @@ class DataLoggerService:
         return self._shown.list.items
 
     @property
+    def shown_position(self) -> int:
+        """The DUT whose list the properties give (the selected one)."""
+        return self._state.position
+
+    @property
     def missing(self) -> List[str]:
         """The selected DUT's logged names its chip doesn't have (kept, shown as unavailable)."""
         return self._shown.list.missing

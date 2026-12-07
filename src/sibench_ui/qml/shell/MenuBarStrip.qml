@@ -215,8 +215,12 @@ MenuBarStripForm {
         AppMenuItem {
             objectName: "windowMenuCloseAll"
             text: "Dock All Pop-out Windows"
-            enabled: app.windows.openKeys.length > 0
-            onTriggered: app.windows.closeAll()
+            // the popped-out log too: it's a pop-out window like the others
+            enabled: app.windows.openKeys.length > 0 || app.log.poppedOut
+            onTriggered: {
+                app.windows.closeAll()
+                app.log.setPoppedOut(false)
+            }
         }
     }
 }

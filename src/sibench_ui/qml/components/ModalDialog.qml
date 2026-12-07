@@ -43,7 +43,8 @@ Popup {
     dim: true
     focus: true
     closePolicy: Popup.NoAutoClose
-    width: dialogWidth
+    // never wider than its window (a small pop-out): it was cut off at the sides
+    width: parent ? Math.min(dialogWidth, parent.width - 32) : dialogWidth
     // Qt 5 layouts keep a stale implicit height after word-wrapped text first measures at zero width,
     // so measure where the children actually ended up once layout settles (+ the content's bottom margin).
     // callLater instead of a binding avoids a height <-> childrenRect binding loop.
@@ -56,6 +57,18 @@ Popup {
             fittedHeight = contentItem.childrenRect.height + contentBottomMargin
     }
     onOpened: Qt.callLater(refit)
+    // While one is open, the app's shortcuts are off (Main.qml): F5, Ctrl+R and the rest acted behind it
+    property bool counted: false
+    function count(open) {
+        if (open !== counted) {
+            counted = open
+            ActiveOverlay.modalsOpen += open ? 1 : -1
+        }
+    }
+    onAboutToShow: count(true)
+    onAboutToHide: count(false)
+    // destroyed while open (its window went) without hiding: uncounted, or the shortcuts stayed off for good
+    Component.onDestruction: count(false)
     Connections {
         target: popup.contentItem
         function onChildrenRectChanged() { Qt.callLater(popup.refit) }

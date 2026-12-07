@@ -16,7 +16,7 @@ from sibench_ui.gateway.port import AdvancedPort
 from sibench_ui.models.actions import Action
 from sibench_ui.models.station import ApiMethod, ApiTree, InvokeRes
 from sibench_ui.shared.error_presenter import ErrorPresenter
-from sibench_ui.state.station import StationState
+from sibench_ui.state.station import DutSession, StationState
 
 
 class DutControlService:
@@ -36,6 +36,13 @@ class DutControlService:
         self.output = OutputLog()
         self.changed = Event()
         state.changed.connect(self._on_state)
+        # another board connected over this DUT may have another API: its tree is fetched again
+        state.session_ended.connect(self._on_session_ended)
+
+    def _on_session_ended(self, session: DutSession) -> None:
+        if self.tree_position and session.position == self.tree_position:
+            self.tree, self.tree_position, self.load_error = None, 0, ""
+            self.changed.emit()
 
     def _on_state(self) -> None:
         if self.tree_position and (self.tree_position != self._state.position or not self._state.connected):

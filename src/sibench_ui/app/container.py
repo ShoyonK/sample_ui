@@ -284,7 +284,7 @@ class ServiceContainer:
                                                             s.logger, s.actions, formulas, s.read_all, ix),
             "formulaEditor": formulas,
             "history": HistoryViewModel(s.history, s.catalog, s.registers, s.actions, ix),
-            "watch": WatchListViewModel(s.watch, s.logger, s.annotations, ix, self.prefs),
+            "watch": WatchListViewModel(s.watch, s.logger, s.annotations, ix, self.prefs, st),
             "logger": DataLoggerViewModel(s.logger, ix, self.home / ".sibench" / "exports"),
         }
 

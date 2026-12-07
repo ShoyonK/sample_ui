@@ -39,6 +39,7 @@ class DataLoggerViewModel(BaseViewModel):
         self._mode_text = ""
         self._zoom_start = -1.0
         self._zoom_end = -1.0
+        self._zoomed_position = logger.shown_position
         logger.updated.connect(self._rebuild)
         self._rebuild()
 
@@ -64,6 +65,11 @@ class DataLoggerViewModel(BaseViewModel):
         return thin(s.samples[lo:hi], s.values[lo:hi], PLOT_BUCKETS)
 
     def _rebuild(self) -> None:
+        # A zoom is a time range on one DUT's recording: kept across a DUT switch, it cut the other DUT's plots
+        # to a range that means nothing for them
+        if self._logger.shown_position != self._zoomed_position:
+            self._zoomed_position = self._logger.shown_position
+            self._update(zoom_start=-1.0, zoom_end=-1.0)
         rows = []
         for s in self._logger.series:
             last = f"{s.values[-1]:.3f} {s.unit}".strip() if s.values else "—"

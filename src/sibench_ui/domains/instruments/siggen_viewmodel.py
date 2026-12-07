@@ -41,6 +41,7 @@ class SignalGeneratorViewModel(InstrumentViewModel):
         self._busy = False
         self._status = ""
         self._status_level = "mute"
+        self._loaded: Optional[SiggenSettings] = None   # the settings the fields were last filled from
         service.changed.connect(self._load)
         self._load()
 
@@ -88,9 +89,14 @@ class SignalGeneratorViewModel(InstrumentViewModel):
         return {"infinite": "Infinite trigger running", "single": "Single trigger sent"}.get(mode, "Not triggered")
 
     def _load(self) -> None:
+        """Fills the fields when the settings are new ones (loaded, imported, read from the instrument). The service
+        also says it changed for RF, a trigger or the waveform list: refilling then replaced what was being typed
+        (a value not valid yet, so not remembered) with the saved settings."""
         s = self._service.settings
-        self._sgType, self._frequency, self._power = s.sg_type, f"{s.frequency_mhz:g}", f"{s.power_dbm:g}"
-        self._overrides, self._waveform = format_overrides(s.overrides), s.input_config_name
+        if s is not self._loaded:
+            self._loaded = s
+            self._sgType, self._frequency, self._power = s.sg_type, f"{s.frequency_mhz:g}", f"{s.power_dbm:g}"
+            self._overrides, self._waveform = format_overrides(s.overrides), s.input_config_name
         self._validate()
 
     def _validate(self) -> None:
@@ -112,6 +118,7 @@ class SignalGeneratorViewModel(InstrumentViewModel):
         self._validate()
         if not self._errors:
             self._service.remember(self._settings())
+            self._loaded = self._service.settings   # what the fields show: not new settings to fill them from
 
     @pyqtSlot(str, str)
     def setField(self, name: str, value: str) -> None:  # noqa: N802

@@ -20,7 +20,9 @@ RegisterDetailForm {
     // Writing shows the read-back value once it comes; another register or format shows its value at once.
     valueField.value: vm.valueText
     valueField.enabled: vm.canWrite || vm.canRead
-    valueField.onAccepted: write()
+    // Enter does what the Write button does, and only when it's enabled (it wrote while busy, or tried a
+    // read-only register)
+    valueField.onAccepted: if (writeButton.enabled) write()
     readonly property string shownRegister: vm.title
     onShownRegisterChanged: valueField.takeValue()
     function write() {
@@ -54,6 +56,7 @@ RegisterDetailForm {
 
     fieldsCountChip.text: vm.fieldCount + (vm.fieldCount === 1 ? " field" : " fields")
     fieldsTable.model: vm.fields
+    fieldsTable.canWrite: vm.canWrite
     fieldsTable.showCalculated: vm.showCalculated
     fieldsTable.widestValue: vm.widestFieldValue
     fieldsTable.onValueEdited: vm.setFieldValue(row, text)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
@@ -11,6 +11,7 @@ from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.domains.history.service import READ, WRITE, HistoryEntry, HistoryLog, code_ops, export_json
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.registers.service import RegisterService
+from sibench_ui.gateway.call import Call
 from sibench_ui.models.dialogs import PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService, save_text
 from sibench_ui.shared.qt import pyqtProperty
@@ -94,21 +95,38 @@ class HistoryViewModel(BaseViewModel):
 
     @pyqtSlot()
     def runSelected(self) -> None:  # noqa: N802
+        """Runs the entries oldest first, each once the one before has finished, and stops at one that fails or is
+        cancelled. Started all at once, later writes went out before an earlier critical write's confirmation was
+        answered (or after it was refused), so the order the user recorded wasn't the order the chip saw."""
+        steps: List[Callable[[], Call]] = []
+        skipped: List[str] = []
         for entry in self._selected_entries():
             reg = self._catalog.register(entry.register)
             if reg is None:
+                skipped.append(f"{entry.register} isn't on it")
                 continue
             if entry.operation == READ:
-                self._registers.read(reg)
+                steps.append(lambda reg=reg: self._registers.read(reg))
             elif entry.field:
                 fdef = reg.field(entry.field)
                 if fdef is None:   # never fall back to writing the field's value over the whole register
-                    self._interactions.toast(
-                        "error", f"{entry.register} has no field {entry.field} on this chip; that write was skipped")
+                    skipped.append(f"{entry.register} has no field {entry.field}")
                     continue
-                self._registers.write_field(reg, fdef, entry.value)
+                steps.append(lambda reg=reg, fdef=fdef, value=entry.value: self._registers.write_field(reg, fdef, value))
             else:
-                self._registers.write(reg, entry.value)
+                steps.append(lambda reg=reg, value=entry.value: self._registers.write(reg, value))
+        if skipped:   # said, not silently left out
+            self._interactions.toast("error", f"Skipped, this chip differs: {'; '.join(skipped)}")
+
+        def run(index: int) -> None:
+            if index < len(steps):
+                steps[index]().then(lambda _: run(index + 1), lambda _: stopped(index))
+
+        def stopped(index: int) -> None:
+            if index + 1 < len(steps):
+                self._interactions.toast("error", f"Stopped at entry {index + 1} of {len(steps)}; the rest weren't run")
+
+        run(0)
 
     @pyqtSlot()
     def createAction(self) -> None:  # noqa: N802

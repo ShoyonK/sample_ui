@@ -128,7 +128,10 @@ class ApiStationGateway:
         """timeout_s: for a call that says itself how long it may take (dut.probe); otherwise self.timeout_s."""
         method = BY_ATTR[attr]
         timeout_ms = int((self.timeout_s if timeout_s is None else max(self.timeout_s, timeout_s)) * 1000)
-        params = {p.wire: encode(a) for p, a in zip(method.method.params, args)}
+        try:
+            params = {p.wire: encode(a) for p, a in zip(method.method.params, args)}
+        except CodecError as exc:   # a value with no JSON form: a failed call, not an exception in the caller
+            return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, f"Can't send {method.method.wire}: {exc}"))
         call: Call = Call()
 
         def done(raw: Any, error: Optional[ApiError]) -> None:

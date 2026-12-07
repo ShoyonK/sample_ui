@@ -52,6 +52,7 @@ class ActivityTracker:
         # Its finish waits here; the oldest go first (most belong to other clients' activities).
         self._early: "OrderedDict[str, ActivityFinished]" = OrderedDict()
         self._status: Optional[StationStatus] = None
+        self._stopped = False
         source.events.connect(self._on_event)
 
     def follow(self, activity_id: str, on_progress: Progress, on_done: Done, position: int = 0,
@@ -78,8 +79,14 @@ class ActivityTracker:
             if followed.check is not None:
                 followed.check.cancel()
                 followed.check = None
+        # Forgotten too: a status event during teardown armed new grace timers for the ones still followed
+        self._followed.clear()
+        self._early.clear()
+        self._stopped = True
 
     def _on_event(self, event: object) -> None:
+        if self._stopped:
+            return
         if isinstance(event, ActivityProgress) and event.activity_id in self._followed:
             self._followed[event.activity_id].on_progress(event)
         elif isinstance(event, ActivityFinished) and event.activity_id in self._followed:
