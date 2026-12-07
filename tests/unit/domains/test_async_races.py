@@ -97,13 +97,20 @@ def test_a_python_session_still_opening_when_you_switch_dut_is_not_adopted(harne
     assert harness.fake.calls_to("advanced.console.close") != []
 
 
-def test_prs_signals_that_arrive_after_a_dut_switch_are_dropped(harness):
-    second_dut(harness)
+def test_prs_signals_that_arrive_after_a_dut_switch_land_on_their_own_dut(harness):
+    """Each DUT keeps its own signals (loaded once per connection); a late reply never replaces another DUT's."""
+    harness.fake.replace_dut(2)
+    harness.services.connection.connect(2)   # DUT 2 connected while DUT 1 is shown: its signals aren't loaded yet
+    harness.scheduler.run_pending()
     prs = harness.services.prs
+    dut1 = prs.catalog
+    assert dut1 is not None
     harness.fake.auto_resolve = False
-    harness.state.set_position(2)      # DUT 2's signals are requested
-    harness.state.set_position(1)      # and DUT 1's
-    harness.fake.release(2)            # DUT 2's tree, then its signals, arrive first
-    assert prs.catalog is None
-    harness.fake.release()
-    assert prs.catalog is not None
+    harness.state.set_position(2)      # DUT 2's tree and signals are requested
+    harness.state.set_position(1)      # DUT 1's are already here: nothing is asked for
+    harness.fake.auto_resolve = True
+    harness.fake.release()             # DUT 2's arrive while DUT 1 is shown
+    assert prs.catalog is dut1
+    harness.state.set_position(2)
+    harness.scheduler.run_pending()
+    assert prs.catalog is not None and prs.catalog is not dut1

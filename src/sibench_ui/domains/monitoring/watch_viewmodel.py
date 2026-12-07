@@ -19,7 +19,9 @@ from sibench_ui.shared.selection import RowSelection
 from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 
-ROLES = ["name", "valueText", "enumName", "calcText", "changed", "changedText", "trend", "writable", "selected"]
+ROLES = ["name", "valueText", "enumName", "calcText", "changed", "changedText", "trend", "writable", "selected",
+         "available"]
+UNAVAILABLE = "Not on this chip"   # a saved name the DUT's chip doesn't have: kept for a board that has it
 
 
 def _ago(ts: Optional[float], now: float) -> str:
@@ -81,7 +83,8 @@ class WatchListViewModel(BaseViewModel):
     def _rebuild(self) -> None:
         now = time.time()
         fmt = self._prefs.value.format
-        self._selection.keep_only(i.name for i in self._watch.items)
+        missing = self._watch.missing
+        self._selection.keep_only([i.name for i in self._watch.items] + missing)
         rows = []
         widest = ""
         for item in self._watch.items:
@@ -97,12 +100,17 @@ class WatchListViewModel(BaseViewModel):
                 "enumName": enum.name if enum else "", "changed": item.changed,
                 "calcText": self._annotations.format_calculated(item.name, item.value),
                 "changedText": _ago(item.changed_at, now), "trend": list(item.trend),
-                "writable": access.writable, "selected": item.name in self._selection,
+                "writable": access.writable, "selected": item.name in self._selection, "available": True,
             })
+        for name in missing:   # after the live rows; only removing them does anything
+            rows.append({"name": name, "valueText": UNAVAILABLE, "enumName": "", "changed": False, "calcText": "",
+                         "changedText": "", "trend": [], "writable": False, "selected": name in self._selection,
+                         "available": False})
         self._model.set_items(rows)
         self._update_always(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}", widest_value=widest)
 
     def _selected_names(self) -> List[str]:
+        """The selected rows this chip has (what can be sent to the logger)."""
         return [i.name for i in self._watch.items if i.name in self._selection]
 
     # ---- refresh -------------------------------------------------------------------------------
@@ -147,6 +155,9 @@ class WatchListViewModel(BaseViewModel):
         name = item.get("name")
         if not name:
             return
+        if not item.get("available"):
+            self._interactions.toast("error", f"{name} isn't on this DUT's chip")
+            return
         if not item.get("writable"):
             self._interactions.toast("error", f"{name} is read-only")
             return
@@ -175,7 +186,7 @@ class WatchListViewModel(BaseViewModel):
 
     @pyqtSlot()
     def removeSelected(self) -> None:  # noqa: N802
-        names = self._selected_names()
+        names = [r["name"] for r in self._model.items if r["name"] in self._selection]   # unavailable ones too
         if not names:
             self._interactions.toast("error", "Select the rows to delete")
             return

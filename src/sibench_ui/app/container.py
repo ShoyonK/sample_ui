@@ -152,15 +152,17 @@ class ServiceContainer:
         self.state.position_changed.connect(lambda position: self.prefs.update(last_position=position))
         self.state.position_changed.connect(self._position_changed)
         self.selection = SelectionState()
-        self._selected_name = ""   # what was open, kept while a tree without it is shown (see _reselect)
+        # What each DUT had open, by name, kept while a tree without it is shown (see _reselect). Per DUT, like a
+        # tab: switching to DUT 2 opens what was open on DUT 2, and switching back opens DUT 1's again.
+        self._selected_names: Dict[int, str] = {}
         self._reselecting = False
-        self.selection.changed.connect(self._selection_changed)
         self.status = StatusLine()
 
         self.dialogs = DialogsViewModel(is_dark=lambda: self.prefs.value.dark_mode)
         self.interactions: InteractionService = interactions or QmlInteractions(self.dialogs)
         self.highlighters = HighlighterHost()
         self.services = self._build_services()
+        self.selection.changed.connect(self._selection_changed)   # needs the catalog: whose tree a selection is from
         self.shell = self._build_viewmodels()
         self.monitoring_guard = self._monitoring_guard()
 
@@ -354,8 +356,8 @@ class ServiceContainer:
         self.services.sessions.stop_autosave()
         self.services.sessions.autosave()
         self.services.chamber.stop_polling()
-        self.services.watch.stop()        # also ends its watch on the station, so it doesn't run on for nobody
-        self.services.logger.stop()
+        self.services.watch.stop_all()    # also ends their watches on the station, so they don't run for nobody
+        self.services.logger.stop_all()
         self.services.station_tests.stop_ticker()
         self._activities.stop()
         close = getattr(self.gateway, "close", None)   # ApiStationGateway: end the link and its retries
@@ -372,13 +374,12 @@ class ServiceContainer:
         self.report_settings_problems()
 
     def _reselect(self, catalog: RegisterCatalog) -> None:
-        """The register tree was loaded or cleared (a DUT switch, connect or disconnect): the open register or
-        peripheral is looked up again by name in the new tree, so nothing shows, reads or writes the previous
-        chip's definition (its address, fields, reset value or critical flag) on this DUT. One this chip doesn't
-        have closes, and opens again when a tree that has it comes back."""
-        if not self._selected_name:
-            return
-        found = catalog.register(self._selected_name) or catalog.peripheral(self._selected_name)
+        """The register tree was loaded or cleared (a DUT switch, connect or disconnect): what this DUT had open is
+        looked up again by name in the new tree, so nothing shows, reads or writes the previous chip's definition
+        (its address, fields, reset value or critical flag) on this DUT. One this chip doesn't have closes, and
+        opens again when a tree that has it comes back."""
+        name = self._selected_names.get(catalog.position, "") if catalog.position else ""
+        found = (catalog.register(name) or catalog.peripheral(name)) if name else None
         if found is not self.selection.current:
             self._reselecting = True
             try:
@@ -387,13 +388,17 @@ class ServiceContainer:
                 self._reselecting = False
 
     def _selection_changed(self, selection: object, *_: object) -> None:
-        """Remembers what the user opened; closing it forgets it, but a tree without it only hides it."""
+        """Remembers what the user opened, for the DUT whose tree it's from; closing it forgets it, but a tree
+        without it only hides it."""
+        position = self.services.catalog.position
+        if not position or self._reselecting:
+            return
         if isinstance(selection, RegisterDef):
-            self._selected_name = selection.full_name
+            self._selected_names[position] = selection.full_name
         elif isinstance(selection, PeripheralDef):
-            self._selected_name = selection.name
-        elif not self._reselecting:
-            self._selected_name = ""
+            self._selected_names[position] = selection.name
+        else:
+            self._selected_names.pop(position, None)
 
     def _position_changed(self, position: int) -> None:
         """Switching DUT: whatever reads or streams from the old one stops and says why, and its cached values go,
@@ -402,11 +407,11 @@ class ServiceContainer:
         s = self.services
         reason = f"you switched to DUT {position}"
         stopped = []
-        if s.watch.live:
-            s.watch.stop()
+        # Each DUT keeps its own watch list and logger (like a tab); only the one on screen runs, so the old DUT's
+        # pause, with their values and samples kept for when you switch back.
+        if s.watch.stop_except(position):
             stopped.append("watch list paused")
-        if s.logger.recording:
-            s.logger.stop()
+        if s.logger.stop_except(position):
             stopped.append("data logger stopped")
         if s.dumps.running:
             s.dumps.stop(reason)

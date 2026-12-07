@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def _names(value: Any) -> List[str]:
@@ -36,6 +36,32 @@ def write_favorites(names: List[str]) -> Dict[str, Any]:
 
 # ---- ~/.sibench/watch_list.json (req 18): {"watched_fields": [...], "refresh_rate": 1.0} --------
 
+# ---- per-DUT lists in the watch list and data logger files ------------------------------------------
+# Each DUT position has its own watch list and logger list. DUT 1's stays in the original keys, so the file keeps
+# the original format (and an older SiBench still reads it); the other DUTs' lists go under one extra key, written
+# only when there are any: {"other_duts": {"2": [...], "3": [...]}}.
+
+OTHER_DUTS = "other_duts"
+
+
+def read_other_duts(raw: Any) -> Dict[int, List[str]]:
+    """The lists of DUT positions 2 and up, by position."""
+    table = raw.get(OTHER_DUTS) if isinstance(raw, dict) else None
+    out: Dict[int, List[str]] = {}
+    if isinstance(table, dict):
+        for key, names in table.items():
+            if str(key).isdigit() and int(key) >= 2:
+                out[int(key)] = _names(names)
+    return out
+
+
+def _with_other_duts(data: Dict[str, Any], other_duts: Optional[Dict[int, List[str]]]) -> Dict[str, Any]:
+    table = {str(pos): list(names) for pos, names in sorted((other_duts or {}).items()) if pos >= 2 and names}
+    if table:
+        data[OTHER_DUTS] = table
+    return data
+
+
 def read_watch_list(raw: Any) -> Tuple[List[str], float]:
     """(watched field names, refresh rate in s)."""
     if isinstance(raw, dict):
@@ -43,8 +69,10 @@ def read_watch_list(raw: Any) -> Tuple[List[str], float]:
     return _names(raw), 1.0
 
 
-def write_watch_list(names: List[str], refresh_rate: float) -> Dict[str, Any]:
-    return {"watched_fields": list(names), "refresh_rate": refresh_rate}
+def write_watch_list(names: List[str], refresh_rate: float,
+                     other_duts: Optional[Dict[int, List[str]]] = None) -> Dict[str, Any]:
+    """names: DUT 1's list; other_duts: the other positions' (see OTHER_DUTS)."""
+    return _with_other_duts({"watched_fields": list(names), "refresh_rate": refresh_rate}, other_duts)
 
 
 # ---- ~/.sibench/data_logger.json (req 17): {"tracked_fields": [...], "sample_rate": 1.0} --------
@@ -57,8 +85,10 @@ def read_data_logger(raw: Any) -> Tuple[List[str], float]:
     return _names(names), _rate(raw.get("sample_rate", raw.get("rate_s")), 1.0)
 
 
-def write_data_logger(names: List[str], sample_rate: float) -> Dict[str, Any]:
-    return {"tracked_fields": list(names), "sample_rate": sample_rate}
+def write_data_logger(names: List[str], sample_rate: float,
+                      other_duts: Optional[Dict[int, List[str]]] = None) -> Dict[str, Any]:
+    """names: DUT 1's list; other_duts: the other positions' (see OTHER_DUTS)."""
+    return _with_other_duts({"tracked_fields": list(names), "sample_rate": sample_rate}, other_duts)
 
 
 # ---- ~/.sibench/sequences.json (req 14): {name: {"action_names": [...], "description": ""}} -----

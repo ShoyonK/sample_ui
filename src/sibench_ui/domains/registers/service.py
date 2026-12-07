@@ -75,11 +75,14 @@ class RegisterService:
             return Call.failed(error)
         out: Call[int] = Call()
         self._log.debug(f"Reading register {reg.full_name}")
-        position = self._state.position
+        position, session = self._state.position, self._state.session
 
         def ok(value: int) -> None:
             if self._state.position != position:   # the user switched DUT while this read was out
                 out.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
+                return
+            if session is not None and not session.active:   # read from the connection before (maybe another board)
+                out.reject(ApiError(ErrorCode.WRONG_STATE, f"DUT {position} was reconnected"))
                 return
             self._store(reg.full_name, value)
             if manual:
@@ -133,11 +136,16 @@ class RegisterService:
         target = field.full_name if field else reg.full_name
         preconfirmed = reg.critical and not self._prefs.value.confirm_critical_writes
         position = self._state.position   # a DUT switch while confirming must not retarget the write
+        # ...and neither may a reconnect: the same position may now be another board, whose register this
+        # definition (from the old connection's tree) may not describe.
+        session = self._state.session
 
         def switched() -> bool:
-            if self._state.position == position:
+            if self._state.position == position and (session is None or session.active):
                 return False
-            out.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
+            gone = (f"Switched away from DUT {position}" if self._state.position != position
+                    else f"DUT {position} was reconnected")
+            out.reject(ApiError(ErrorCode.WRONG_STATE, gone))
             return True
 
         def attempt(confirm: bool) -> None:
@@ -185,7 +193,7 @@ class RegisterService:
             if answer.dont_show_again:
                 self._prefs.update(confirm_critical_writes=False)
             if switched():
-                self._log.info(f"Write to {target} cancelled: switched away from DUT {position}")
+                self._log.info(f"Write to {target} cancelled: switched away from DUT {position}, or it reconnected")
                 return
             attempt(True)
 

@@ -40,7 +40,7 @@ Rectangle {
     AppMenu {
         id: menu
         AppMenuItem { text: "Write value…"; enabled: model.writable; onTriggered: row.writeRequested() }
-        AppMenuItem { text: "Add to logger"; onTriggered: row.loggerRequested() }
+        AppMenuItem { text: "Add to logger"; enabled: model.available; onTriggered: row.loggerRequested() }
     }
 
     Row {
@@ -53,7 +53,9 @@ Rectangle {
             text: model.name
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.family: Theme.fontMono; font.pixelSize: row.large ? Theme.fontMd : Theme.fontSm; color: Theme.textPrimary
+            // a saved name this DUT's chip lacks: dimmed, kept for a board that has it
+            font.family: Theme.fontMono; font.pixelSize: row.large ? Theme.fontMd : Theme.fontSm
+            color: model.available ? Theme.textPrimary : Theme.textMuted
         }
         Rectangle {
             width: row.columnWidths.value; height: parent.height
@@ -65,8 +67,11 @@ Rectangle {
                 text: model.valueText
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
-                font.family: Theme.fontMono; font.pixelSize: row.valueSize; color: Theme.textPrimary
-                font.weight: row.large ? Font.DemiBold : Font.Normal
+                font.family: model.available ? Theme.fontMono : Theme.fontUi
+                font.pixelSize: model.available ? row.valueSize : Theme.fontSm
+                font.italic: !model.available
+                color: model.available ? Theme.textPrimary : Theme.textMuted
+                font.weight: row.large && model.available ? Font.DemiBold : Font.Normal
             }
         }
         Text {

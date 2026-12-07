@@ -393,7 +393,7 @@ def check_the_app_agrees_with_the_station(run: Run) -> None:
         if h.state.facts_for(position).dut_connected != facts.dut_connected:
             run.fail(f"DUT {position}: the station says connected = {facts.dut_connected}, the app "
                      f"{h.state.facts_for(position).dut_connected}")
-    ours = {sub.sub_id for sub in (s.watch._sub, s.logger._sub) if sub.sub_id}
+    ours = set(s.watch.subscription_ids()) | set(s.logger.subscription_ids())
     theirs = set(h.fake.fake_registers.watches)
     if ours != theirs:
         run.fail(f"watch subscriptions: the app holds {sorted(ours)}, the station {sorted(theirs)}")

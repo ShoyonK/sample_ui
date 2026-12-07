@@ -30,7 +30,7 @@ class DataLoggerViewModel(BaseViewModel):
         self._logger = logger
         self._interactions = interactions
         self._export_dir = export_dir
-        self._series = DictListModel(["name", "unit", "samples", "points", "lastText"], self)
+        self._series = DictListModel(["name", "unit", "samples", "points", "lastText", "available"], self)
         self._recording = False
         self._field_count = 0
         self._sample_count = 0
@@ -68,7 +68,11 @@ class DataLoggerViewModel(BaseViewModel):
         for s in self._logger.series:
             last = f"{s.values[-1]:.3f} {s.unit}".strip() if s.values else "—"
             samples, points = self._plot_data(s)
-            rows.append({"name": s.name, "unit": s.unit, "samples": samples, "points": points, "lastText": last})
+            rows.append({"name": s.name, "unit": s.unit, "samples": samples, "points": points, "lastText": last,
+                         "available": True})
+        for name in self._logger.missing:   # kept for a board that has it; only removing it does anything
+            rows.append({"name": name, "unit": "", "samples": [], "points": [], "lastText": "Not on this chip",
+                         "available": False})
         self._series.set_items(rows)
         logger = self._logger
         elapsed = logger.elapsed_s

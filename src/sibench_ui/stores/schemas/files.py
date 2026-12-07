@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sibench_ui.core.formula import validate as formula_problem
 from sibench_ui.core.instruments import FREQ_RANGE_MHZ, POWER_RANGE_DBM, parse_hex
 from sibench_ui.core.memory import address_problem
+from sibench_ui.stores.formats import OTHER_DUTS
 from sibench_ui.stores.schemas.common import NonEmpty, RegisterName, RegisterOrField
 from sibench_ui.stores.schemas.report import (Report, expect_dict, expect_list, validate_entry,
                                             validate_with_defaults)
@@ -56,12 +57,32 @@ def clean_favorites(raw: Any, report: Report) -> Dict[str, Any]:
 
 # ---- ~/.sibench/watch_list.json (req 18) and ~/.sibench/data_logger.json (req 17) ----------------------------
 
+def _other_duts(data: Dict[str, Any], report: Report) -> Dict[str, Any]:
+    """The other DUT positions' lists (stores/formats.py OTHER_DUTS), kept only when there are any."""
+    table = data.get(OTHER_DUTS)
+    if table is None:
+        return {}
+    out: Dict[str, List[str]] = {}
+    if not isinstance(table, dict):
+        report.add(OTHER_DUTS, f"expected an object, got {type(table).__name__}; ignoring the other DUTs' lists")
+        return {}
+    for key, names in table.items():
+        if not (str(key).isdigit() and int(key) >= 2):
+            report.add(f"{OTHER_DUTS}.{key}", "not a DUT position from 2 up; skipped")
+            continue
+        checked = _names(names, report, f"{OTHER_DUTS}.{key}")
+        if checked:
+            out[str(int(key))] = checked
+    return {OTHER_DUTS: out} if out else {}
+
+
 def clean_watch_list(raw: Any, report: Report) -> Dict[str, Any]:
     if isinstance(raw, list):  # earlier builds
         raw = {"watched_fields": raw}
     data = expect_dict(raw, report)
     return {"watched_fields": _names(data.get("watched_fields"), report, "watched_fields"),
-            "refresh_rate": _rate(data.get("refresh_rate"), 1.0, report, "refresh_rate")}
+            "refresh_rate": _rate(data.get("refresh_rate"), 1.0, report, "refresh_rate"),
+            **_other_duts(data, report)}
 
 
 def clean_data_logger(raw: Any, report: Report) -> Dict[str, Any]:
@@ -69,7 +90,8 @@ def clean_data_logger(raw: Any, report: Report) -> Dict[str, Any]:
     names = data.get("tracked_fields", data.get("fields"))  # "fields"/"rate_s": earlier builds
     rate = data.get("sample_rate", data.get("rate_s"))
     return {"tracked_fields": _names(names, report, "tracked_fields"),
-            "sample_rate": _rate(rate, 1.0, report, "sample_rate")}
+            "sample_rate": _rate(rate, 1.0, report, "sample_rate"),
+            **_other_duts(data, report)}
 
 
 # ---- ~/.sibench/sequences.json (req 14) ---------------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""A registers.watch subscription, shared by the watch list and the data logger."""
+"""A registers.watch subscription of one DUT, used by each DUT's watch list and data logger."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from sibench_ui.gateway.call import Call
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.port import RegistersPort
 from sibench_ui.shared.error_presenter import ErrorPresenter
-from sibench_ui.state.station import StationState
 
 # registers.watch accepts interval_s from 0.1 to 60 (API doc, registers domain)
 WATCH_MIN_S = 0.1
@@ -23,12 +22,11 @@ class WatchSubscription:
     stopped or replaced is unwatched rather than adopted.
     """
 
-    def __init__(self, gateway: RegistersPort, state: StationState, errors: ErrorPresenter) -> None:
+    def __init__(self, gateway: RegistersPort, position: int, errors: ErrorPresenter) -> None:
         self._gateway = gateway
-        self._state = state
         self._errors = errors
         self.sub_id: Optional[str] = None
-        self.position = 0   # the DUT the subscription watches, from start()
+        self.position = position   # the DUT it watches: always the same one, whichever DUT is shown
         self._starting = False
         self._generation = 0   # bumped by every start/stop/forget; an answer from an older one is stale
 
@@ -40,7 +38,6 @@ class WatchSubscription:
         self.stop()
         generation = self._generation
         self._starting = True
-        self.position = self._state.position
 
         def started(sub_id: str) -> None:
             if generation != self._generation:
@@ -53,7 +50,7 @@ class WatchSubscription:
                 self._starting = False
                 self._errors.present(error, context)
 
-        return self._gateway.watch(self._state.position, registers, interval_s).then(started, failed)
+        return self._gateway.watch(self.position, registers, interval_s).then(started, failed)
 
     def stop(self) -> None:
         sub_id = self.sub_id
@@ -61,13 +58,17 @@ class WatchSubscription:
         if sub_id:
             self._gateway.unwatch(sub_id)
 
-    def dropped(self, position: int) -> bool:
-        """DUT `position` disconnected: forgets the subscription if it watches that DUT (the station ended it).
-        Returns whether it did; another DUT's disconnect leaves it running."""
-        if self.active and position == self.position:
+    def connection_ended(self, dut_still_connected: bool) -> bool:
+        """Its DUT's connection ended. Returns whether the subscription was active. A DUT that's gone took the
+        watch with it (the station ends a disconnected DUT's watches), so it's only forgotten; a DUT connected
+        again over itself may still have it running, so it's unwatched."""
+        if not self.active:
+            return False
+        if dut_still_connected:
+            self.stop()
+        else:
             self.forget()
-            return True
-        return False
+        return True
 
     def forget(self) -> None:
         """The station dropped the subscription (e.g. DUT disconnect); don't unwatch it."""

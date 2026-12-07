@@ -20,6 +20,7 @@ class RegisterCatalog:
         self._gateway = gateway
         self._prefs = prefs
         self.peripherals: List[PeripheralDef] = []
+        self.position = 0        # the DUT whose tree this is; 0 while empty. Per-DUT lists resolve only against it
         self._registers: Dict[str, RegisterDef] = {}
         self._by_peripheral: Dict[str, PeripheralDef] = {}
         self._generation = 0     # bumped by every load and clear, so only the latest one lands
@@ -32,10 +33,11 @@ class RegisterCatalog:
         generation = self._generation
 
         def landed(peripherals: List[PeripheralDef]) -> List[PeripheralDef]:
-            return self._set(peripherals) if generation == self._generation else self.peripherals
+            return self._set(peripherals, position) if generation == self._generation else self.peripherals
         return self._gateway.register_tree(position).map(landed)
 
-    def _set(self, peripherals: List[PeripheralDef]) -> List[PeripheralDef]:
+    def _set(self, peripherals: List[PeripheralDef], position: int) -> List[PeripheralDef]:
+        self.position = position if peripherals else 0
         self.peripherals = sorted(peripherals, key=lambda p: p.name)
         self._by_peripheral = {p.name: p for p in self.peripherals}
         self._registers = {r.full_name: r for p in self.peripherals for r in p.registers}
@@ -44,7 +46,7 @@ class RegisterCatalog:
 
     def clear(self) -> None:
         self._generation += 1
-        self._set([])
+        self._set([], 0)
 
     def peripheral(self, name: str) -> Optional[PeripheralDef]:
         return self._by_peripheral.get(name)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from typing import Dict, List, Optional
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
@@ -120,8 +119,8 @@ class MemoryViewModel(BaseViewModel):
 
     def _rebuild(self) -> None:
         block = self._service.block
-        if block is not None and not self._service.busy:
-            self._readAt = time.time()
+        # the service's time, not now: switching back to a DUT shows when its block was really read
+        self._readAt = self._service.read_at or 0.0
         fmt = FORMATS[self._format]
         out = []
         if block is not None:
@@ -167,13 +166,14 @@ class MemoryViewModel(BaseViewModel):
         name, size = WRITE_SIZES[self._writeSize]
         digits = size * 2
         position = self._state.position   # the write goes to the DUT the confirmation names, or nowhere
+        session = self._state.session     # ...and to the same connection of it (not after a reconnect)
         request = ConfirmRequest("Confirm memory write", f"Write 0x{value:0{digits}X} to address 0x{address:08X}?",
                                  [("Size", f"{name} ({size} byte{'s' if size > 1 else ''})"),
                                   ("DUT", str(position))],
                                  warning="Raw memory writes bypass the register access policy.",
                                  confirm_text="Write", tone="danger")
         self._interactions.confirm(request).then(
-            lambda a: self._service.write(position, address, value, size) if a.accepted else None)
+            lambda a: self._service.write(position, address, value, size, session) if a.accepted else None)
 
     @pyqtSlot()
     def copyDump(self) -> None:  # noqa: N802

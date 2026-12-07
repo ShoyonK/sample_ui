@@ -62,14 +62,25 @@ def test_the_open_register_follows_the_dut_switch(harness):
     assert harness.selection.current is harness.services.catalog.register("BUFC.LPMODE")
 
 
-def test_a_register_both_chips_have_is_the_new_chips_definition_after_a_switch(harness):
+def test_each_dut_opens_what_it_had_open_with_its_own_chips_definition(harness):
+    """Each DUT remembers its open register, like a tab, and never shows another chip's definition of it."""
     second_dut(harness)
     harness.select("MODEM.CTRL")
-    before = harness.selection.current
+    on_dut1 = harness.selection.current
     harness.state.set_position(2)
     harness.scheduler.run_pending()
-    assert harness.selection.current is not before
+    assert harness.selection.current is None             # DUT 2 had nothing open
+    harness.select("MODEM.CTRL")
+    on_dut2 = harness.selection.current
+    assert on_dut2 is not on_dut1                        # DUT 2's chip's definition
+    harness.select("AGC.CTRL0")
+    harness.state.set_position(1)
+    harness.scheduler.run_pending()
     assert harness.selection.current is harness.services.catalog.register("MODEM.CTRL")
+    assert harness.selection.current is not on_dut2
+    harness.state.set_position(2)
+    harness.scheduler.run_pending()
+    assert harness.selection.current is harness.services.catalog.register("AGC.CTRL0")
 
 
 def test_closing_the_register_isnt_undone_by_a_later_tree(harness):
@@ -136,10 +147,11 @@ def test_switching_dut_keeps_the_recorded_samples_as_the_toast_says(harness):
     harness.state.set_position(2)
     harness.scheduler.run_pending()
     assert not logger.recording
-    assert len(logger.series[0].values) == count
+    assert logger.series == [] and logger.sample_count == 0   # DUT 2's own logger
     harness.state.set_position(1)
     harness.scheduler.run_pending()
-    assert len(logger.series[0].values) == count
+    assert not logger.recording                               # paused by the switch
+    assert len(logger.series[0].values) == count and logger.sample_count == count
 
 
 def test_clearing_the_watch_list_before_the_first_connect_sticks(harness):
