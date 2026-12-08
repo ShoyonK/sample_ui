@@ -139,8 +139,9 @@ def to_csv(capture: Capture) -> str:
         "# values in mV",
         ",".join(["time_s"] + names),
     ]
-    count = capture.meta.sample_count
     columns = [capture.channels[n] for n in names]
+    # the samples every channel has: a short channel (the station sent fewer than sample_count) raised IndexError
+    count = min([capture.meta.sample_count, *(len(c) for c in columns)])
     for i in range(count):
         lines.append(",".join([f"{i / spec.sample_rate_hz:.9g}"] + [str(col[i]) for col in columns]))
     return "\n".join(lines) + "\n"

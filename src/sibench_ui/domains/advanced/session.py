@@ -69,18 +69,24 @@ class PythonSession:
         position = self._state.position
 
         def attempt(retry: bool) -> None:
-            def failed(error: ApiError) -> None:
-                if retry and error.code == ErrorCode.NOT_FOUND and "session_id" in error.data:
-                    self._drop("The session ended on the station; started a new one (earlier variables are gone)")
-                    attempt(False)
-                else:
-                    out.reject(error)
+            def ran(sid: str) -> None:
+                def failed(error: ApiError) -> None:
+                    if retry and error.code == ErrorCode.NOT_FOUND and "session_id" in error.data:
+                        # Only the session this call used ended. By now it may have been replaced, e.g. by the
+                        # other DUT's after a switch: dropping that one lost its variables and leaked it.
+                        if self.session_id == sid:
+                            self._drop("The session ended on the station; started a new one "
+                                       "(earlier variables are gone)")
+                        attempt(False)
+                    else:
+                        out.reject(error)
+                run(sid).then(out.resolve, failed)
             # The retry opens a session on the selected DUT: after a switch that's another DUT's, and a caller
             # that names its DUT (a custom function) would send that session's id with its own position
             if self._state.position != position:
                 out.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
                 return
-            self.ensure().then(lambda sid: run(sid).then(out.resolve, failed), out.reject)
+            self.ensure().then(ran, out.reject)
 
         attempt(True)
         return out

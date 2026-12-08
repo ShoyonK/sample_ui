@@ -212,3 +212,25 @@ def test_check_tests_run_them_and_read_a_failure(running, qtbot):
     ui.wait_for(lambda: ui.find("testOutput").property("title") == "Output · Sample test 3")
     assert ui.enabled("exportTestResultsButton") and not ui.enabled("stopTestsButton")
 
+
+
+def test_what_is_typed_in_a_prompt_survives_an_alert(running, qtbot):
+    """Found in review #5: every dialog shared one change signal, so an alert or confirm arriving while a prompt was
+    open reset the prompt's fields to their defaults."""
+    from sibench_ui.models.dialogs import Alert, PromptField, PromptRequest
+    ui = Ui(running.app, qtbot)
+    dialogs = running.h.container.dialogs
+    answers = []
+    dialogs.prompt_request(PromptRequest("Name it", [PromptField("name", "Name", "default")])).then(answers.append)
+    ui.wait_for(lambda: ui.visible("promptField_name"))
+    ui.type_text("promptField_name", "typed", enter=False)
+    typed = ui.text("promptField_name")
+    assert typed != "default"
+    dialogs.show_alert(Alert("Something else", "happened", "error"))
+    ui.wait_for(lambda: ui.visible("alertDialog"))
+    assert ui.text("promptField_name") == typed
+    dialogs.dismissAlert()
+    ui.wait_for(lambda: not ui.visible("alertDialog"))
+    ui.click("promptSubmitButton")
+    ui.wait_for(lambda: bool(answers))
+    assert answers == [{"name": typed}]

@@ -218,3 +218,42 @@ def test_the_chamber_keeps_polling_through_a_pop_out_and_back(running, qtbot):
     ui.wait_for(lambda: popout("tool:chamber") is None)
     ui.settle(STAYS_PUT_MS)
     assert chamber.polling
+
+
+@pytest.mark.req("ui.popout")
+def test_a_popped_out_graph_says_its_field_isnt_logged_any_more(running, qtbot):
+    """Found in review #5: a row could be counted twice as it was made, so removing the field left the count at
+    one and the window stayed blank instead of saying the field isn't logged."""
+    ui = Ui(running.app, qtbot)
+    ui.navigate("watch")
+    ui.wait_for(lambda: ui.exists("seriesPopOut_SYNTH.FREQ.FREQ") and ui.visible("seriesPopOut_SYNTH.FREQ.FREQ"))
+    ui.click("seriesPopOut_SYNTH.FREQ.FREQ")
+    ui.wait_for(lambda: popout("graph:SYNTH.FREQ.FREQ") is not None)
+    window = popout("graph:SYNTH.FREQ.FREQ")
+    ui.wait_for(lambda: in_window(window, "graphPlot_SYNTH.FREQ.FREQ") is not None)
+    assert not in_window(window, "graphNotLogged").isVisible()
+    running.h.services.logger.untrack("SYNTH.FREQ.FREQ")
+    ui.wait_for(lambda: in_window(window, "graphNotLogged").isVisible())
+    running.h.services.logger.track("SYNTH.FREQ.FREQ")
+    ui.wait_for(lambda: not in_window(window, "graphNotLogged").isVisible())
+
+
+@pytest.mark.req("plan.palette")
+def test_closing_the_pop_out_the_palette_is_open_in_closes_it(running, qtbot):
+    """Found in review #5: it stayed open on the closed window, so the app's shortcuts stayed off."""
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtTest import QTest
+    ui = Ui(running.app, qtbot)
+    running.h.shell.windows.open("page", "dumps")
+    ui.wait_for_popout("page:dumps", "takeDumpButton")
+    window = ui.activate("page:dumps")
+    QTest.keyClick(window, Qt.Key_K, Qt.ControlModifier)
+    palette = ui.find("commandPalette")
+    ui.wait_for(lambda: palette.property("opened"))
+    running.h.shell.windows.close("page:dumps")
+    ui.wait_for(lambda: not running.h.shell.palette.isOpen and not palette.property("visible"))
+    ui.window.requestActivate()
+    qtbot.waitUntil(ui.window.isActive, timeout=WAIT_MS)
+    QTest.keyClick(ui.window, Qt.Key_K, Qt.ControlModifier)   # Ctrl+K is held back while a modal is open
+    ui.wait_for(lambda: palette.property("opened") and palette.property("parent").window() is ui.window)
+    running.h.shell.palette.close()

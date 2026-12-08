@@ -20,6 +20,25 @@ Popup {
         restoreMode: Binding.RestoreNone
     }
     visible: vm.isOpen
+    // Counted as a modal like ModalDialog: F5, Ctrl+R and the page shortcuts acted behind it while it was open
+    property bool counted: false
+    function count(open) {
+        if (open !== counted) {
+            counted = open
+            ActiveOverlay.modalsOpen += open ? 1 : -1
+        }
+    }
+    onAboutToShow: count(true)
+    onAboutToHide: count(false)
+    Component.onDestruction: count(false)
+    // Opened in a pop-out that then closed: close it rather than leave it open on a window that's gone
+    Connections {
+        target: ActiveOverlay
+        function onOverlayClosed(overlay) {
+            if (palette.visible && palette.parent === overlay)
+                palette.vm.close()
+        }
+    }
     modal: true
     dim: true
     focus: true

@@ -127,3 +127,42 @@ def test_recovering_a_dut_that_isnt_shown_loads_its_phy_on_it(harness):
     harness.scheduler.run_pending()
     recovery.loadLpwPhy()
     assert harness.state.position == 2 and harness.shell.currentPage == "radio"
+
+
+def test_a_dut_connected_without_us_shows_its_chip_and_tree(disconnected):
+    """Found in review #5: a DUT connected before SiBench started, or by another client, showed Connected with
+    "No chip" and an empty register tree: only our own connect asked for them."""
+    h = disconnected
+    assert h.state.chip is None and not h.services.catalog.peripherals
+    h.fake.connect_dut(1)                       # not through SiBench
+    h.scheduler.run_pending()
+    assert h.state.chip is not None and h.state.chip.part
+    assert h.services.catalog.peripherals and h.services.catalog.position == 1
+
+
+def test_our_own_connect_loads_the_tree_once(disconnected):
+    h = disconnected
+    h.services.connection.connect(1)
+    h.scheduler.run_pending()
+    assert len(h.fake.calls_to("registers.tree")) == 1   # the status event that comes first doesn't load it too
+
+
+def test_a_reconnect_to_the_station_says_hello_and_sets_the_timeout_again(harness):
+    """Found in review #5: after the station restarted, the saved RPC timeout wasn't sent again, so the station
+    went back to its default while SiBench showed the saved one."""
+    from sibench_ui.models.station import StationReconnected
+    hellos = len(harness.fake.calls_to("sys.hello"))
+    timeouts = len(harness.fake.calls_to("dut.set_rpc_timeout"))
+    harness.fake.events.emit(StationReconnected())
+    harness.scheduler.run_pending()
+    assert len(harness.fake.calls_to("sys.hello")) == hellos + 1
+    assert len(harness.fake.calls_to("dut.set_rpc_timeout")) == timeouts + 1
+
+
+def test_a_station_on_another_protocol_is_said_up_front(harness, monkeypatch):
+    from sibench_ui.gateway.call import Call
+    from sibench_ui.models.station import StationReconnected
+    monkeypatch.setattr(harness.fake, "hello", lambda *a, **k: Call.succeeded({"release_id": "x", "protocol": 3}))
+    harness.fake.events.emit(StationReconnected())
+    harness.scheduler.run_pending()
+    assert any("protocol 3" in text for _, text in harness.ix.toasts)

@@ -126,8 +126,13 @@ class EcaService(InstrumentService):
         channels: Dict[str, List[int]] = {}
 
         def page_arrived(page: CapturePage) -> None:
-            for name, data in page.channels.items():
-                channels.setdefault(name, []).extend(decode(data))
+            try:
+                for name, data in page.channels.items():
+                    channels.setdefault(name, []).extend(decode(data))
+            except ValueError as exc:   # not base64 (binascii.Error is a ValueError), or an odd byte count
+                # raised out of here, it left `downloading` set: the card stayed busy until restart
+                failed(ApiError(ErrorCode.INTERNAL, f"The station sent capture data that can't be read ({exc})"))
+                return
             if page.more:
                 self.progress_text = f"Downloading ({page.offset + page.count:,} of {page.meta.sample_count:,})"
                 self.changed.emit()

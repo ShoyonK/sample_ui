@@ -46,12 +46,22 @@ Card {
                     // another added), so whether it's this window's field can change after it's made: counted
                     // only on create and destroy, the window went blank or showed "Not logged" over a live plot.
                     readonly property bool mine: model.name === root.fieldName
-                    onMineChanged: root.matches += mine ? 1 : -1
+                    // Whether this row is in root.matches now. The binding's first value can fire onMineChanged
+                    // and onCompleted both, counting it twice: then removing it left matches at 1 and the window
+                    // never showed "Not logged". Each row adds itself once at most, whatever fires.
+                    property bool counted: false
+                    function recount() {
+                        if (mine !== counted) {
+                            counted = mine
+                            root.matches += mine ? 1 : -1
+                        }
+                    }
+                    onMineChanged: recount()
                     visible: mine
                     anchors.fill: parent
                     spacing: 6
-                    Component.onCompleted: if (mine) root.matches += 1
-                    Component.onDestruction: if (mine) root.matches -= 1
+                    Component.onCompleted: recount()
+                    Component.onDestruction: if (counted) root.matches -= 1
                     Text {
                         // a field the DUT's chip lacks: the same quiet note as its row, not a big value
                         text: model.lastText
@@ -77,6 +87,7 @@ Card {
                 }
             }
             EmptyState {
+                objectName: "graphNotLogged"
                 anchors.centerIn: parent
                 visible: root.matches === 0
                 iconName: "chart"

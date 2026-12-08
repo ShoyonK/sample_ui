@@ -390,3 +390,27 @@ def test_switching_to_a_dut_without_a_chip_moves_nothing_in_the_top_bar_or_regis
     page.wait_for(lambda: page.text("connectionPill") != "Connected")
     page.settle(100)
     assert places() == before
+
+
+@pytest.mark.req("plan.palette")
+def test_the_palette_holds_the_shortcuts_back_and_opens_again_after_a_click_outside(running, qtbot):
+    """Found in review #5: the page shortcuts (and F5, Ctrl+R) acted behind the open palette, which no other modal
+    allows."""
+    from PyQt5.QtCore import QPoint, Qt
+    from PyQt5.QtTest import QTest
+    ui = Ui(running.app, qtbot)
+    ui.navigate("watch")
+    palette = ui.find("commandPalette")
+    QTest.keyClick(running.window, Qt.Key_K, Qt.ControlModifier)
+    ui.wait_for(lambda: palette.property("opened"))
+    QTest.keyClick(running.window, Qt.Key_1, Qt.ControlModifier)   # a page shortcut
+    ui.settle()
+    assert running.h.shell.currentPage == "watch"
+    QTest.mouseClick(running.window, Qt.LeftButton, Qt.NoModifier, QPoint(8, running.window.height() - 8))
+    ui.wait_for(lambda: not palette.property("visible") and not running.h.shell.palette.isOpen)
+    QTest.keyClick(running.window, Qt.Key_K, Qt.ControlModifier)
+    ui.wait_for(lambda: palette.property("opened"))
+    running.h.shell.palette.close()
+    ui.wait_for(lambda: not palette.property("visible"))
+    QTest.keyClick(running.window, Qt.Key_1, Qt.ControlModifier)   # and work again once it's closed
+    ui.wait_for(lambda: running.h.shell.currentPage != "watch")

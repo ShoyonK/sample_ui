@@ -32,7 +32,8 @@ def _field_bits(reg: RegisterDef) -> List[bool]:
     """Which of the 32 bits belong to a field (the bit grid underlines them)."""
     covered = [False] * 32
     for f in reg.fields:
-        for i in range(f.lsb, f.msb + 1):
+        # the grid shows 32 bits; a wider register (its width comes from the station's SVD) has fields above them
+        for i in range(max(0, f.lsb), min(32, f.msb + 1)):
             covered[i] = True
     return covered
 

@@ -245,7 +245,7 @@ def _shoot(out: Path, home: Path) -> int:
     pump(app, 400)
     shell.memory.setField("writeAddress", "0x20000010")
     shell.memory.setField("writeValue", "0xCAFEF00D")
-    app.container.services.memory.write(0x20000010, 0xCAFEF00D, 4)
+    app.container.services.memory.write(1, 0x20000010, 0xCAFEF00D, 4)
     pump(app, 600)
     grab(app, out / "22_advanced_memory.png")
 

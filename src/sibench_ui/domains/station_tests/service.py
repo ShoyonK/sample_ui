@@ -154,12 +154,16 @@ class StationTestService:
         if event.result is None:
             run.current = test
         else:
-            result = event.result
-            run.results.append(TestResult(test, bool(result.get("passed")), float(result.get("started", 0.0)),
-                                          float(result.get("duration_s", 0.0)), str(result.get("notes", "")),
-                                          [str(line) for line in result.get("output", [])]))
+            self._add_result(run, test, event.result)
             run.current = None
         self.progress.emit()
+
+    @staticmethod
+    def _add_result(run: TestRun, test: StationTest, result: Dict[str, Any]) -> None:
+        """Records one test's result {id, passed, started, duration_s, notes, output}."""
+        run.results.append(TestResult(test, bool(result.get("passed")), float(result.get("started", 0.0)),
+                                      float(result.get("duration_s", 0.0)), str(result.get("notes", "")),
+                                      [str(line) for line in result.get("output", [])]))
 
     def stop_ticker(self) -> None:
         """On exit: the 500 ms progress ticker must not keep firing into a page that's gone."""
@@ -172,6 +176,16 @@ class StationTestService:
         if run is None:
             return
         self.stop_ticker()
+        # The station can finish a fast run before tests.run's reply brings the activity id; its progress events
+        # are then lost, and only finished.results has the outcomes. Without them the run showed 0 results and
+        # logged success though tests had failed.
+        recorded = {r.test.id for r in run.results}
+        for result in event.results:
+            test = next((t for t in run.tests if t.id == result.get("id")), None)
+            if test is not None and test.id not in recorded:
+                self._add_result(run, test, result)
+        order = {t.id: i for i, t in enumerate(run.tests)}
+        run.results.sort(key=lambda r: order.get(r.test.id, len(order)))   # those added here, in run order
         run.running, run.finished, run.current = False, self._clock(), None
         run.stop_reason = "" if event.ok else (event.error.message if event.error else "Stopped")
         ended = "finished" if event.ok else f"stopped ({run.stop_reason})"

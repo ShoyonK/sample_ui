@@ -19,7 +19,8 @@ from sibench_ui.gateway.errors import ErrorCode
 from sibench_ui.gateway.fake.fake_station import FakeStationGateway
 from sibench_ui.gateway.fake.server import FakeStationServer
 from sibench_ui.gateway.thread_scheduler import ThreadScheduler
-from sibench_ui.models.station import CallLate, DutDisconnected, LogLine, LpwPhy, StatusChanged, WatchValues
+from sibench_ui.models.station import (CallLate, DutDisconnected, LogLine, LpwPhy, StationReconnected, StatusChanged,
+                                     WatchValues)
 
 
 class Gui:
@@ -117,6 +118,7 @@ def test_a_dropped_link_disconnects_each_dut_then_resyncs_the_status(connected):
     statuses = len(connected.of(StatusChanged))
     connected.pump(lambda: connected.client.state == OPEN and len(connected.of(StatusChanged)) > statuses)
     assert any("Reconnected" in text for text in connected.logs())
+    assert len(connected.of(StationReconnected)) == 1   # so the hello and the saved timeout are sent again
     assert connected.of(StatusChanged)[-1].status.positions[0].dut_connected   # the station kept the DUT
 
 

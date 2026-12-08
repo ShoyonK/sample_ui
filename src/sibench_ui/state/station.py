@@ -149,6 +149,12 @@ class StationState:
             self._begin(position)
         self.changed.emit()
 
+    def learn_chip(self, position: int, chip: ChipInfo, session: DutSession) -> None:
+        """The chip of a DUT connected without our connect (dut.info), if that connection is still the one."""
+        if self._sessions.get(position) is session and position not in self._chips:
+            self._chips[position] = chip
+            self.changed.emit()
+
     def set_connecting(self, connecting: bool) -> None:
         self.connecting = connecting
         self.changed.emit()

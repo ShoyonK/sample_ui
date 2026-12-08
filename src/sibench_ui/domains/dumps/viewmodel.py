@@ -19,7 +19,7 @@ from sibench_ui.domains.dumps.picker_viewmodel import PeripheralPickerViewModel
 from sibench_ui.domains.dumps.progress_viewmodel import DumpProgressViewModel
 from sibench_ui.domains.dumps.service import DumpFile, DumpJob, DumpService, readable
 from sibench_ui.domains.registers.catalog import RegisterCatalog
-from sibench_ui.models.dialogs import Alert, ConfirmRequest, PromptField, PromptRequest
+from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.models.dumps import Comparison
 from sibench_ui.models.radio import RadioConfig
 from sibench_ui.shared.interactions import InteractionService
@@ -117,8 +117,16 @@ class DumpsViewModel(BaseViewModel):
             return
         request = ConfirmRequest(f"Delete dump {chosen.name}?", f"{chosen.path.name} is removed. You can't undo it.",
                                  confirm_text="Delete", tone="danger")
-        self._interactions.confirm(request).then(
-            lambda a: self._service.delete(chosen.path) if a.accepted else None)
+
+        def answered(answer: ConfirmAnswer) -> None:
+            if not answer.accepted:
+                return
+            try:
+                self._service.delete(chosen.path)
+            except OSError as exc:   # e.g. the CSV is open in Excel, which locks it on Windows
+                self._interactions.toast("error", f"Couldn't delete dump {chosen.name}: {exc}")
+
+        self._interactions.confirm(request).then(answered)
 
     # ---- Take a dump --------------------------------------------------------------------------------
 

@@ -96,7 +96,7 @@ def test_an_abort_pressed_before_the_captures_start_reply_still_aborts(harness):
 
 # ---- an activity that finishes before its start reply -------------------------------------------------------
 
-def finishing_before_its_reply(harness, method):
+def finishing_before_its_reply(harness, method, ok=True, results=()):
     """The station sends the activity's finish before the reply that names it, which the API allows."""
     from sibench_ui.gateway.call import Call
     from sibench_ui.models.station import ActivityFinished
@@ -104,7 +104,7 @@ def finishing_before_its_reply(harness, method):
 
     def early(position, *args, **kwargs):
         original(position, *args, **kwargs)   # recorded, as a real call is
-        harness.fake.events.emit(ActivityFinished("early-1", position, True))
+        harness.fake.events.emit(ActivityFinished("early-1", position, ok, list(results)))
         return Call.succeeded("early-1")
     setattr(harness.fake, method, early)
 
@@ -124,6 +124,23 @@ def test_a_test_run_that_finished_before_its_reply_leaves_no_ticker_running(harn
     harness.scheduler.advance(2000)
     assert ticks == []
     assert harness.fake.calls_to("activity.abort") == []
+
+
+def test_a_test_run_that_finished_before_its_reply_keeps_its_results(harness):
+    """Found in review #5: results came only from progress events, which were lost then, so a run whose test failed
+    showed no results and logged success."""
+    tests = harness.services.station_tests
+    tests.load()
+    harness.scheduler.run_pending()
+    first, second = [t.id for t in tests.tests][:2]
+    results = [{"id": first, "passed": True, "started": 1.0, "duration_s": 0.5, "notes": "", "output": []},
+               {"id": second, "passed": False, "started": 2.0, "duration_s": 0.5, "notes": "Too low", "output": ["x"]}]
+    finishing_before_its_reply(harness, "run_tests", ok=False, results=results)
+    tests.start([first, second])
+    harness.scheduler.run_pending()
+    run = tests.run
+    assert [(r.test.id, r.passed, r.notes) for r in run.results] == [(first, True, ""), (second, False, "Too low")]
+    assert run.summary() == "1 passed, 1 failed"
 
 
 def test_an_action_that_finished_before_its_reply_says_it_started_before_it_finished(harness):

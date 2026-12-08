@@ -156,10 +156,12 @@ class RegisterService:
                 call = self._gateway.write_register(position, reg.full_name, value, confirm, True)
             call.then(done, failed)
 
-        def record(readback: int) -> None:
-            self._store(reg.full_name, readback)
-            shown = field.extract(readback) if field else readback
-            self._history.record(WRITE, reg.full_name, shown, field.name if field else None, readback)
+        def record(register_value: int) -> None:
+            self._store(reg.full_name, register_value)
+            # History keeps what was written, not what reads back: it's replayed, and made into actions. A
+            # write-1-to-clear flag or a self-clearing trigger reads back 0, and reserved bits read back
+            # differently, so replaying the read-back would write something else.
+            self._history.record(WRITE, reg.full_name, value, field.name if field else None, register_value)
 
         def done(result: WriteResult) -> None:
             if switched():   # it landed on the old DUT; don't show its value as this DUT's

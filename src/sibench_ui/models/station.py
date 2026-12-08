@@ -77,6 +77,12 @@ class StatusChanged:
 
 
 @dataclass
+class StationReconnected:
+    """Not a station event: the client's own notice that its link to the station opened again after being lost.
+    The station may have restarted meanwhile, so what was set on it (the RPC timeout) is set again."""
+
+
+@dataclass
 class DutDisconnected:
     """dut.disconnected: which position, why, and what noticed it."""
     position: int

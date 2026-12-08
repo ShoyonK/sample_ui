@@ -336,3 +336,19 @@ def test_what_the_link_says_lost_or_unreachable_is_said_once_it_is_waiting(make)
     h.link.drop("pulled the cable")
     h.pump(lambda: any(kind == LOST for kind, _ in seen))
     assert (LOST, WAITING) in seen
+
+
+def test_a_connection_dropped_while_connecting_isnt_opened_late(make):
+    """Found in review #5: its connect finished after the drop and opened it anyway, leaking the socket and its
+    reader, and said the link was OPEN while the retry's connection wasn't open yet."""
+    h = make(retry_first_s=60)            # the retry below is started by hand, before the first attempt lands
+    h.link.start()
+    dropped = h.link._conn
+    h.link.drop("Dropped while connecting")
+    assert h.link.state == WAITING
+    h.link.start()
+    retry = h.link._conn
+    h.pump(lambda: retry.is_open and h.link.state == OPEN)
+    h.pump(lambda: h._posted.empty())
+    assert not dropped.is_open
+    assert h.kinds().count(OPENED) == 1

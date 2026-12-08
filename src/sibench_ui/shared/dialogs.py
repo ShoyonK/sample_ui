@@ -29,7 +29,13 @@ class DialogsViewModel(BaseViewModel):
     (answers None to) the one still open. Toasts stack, at most four, and expire after TOAST_MS.
     """
 
-    changed = pyqtSignal()
+    changed = pyqtSignal()   # BaseViewModel's; these four have one signal each, below
+    # One signal per dialog: with one shared signal, an alert or confirm arriving while a prompt was open made
+    # QML read `prompt` again, and PromptDialog reset its fields to their defaults, wiping what was typed.
+    confirmChanged = pyqtSignal()
+    promptChanged = pyqtSignal()
+    alertChanged = pyqtSignal()
+    codeChanged = pyqtSignal()
 
     def __init__(self, is_dark: Callable[[], bool] = lambda: False,
                  chooser: Optional[Callable[[str, str, str], Optional[str]]] = None,
@@ -50,10 +56,16 @@ class DialogsViewModel(BaseViewModel):
         self._ids = itertools.count(1)
         self._toasts = DictListModel(["toastId", "level", "text"], self)
 
-    confirm = qprop("QVariantMap", "_confirm", changed)
-    prompt = qprop("QVariantMap", "_prompt", changed)
-    alert = qprop("QVariantMap", "_alert", changed)
-    code = qprop("QVariantMap", "_code", changed)
+    confirm = qprop("QVariantMap", "_confirm", confirmChanged)
+    prompt = qprop("QVariantMap", "_prompt", promptChanged)
+    alert = qprop("QVariantMap", "_alert", alertChanged)
+    code = qprop("QVariantMap", "_code", codeChanged)
+
+    def _set(self, name: str, value: Dict[str, Any], always: bool = False) -> None:
+        """Sets one dialog's request and emits that dialog's signal only."""
+        if always or getattr(self, "_" + name) != value:
+            setattr(self, "_" + name, value)
+            getattr(self, name + "Changed").emit()
 
     @pyqtProperty(QObject, constant=True)
     def toasts(self) -> DictListModel:
@@ -84,7 +96,7 @@ class DialogsViewModel(BaseViewModel):
             if self._prompt_call is not call:   # that callback's prompt is the one on screen now
                 call.resolve(None)
                 return call
-        self._update(prompt={
+        self._set("prompt", always=True, value={
             "title": request.title, "message": request.message, "confirmText": request.confirm_text,
             "fields": [{"key": f.key, "label": f.label, "value": f.value, "placeholder": f.placeholder,
                         "options": list(f.options), "multiline": f.multiline} for f in request.fields],
@@ -92,7 +104,7 @@ class DialogsViewModel(BaseViewModel):
         return call
 
     def show_alert(self, alert: Alert) -> None:
-        self._update(alert={"title": alert.title, "message": alert.message, "level": alert.level})
+        self._set("alert", {"title": alert.title, "message": alert.message, "level": alert.level})
 
     def show_toast(self, level: str, text: str) -> None:
         toast_id = next(self._ids)
@@ -116,7 +128,7 @@ class DialogsViewModel(BaseViewModel):
 
     def show_code_dialog(self, title: str, code: str) -> None:
         self._code_raw = code
-        self._update(code={"title": title, "html": highlight_python(code, self._is_dark())})
+        self._set("code", {"title": title, "html": highlight_python(code, self._is_dark())})
 
     @pyqtSlot()
     def copyCode(self) -> None:  # noqa: N802
@@ -130,38 +142,41 @@ class DialogsViewModel(BaseViewModel):
 
     @pyqtSlot()
     def closeCode(self) -> None:  # noqa: N802
-        self._update(code={})
+        self._set("code", {})
 
     # ---- QML answers ------------------------------------------------------------------------
 
     @pyqtSlot(bool, bool)
     def answerConfirm(self, accepted: bool, dont_show_again: bool) -> None:  # noqa: N802 (QML API)
         call, self._confirm_call = self._confirm_call, None
-        self._update(confirm={})
-        if call:
-            call.resolve(ConfirmAnswer(accepted, dont_show_again))
-        # The answer's callback may have asked a new confirm, which then went on screen already; showing the
-        # next one now would replace it without it ever being answered
-        if self._confirm_call is None:
-            self._show_next_confirm()
+        self._set("confirm", {})
+        try:
+            if call:
+                call.resolve(ConfirmAnswer(accepted, dont_show_again))
+        finally:
+            # Even if the answer's callback raised: the queued confirmations still come, or none ever showed again.
+            # That callback may have asked a new confirm, which then went on screen already; showing the next one
+            # now would replace it without it ever being answered
+            if self._confirm_call is None:
+                self._show_next_confirm()
 
     @pyqtSlot("QVariantMap")
     def submitPrompt(self, values: Dict[str, Any]) -> None:  # noqa: N802
         call, self._prompt_call = self._prompt_call, None
-        self._update(prompt={})
+        self._set("prompt", {})
         if call:
             call.resolve({k: str(v) for k, v in values.items()})
 
     @pyqtSlot()
     def cancelPrompt(self) -> None:  # noqa: N802
         call, self._prompt_call = self._prompt_call, None
-        self._update(prompt={})
+        self._set("prompt", {})
         if call:
             call.resolve(None)
 
     @pyqtSlot()
     def dismissAlert(self) -> None:  # noqa: N802
-        self._update(alert={})
+        self._set("alert", {})
 
     @pyqtSlot(int)
     def dismissToast(self, toast_id: int) -> None:  # noqa: N802
@@ -170,7 +185,7 @@ class DialogsViewModel(BaseViewModel):
     def _show_next_confirm(self) -> None:
         if self._confirm_queue:
             data, self._confirm_call = self._confirm_queue.popleft()
-            self._update(confirm=data)
+            self._set("confirm", data)
 
 
 class QmlInteractions:

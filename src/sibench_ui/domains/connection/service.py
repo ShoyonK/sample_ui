@@ -9,11 +9,12 @@ from sibench_ui.domains.logs.service import LogService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.gateway.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
-from sibench_ui.gateway.port import DutPort, SystemPort
-from sibench_ui.models.station import (ConnectResult, DutDisconnected, LoadPhyResult, LpwPhy, PhySpec, RpcAddress,
-                                     StatusChanged)
+from sibench_ui.gateway.port import PROTOCOL, DutPort, SystemPort
+from sibench_ui.models.registers import ChipInfo
+from sibench_ui.models.station import (ConnectResult, DutDisconnected, DutInfo, LoadPhyResult, LpwPhy, PhySpec,
+                                     RpcAddress, StationReconnected, StatusChanged)
 from sibench_ui.shared.error_presenter import ErrorPresenter
-from sibench_ui.state.station import StationState
+from sibench_ui.state.station import DutSession, StationState
 
 
 class ConnectionGateway(SystemPort, DutPort, Protocol):
@@ -33,8 +34,13 @@ class ConnectionService:
         self._log = log
         self._last_config: Dict[int, Tuple[str, str, Optional[RpcAddress]]] = {}
         self._hello_answered = False
-        self.station_answered = Event()   # the first sys.hello answer: the station is up (applies saved settings)
+        self._announce = True             # the next hello answer is the first on this connection to the station
+        # The first sys.hello answer on each connection to the station: it's up (the saved settings are applied).
+        # Again after a reconnect: the station may have restarted, back on its defaults.
+        self.station_answered = Event()
+        self._connecting: Dict[int, int] = {}   # connects of ours in flight, by position (see _on_session_started)
         gateway.events.connect(self._on_event)
+        state.session_started.connect(self._on_session_started)
 
     def start(self) -> Call:
         """sys.hello + subscribe + status, as the client does on (re)connect to the service. When the station
@@ -47,10 +53,17 @@ class ConnectionService:
         self._gateway.hello().then(self._on_hello)
 
     def _on_hello(self, hello: Dict[str, Any]) -> None:
-        first, self._hello_answered = not self._hello_answered, True
+        self._hello_answered = True
+        first, self._announce = self._announce, False
         self._state.release_id = hello.get("release_id", self._state.release_id)
         self._state.protocol = hello.get("protocol")
         self._state.changed.emit()
+        if first and hello.get("protocol") != PROTOCOL:
+            # Different protocol numbers aren't compatible (STATION_API.md): say so up front, or the first sign is
+            # a confusing error from some later call
+            self._errors.present(ApiError(
+                ErrorCode.INTERNAL, f"The station speaks protocol {hello.get('protocol')} and SiBench speaks "
+                f"protocol {PROTOCOL}. They aren't compatible: update the one that's older."), "Connect to the station")
         if first:
             self.station_answered.emit()
 
@@ -70,12 +83,21 @@ class ConnectionService:
         out: Call[ConnectResult] = Call()
         over = self._state.session_for(position)   # the connection this one replaces, if any (see set_chip)
         self._state.set_connecting(True)
+        self._connecting[position] = self._connecting.get(position, 0) + 1
         where = f" at {rpc.host}:{rpc.port}" if rpc else ""
         self._log.info(f"Connecting to DUT {position} ({config_type}){where}…")
+
+        def settled() -> None:
+            left = self._connecting.get(position, 0) - 1
+            if left > 0:
+                self._connecting[position] = left
+            else:
+                self._connecting.pop(position, None)
 
         def connected(result: ConnectResult) -> None:
             self._last_config[position] = (config_type, config_file, rpc)
             self._state.set_chip(position, result.chip, over)
+            settled()   # after set_chip: the session it begins is this connect's, which loads the tree itself
             self._log.success(f"Connected to DUT {position} · {result.chip.part} rev{result.chip.revision}")
             self.refresh_status()
             if position != self._state.position:   # not the DUT on screen: its tree loads when you switch to it
@@ -94,7 +116,11 @@ class ConnectionService:
             self._errors.present(error, f"Connect DUT {position}")
             out.reject(error)
 
-        self._gateway.connect_dut(position, config_type, config_file, rpc).then(connected, failed)
+        def connect_failed(error: ApiError) -> None:
+            settled()
+            failed(error)
+
+        self._gateway.connect_dut(position, config_type, config_file, rpc).then(connected, connect_failed)
         return out
 
     def reconnect(self, position: int) -> Call:
@@ -155,6 +181,24 @@ class ConnectionService:
         self._catalog.load(position).then(
             None, lambda e: self._errors.present(e, f"Load the register tree of DUT {position}"))
 
+    def _on_session_started(self, session: DutSession) -> None:
+        """A DUT that's connected without a connect of ours: before SiBench started, by another client, or found
+        again after the link to the station came back. Only connect() asked for its chip and tree, so it showed
+        Connected with "No chip" and an empty register tree."""
+        position = session.position
+        if position in self._connecting:   # our own connect: its reply brings the chip, and it loads the tree
+            return
+        if self._state.chip_for(position) is None:
+            def known(info: DutInfo) -> None:
+                family = str(info.hw.get("CHIPREVHW_FAMILY_NAME", ""))   # dut.info has no family of its own
+                self._state.learn_chip(position, ChipInfo(info.chip, info.revision, family), session)
+
+            self._gateway.dut_info(position).then(
+                known, lambda e: self._log.warning(f"Couldn't read which chip DUT {position} is: {e.message}"))
+        if position == self._state.position:
+            self._catalog.load(position).then(
+                None, lambda e: self._errors.present(e, f"Load the register tree of DUT {position}"))
+
     def load_phy(self, position: int, phy: PhySpec) -> Call[LoadPhyResult]:
         """Loads an LPW or WiFi PHY; success is logged and failure presented."""
         label = phy.name if isinstance(phy, LpwPhy) else phy.config.phy_name
@@ -164,7 +208,10 @@ class ConnectionService:
         )
 
     def _on_event(self, event: object) -> None:
-        if isinstance(event, StatusChanged):
+        if isinstance(event, StationReconnected):   # sys.hello comes first on every connection (STATION_API.md)
+            self._announce = True
+            self._say_hello()
+        elif isinstance(event, StatusChanged):
             self._state.apply_status(event.status)
             if not self._hello_answered:   # the station came up after the startup's hello failed
                 self._say_hello()

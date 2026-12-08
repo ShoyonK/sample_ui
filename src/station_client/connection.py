@@ -96,7 +96,9 @@ class Connection:
         on_done(error)
 
     def _finish_open(self, sock: socket.socket, on_done: Callable[[Optional[ApiError]], None]) -> None:
-        if self._closing:   # closed while the attempt was running
+        # Closed, or shut down as lost (Link.drop), while the attempt was running: opening it now would leak this
+        # socket and its reader thread on a connection its owner has already given up on
+        if self._closing or self.closed_reason:
             sock.close()
             on_done(ApiError(ErrorCode.INTERNAL, self.closed_reason or "The connection was closed"))
             return

@@ -38,8 +38,8 @@ from sibench_ui.models.registers import PeripheralDef
 from sibench_ui.models.station import (ApiTree, CallLate, CapturePage, CaptureSpec, ChamberReading, ConnectResult,
                                      DutDisconnected, DutInfo, EcaSources, ExecResult, InvokeRes, LoadPhyResult,
                                      LogLine, MemoryBlock, MemoryWriteRes, NameInfo, PhySpec, ProbeResult, PrsRoute,
-                                     PrsSignalCatalog, ReadManyItem, RpcAddress, SiggenConfig, StationStatus,
-                                     StationTest, StatusChanged, WriteResult)
+                                     PrsSignalCatalog, ReadManyItem, RpcAddress, SiggenConfig, StationReconnected,
+                                     StationStatus, StationTest, StatusChanged, WriteResult)
 
 DEFAULT_TIMEOUT_S = 5.0
 PROBE_MARGIN_S = 2.0   # on top of a probe's own timeout: the station's time to answer once the DUT has
@@ -111,6 +111,7 @@ class ApiStationGateway:
             self._timed_out.clear()   # request ids start again on a new connection
             if change.reconnect:
                 self._log("success", f"Reconnected to the station at {self.address}")
+                self.events.emit(StationReconnected())
             elif change.resync:
                 self._log("success", f"Connected to the station at {self.address}")
             if change.resync:   # also a first open after the startup's status call failed while it was unreachable

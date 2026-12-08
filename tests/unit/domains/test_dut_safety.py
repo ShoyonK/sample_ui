@@ -232,3 +232,13 @@ def test_a_watch_write_typed_after_switching_dut_is_not_sent(harness):
     harness.scheduler.run_pending()
     assert harness.fake.calls_to("registers.write_field") == [] and harness.fake.calls_to("registers.write") == []
     assert "wasn't written" in harness.ix.toasts[-1][1]
+
+
+def test_history_keeps_the_value_written_not_the_read_back(harness):
+    """Found in review #5: it kept the read-back, so replaying a write to a register with read-only bits (or a
+    write-1-to-clear flag) wrote something else."""
+    reg = harness.select("BUFC.BUF0_CTRL")      # bits 3-7 read as zero
+    harness.services.registers.write(reg, 0xFF)
+    harness.scheduler.run_pending()
+    entry = harness.services.history.entries[-1]
+    assert (entry.operation, entry.value, entry.register_value) == (WRITE, 0xFF, 0x07)

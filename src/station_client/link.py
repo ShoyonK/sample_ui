@@ -115,8 +115,10 @@ class Link:
         """Connects in the background; requests made meanwhile wait for the connection."""
         if self.state in (IDLE, WAITING):
             self.state = CONNECTING
-            self._conn = self._new_connection()
-            self._conn.open_async(self._attempt_done)
+            conn = self._conn = self._new_connection()
+            # Only the current attempt's outcome counts: one dropped while connecting has been replaced by a
+            # retry, and its late success set the link OPEN while the retry's connection wasn't open yet
+            conn.open_async(lambda error: self._attempt_done(error) if conn is self._conn else None)
 
     def close(self) -> None:
         """Ends the link for good: no more retries; pending and held requests fail."""

@@ -279,10 +279,19 @@ def _method_code(op: Op, _: Functions) -> List[str]:
     return [_call_line("dut.dut_control", target, f"(**{op.get('params', {})!r})")]
 
 
+def _method_wire(op: Op, _: Functions) -> Op:
+    # method_name and params are optional in a saved action (older files leave them out), but the station
+    # requires both: sent as saved, the run was refused as invalid_params.
+    path = str(op.get("method_path", ""))
+    return {"type": "dut_control_method", "method_path": path,
+            "method_name": str(op.get("method_name") or path.rsplit(".", 1)[-1]),
+            "params": dict(op.get("params") or {})}
+
+
 _register(OpKind(
     "dut_control_method",
     describe=lambda op: f"{op.get('method_path')}()",
-    code=_method_code, wire_fields=("method_path", "method_name", "params")))
+    code=_method_code, to_wire=_method_wire))
 
 _register(OpKind(
     "dut_reconnect",
