@@ -350,3 +350,23 @@ def test_a_late_session_ended_answer_from_the_old_dut_keeps_the_new_duts_session
     pending.reject(ApiError(ErrorCode.NOT_FOUND, "No such session", {"session_id": old}))
     assert session.session_id == new
     assert "Switched away from DUT 1" in errors[0].message
+
+
+def test_a_late_session_ended_answer_doesnt_run_the_code_on_a_board_connected_since(harness):
+    """Found in review #6: the retry opened a session on the new board in the same position and ran it there."""
+    from sibench_ui.gateway.call import Call
+    from sibench_ui.gateway.errors import ApiError, ErrorCode
+    session = harness.services.session
+    pending: Call = Call()
+    out = session.with_session(lambda sid: pending)
+    harness.scheduler.run_pending()
+    old = session.session_id
+    harness.services.connection.connect(1)             # connected again: another board, maybe
+    harness.scheduler.run_pending()
+    opened = len(harness.fake.calls_to("advanced.console.open"))
+    errors = []
+    out.then(None, errors.append)
+    pending.reject(ApiError(ErrorCode.NOT_FOUND, "No such session", {"session_id": old}))
+    harness.scheduler.run_pending()
+    assert "connected again" in errors[0].message
+    assert len(harness.fake.calls_to("advanced.console.open")) == opened

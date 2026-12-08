@@ -185,6 +185,10 @@ class Link:
         if self.state == CLOSED:
             return
         self.state = WAITING
+        # One retry at a time: a connection dropped while connecting gets here twice (lost, then its attempt
+        # failing), and the first timer was left running, unreachable by close()
+        if self._retry is not None:
+            self._retry.cancel()
         delay = self._retry_s
         self._retry_s = min(self._retry_s * 2, self._retry_max_s)
         self._retry = self._timers.later(int(delay * 1000), lambda: self._post(self.start))

@@ -10,6 +10,7 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 from sibench_ui.core.naming import count
 from sibench_ui.domains.sessions.service import SessionInfo, SessionService, size
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
+from sibench_ui.models.dumps import parse_iso
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
@@ -17,7 +18,7 @@ from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
 
 def _when(iso: str) -> str:
     try:
-        return dt.datetime.fromisoformat(iso).strftime("%Y-%m-%d %H:%M")
+        return parse_iso(iso).strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return iso or "—"
 

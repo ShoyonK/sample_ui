@@ -18,6 +18,7 @@ from sibench_ui.core.ops import carries_code, describe_op, editable, op_kind
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.shared.interactions import InteractionService
+from sibench_ui.stores.schemas.common import MAX_REGISTER_VALUE
 from sibench_ui.shared.qt import pyqtProperty
 from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
@@ -138,7 +139,7 @@ class ActionEditorViewModel(BaseViewModel):
                 self._interactions.toast("error", f"Operation {row + 1}: {exc}")
                 return
             limit = self._max_value(op)
-            if limit is not None and value > limit:
+            if value > limit:
                 self._interactions.toast("error", f"Operation {row + 1}: 0x{value:X} is out of range (max 0x{limit:X})")
                 return
             op["value"] = value
@@ -152,11 +153,13 @@ class ActionEditorViewModel(BaseViewModel):
         self._pending = {}
         self._update(edit_open=False)
 
-    def _max_value(self, op: Dict[str, Any]) -> Optional[int]:
+    def _max_value(self, op: Dict[str, Any]) -> int:
+        # Registers aren't known until a DUT is connected; the station still range-checks. The saved file's
+        # limit holds regardless: a bigger value saved fine, then the whole action was dropped on the next launch.
         reg = self._catalog.register(op.get("register", ""))
         if reg is None:
-            return None  # registers aren't known until a DUT is connected; the station still range-checks
+            return MAX_REGISTER_VALUE
         if op_kind(op) == "field_write":
             field = reg.field(op.get("field", ""))
-            return field.max_value if field else None
+            return field.max_value if field else MAX_REGISTER_VALUE
         return reg.max_value

@@ -28,4 +28,5 @@ def to_int(value: Any) -> Any:
     return value
 
 
-RegisterValue = Annotated[int, BeforeValidator(to_int), Field(ge=0, le=0xFFFFFFFF)]
+MAX_REGISTER_VALUE = 0xFFFFFFFF   # the most a saved register value may be
+RegisterValue = Annotated[int, BeforeValidator(to_int), Field(ge=0, le=MAX_REGISTER_VALUE)]

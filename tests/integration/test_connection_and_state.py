@@ -166,3 +166,62 @@ def test_a_station_on_another_protocol_is_said_up_front(harness, monkeypatch):
     harness.fake.events.emit(StationReconnected())
     harness.scheduler.run_pending()
     assert any("protocol 3" in text for _, text in harness.ix.toasts)
+
+
+def _swap_board_outside_sibench(h):
+    """Another client disconnects DUT 1, an Everest board goes in, and it's connected again, all without us."""
+    from sibench_ui.models.registers import ChipInfo
+    h.fake.drop_dut(1)
+    h.scheduler.run_pending()
+    h.fake.replace_dut(1, chip=ChipInfo("SIWG917M", "B0", "EVEREST"))
+    h.fake.connect_dut(1)
+    h.scheduler.run_pending()
+
+
+def test_a_board_swapped_outside_sibench_shows_the_new_chip(harness):
+    """Found in review #6: the previous board's chip was kept, so the title and the WiFi check stayed on it."""
+    assert harness.state.chip.part != "SIWG917M"
+    _swap_board_outside_sibench(harness)
+    assert (harness.state.chip.part, harness.state.chip.family) == ("SIWG917M", "everest")
+
+
+def test_system_information_follows_a_board_connected_again_in_the_same_position(harness):
+    """Found in review #6: it refreshed on a change of position only, so connecting again (another board, same
+    position) kept showing the previous board's information."""
+    from sibench_ui.models.registers import ChipInfo
+    vm = harness.shell.systemInfo
+    harness.fake.replace_dut(1, chip=ChipInfo("SIWG917M", "B0", "EVEREST"))
+    harness.services.connection.connect(1)
+    harness.scheduler.run_pending()
+    assert "SIWG917M" in vm.statusText
+
+
+def test_system_information_answered_after_a_disconnect_isnt_shown(harness):
+    """Found in review #6: the late answer filled the tables back in over "not connected"."""
+    from sibench_ui.gateway.call import Call
+    from sibench_ui.models.station import DutInfo
+    vm = harness.shell.systemInfo
+    reply: Call = Call()
+    harness.fake.dut_info = lambda position: reply   # answered by the station before the disconnect, arriving after
+    vm.refresh()
+    harness.fake.drop_dut(1)
+    harness.scheduler.run_pending()
+    reply.resolve(DutInfo("EFR32MG24", "A0"))
+    assert vm.sections == [] and not vm.busy
+
+
+def test_a_failed_connect_the_station_says_connected_still_loads_chip_and_tree(disconnected):
+    """Found in review #6: the status saying connected came first and was left to the connect, which then failed
+    (a timeout, say), so nothing loaded the DUT's chip or tree."""
+    h = disconnected
+    original = h.fake.connect_dut
+
+    def connected_but_timed_out(position, *args, **kwargs):
+        original(position, *args, **kwargs)
+        from sibench_ui.gateway.call import Call
+        from sibench_ui.gateway.errors import ApiError
+        return Call.failed(ApiError(ErrorCode.TIMEOUT, "No answer in time"))
+    h.fake.connect_dut = connected_but_timed_out
+    h.services.connection.connect(1)
+    h.scheduler.run_pending()
+    assert h.state.chip is not None and h.services.catalog.peripherals

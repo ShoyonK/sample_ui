@@ -67,6 +67,7 @@ class PythonSession:
         """Runs `run(session_id)`, reopening once if the station says the session has ended."""
         out: Call[T] = Call()
         position = self._state.position
+        connection = self._state.session_for(position)   # the board the code was meant for
 
         def attempt(retry: bool) -> None:
             def ran(sid: str) -> None:
@@ -85,6 +86,10 @@ class PythonSession:
             # that names its DUT (a custom function) would send that session's id with its own position
             if self._state.position != position:
                 out.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
+                return
+            # ...nor on another board in the same position: connected again meanwhile, the retry ran it there
+            if connection is not None and not connection.active:
+                out.reject(ApiError(ErrorCode.WRONG_STATE, f"DUT {position} was connected again"))
                 return
             self.ensure().then(ran, out.reject)
 

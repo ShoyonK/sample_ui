@@ -119,6 +119,11 @@ class ConnectionService:
         def connect_failed(error: ApiError) -> None:
             settled()
             failed(error)
+            # The station may report the DUT connected anyway (its status came before this reply, e.g. on a
+            # timeout). That session was left to this connect, which now won't load its chip or tree: do it here.
+            session = self._state.session_for(position)
+            if position not in self._connecting and session is not None and session is not over:
+                self._on_session_started(session)
 
         self._gateway.connect_dut(position, config_type, config_file, rpc).then(connected, connect_failed)
         return out
@@ -188,13 +193,13 @@ class ConnectionService:
         position = session.position
         if position in self._connecting:   # our own connect: its reply brings the chip, and it loads the tree
             return
-        if self._state.chip_for(position) is None:
-            def known(info: DutInfo) -> None:
-                family = str(info.hw.get("CHIPREVHW_FAMILY_NAME", ""))   # dut.info has no family of its own
-                self._state.learn_chip(position, ChipInfo(info.chip, info.revision, family), session)
+        # Asked even when a chip is known: that's the previous connection's, and the board may have been swapped
+        def known(info: DutInfo) -> None:
+            family = str(info.hw.get("CHIPREVHW_FAMILY_NAME") or "")   # dut.info has no family of its own
+            self._state.learn_chip(position, ChipInfo(info.chip, info.revision, family), session)
 
-            self._gateway.dut_info(position).then(
-                known, lambda e: self._log.warning(f"Couldn't read which chip DUT {position} is: {e.message}"))
+        self._gateway.dut_info(position).then(
+            known, lambda e: self._log.warning(f"Couldn't read which chip DUT {position} is: {e.message}"))
         if position == self._state.position:
             self._catalog.load(position).then(
                 None, lambda e: self._errors.present(e, f"Load the register tree of DUT {position}"))

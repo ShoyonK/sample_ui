@@ -161,9 +161,10 @@ class StationTestService:
     @staticmethod
     def _add_result(run: TestRun, test: StationTest, result: Dict[str, Any]) -> None:
         """Records one test's result {id, passed, started, duration_s, notes, output}."""
-        run.results.append(TestResult(test, bool(result.get("passed")), float(result.get("started", 0.0)),
-                                      float(result.get("duration_s", 0.0)), str(result.get("notes", "")),
-                                      [str(line) for line in result.get("output", [])]))
+        # `or`: a station may send null for one it has no value for; float(None) raised, and the page stayed Running
+        run.results.append(TestResult(test, bool(result.get("passed")), float(result.get("started") or 0.0),
+                                      float(result.get("duration_s") or 0.0), str(result.get("notes") or ""),
+                                      [str(line) for line in result.get("output") or []]))
 
     def stop_ticker(self) -> None:
         """On exit: the 500 ms progress ticker must not keep firing into a page that's gone."""

@@ -189,12 +189,16 @@ class SessionService:
         return SessionInfo.from_data(name, path, data)
 
     def delete(self, name: str) -> None:
-        (self._file_of(name) or self.path_for(name)).unlink(missing_ok=True)
+        path = self._file_of(name)   # not path_for: "A/B" not listed would delete A_B's file
+        if path is None:
+            return
+        path.unlink(missing_ok=True)
         self._log.info(f"Deleted session {name}")
         self.changed.emit()
 
     def preview(self, name: str) -> Dict[str, Any]:
-        return self._read(self._file_of(name) or self.path_for(name)) or {}
+        path = self._file_of(name)   # not path_for: "A/B" not listed would show A_B's file
+        return (self._read(path) or {}) if path is not None else {}
 
     # ---- auto-save (req 34: every 5 minutes, restored on next launch) -----------------------------
 

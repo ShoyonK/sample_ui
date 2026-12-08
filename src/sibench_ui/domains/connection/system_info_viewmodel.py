@@ -35,7 +35,7 @@ class SystemInfoViewModel(BaseViewModel):
         self._tab = 0
         self._status = ""
         self._busy = False
-        self._shown = state.position if state.connected else 0   # the connected DUT shown
+        self._shown = state.session if state.connected else None   # the connection shown
         state.changed.connect(self._on_state)
         self.refresh()  # shows the "not connected" message when there's no DUT yet
 
@@ -53,9 +53,10 @@ class SystemInfoViewModel(BaseViewModel):
         return self._sections[self._tab]["rows"] if 0 <= self._tab < len(self._sections) else []
 
     def _on_state(self) -> None:
-        """Req 31: refresh whenever a DUT connects, or the user switches to another connected one."""
-        shown = self._state.position if self._state.connected else 0
-        if shown == self._shown:
+        """Req 31: refresh whenever a DUT connects, or the user switches to another connected one. Keyed on the
+        connection, not the position: connecting again (another board in the same position) refreshes too."""
+        shown = self._state.session if self._state.connected else None
+        if shown is self._shown:
             return
         self._shown = shown
         # The previous DUT's tables go first: they stayed on screen (and in Copy All) under the new DUT, and a
@@ -73,10 +74,15 @@ class SystemInfoViewModel(BaseViewModel):
             self._update(status=NOT_CONNECTED)
             return
         self._update(busy=True, status="Reading DUT information…")
-        position = self._state.position
+        position, session = self._state.position, self._state.session
+
+        def current() -> bool:
+            # Another DUT's, or a connection that has ended since (disconnected, or connected again): the tables
+            # came back over "not connected", or the previous board's over the new one's
+            return position == self._state.position and session is not None and session.active
 
         def ok(info: DutInfo) -> None:
-            if position != self._state.position:   # another DUT's; its own refresh is on the way
+            if not current():   # its own refresh, if any, is on the way
                 return
             self._info = info
             data = [{"title": title, "rows": [{"key": k, "value": v} for k, v in rows]}
@@ -84,7 +90,7 @@ class SystemInfoViewModel(BaseViewModel):
             self._update_always(sections=data, busy=False, status=f"DUT {self._state.position} · {info.chip} rev{info.revision}")
 
         def failed(error: ApiError) -> None:
-            if position != self._state.position:
+            if not current():
                 return
             self._update(busy=False, status=f"Couldn't read DUT information: {error.message}")
 

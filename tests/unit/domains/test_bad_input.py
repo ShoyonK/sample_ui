@@ -157,3 +157,58 @@ def test_a_confirm_whose_answer_raises_still_shows_the_next(qapp):
     with pytest.raises(RuntimeError):
         dialogs.answerConfirm(True, False)
     assert dialogs.confirm["title"] == "B"
+
+
+# ---- found in review #6 --------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("stamp", ["2026-12-07T10:00:00Z", "2026-12-07T10:00:00z", "2026-12-07T10:00:00+00:00"])
+def test_a_dump_stamped_in_utc_restores(stamp):
+    """Python 3.10's fromisoformat refuses a trailing Z, and the session's dump was dropped."""
+    from sibench_ui.models.dumps import RegisterDump
+    dump = RegisterDump.from_dict({"name": "d", "timestamp": stamp, "values": {"BUFC.LPMODE": "0x1"}})
+    assert dump.timestamp.utcoffset() == dt.timedelta(0)
+
+
+def test_an_action_value_too_big_for_the_file_is_refused_while_disconnected(disconnected):
+    """With no DUT the register isn't known: 0x123456789 saved, then the whole action was dropped next launch."""
+    names = [r["name"] for r in disconnected.shell.actions.model.items]
+    disconnected.shell.actions.select(names.index("ble_1m_rx_setup"))
+    disconnected.shell.actions.editCurrent()
+    editor = disconnected.shell.actionEditor
+    editor.setEditValue(2, "0x123456789")
+    editor.saveEdit()
+    assert "out of range" in disconnected.ix.toasts[-1][1]
+    assert disconnected.restart().services.actions.get("ble_1m_rx_setup") is not None
+
+
+def test_test_results_with_null_fields_end_the_run(harness):
+    """A station sending null for notes or output raised, and the Tests page stayed Running for good."""
+    from test_run_starts import finishing_before_its_reply
+    tests = harness.services.station_tests
+    tests.load()
+    harness.scheduler.run_pending()
+    first = tests.tests[0].id
+    results = [{"id": first, "passed": False, "started": None, "duration_s": None, "notes": None, "output": None}]
+    finishing_before_its_reply(harness, "run_tests", ok=True, results=results)
+    tests.start([first])
+    harness.scheduler.run_pending()
+    assert not tests.run.running and tests.run.summary() == "0 passed, 1 failed"
+
+
+def test_deleting_a_session_not_listed_leaves_the_file_its_name_would_make(harness):
+    """"A/B" and "A_B" make the same file name: deleting "A/B", not listed, deleted A_B's file."""
+    sessions = harness.services.sessions
+    sessions.save("A_B")
+    sessions.list()
+    sessions.delete("A/B")
+    assert sessions.preview("A/B") == {}
+    assert sessions.preview("A_B")
+
+
+def test_a_settings_file_that_couldnt_be_written_isnt_counted_as_imported(harness, tmp_path, monkeypatch):
+    bundle = tmp_path / "bundle.json"
+    transfer = harness.services.transfer
+    transfer.export(bundle)
+    monkeypatch.setattr(transfer._stores["favorites"], "save", lambda data: False)
+    imported, _ = transfer.import_(bundle)
+    assert "favorites" not in imported and "actions" in imported
