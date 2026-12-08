@@ -34,6 +34,7 @@ Card {
     property alias analysis: analysis
     // Column widths shared by the measurements header and MeasurementRow; Range takes the rest.
     readonly property var measureColumns: ({ channel: 90, mean: 80, edges: 90, frequency: 90, highTime: 90, firstRise: 90 })
+    readonly property int configWidth: 300   // the configuration column, and its wrapped messages
 
     ColumnLayout {
         anchors.fill: parent
@@ -46,10 +47,15 @@ Card {
             spacing: 18
 
             // ---- configuration
+            // The wrapped messages below (errors, progress) give the layout a fixed preferred width instead of
+            // their own: a wrapped Text's natural width is its whole message on one line, and its height depends
+            // on the width it gets. Left to the layout, a long message (e.g. "the result never arrived ...") made
+            // width -> wrapped height -> card implicitHeight -> layout -> width feed back into each other, and Qt
+            // reported a binding loop on the card's implicitHeight. The column is this wide anyway, so nothing moves.
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
-                Layout.preferredWidth: 300
-                Layout.maximumWidth: 300
+                Layout.preferredWidth: root.configWidth
+                Layout.maximumWidth: root.configWidth
                 spacing: Theme.s2
 
                 InstrumentStatus { id: status; prefix: "eca"; Layout.fillWidth: true }
@@ -78,13 +84,13 @@ Card {
                     AppTextField { id: pretriggerField; objectName: "ecaPretriggerField"; mono: true; selectOnFocus: true; placeholderText: "10"; Layout.preferredWidth: 90 }
                 }
                 Text { id: samplesLabel; objectName: "ecaSamples"; text: ""; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
-                Text { id: errorLabel; objectName: "ecaErrors"; text: ""; visible: text !== ""; font.pixelSize: Theme.fontXs; color: Theme.dangerFg; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { id: errorLabel; objectName: "ecaErrors"; text: ""; visible: text !== ""; font.pixelSize: Theme.fontXs; color: Theme.dangerFg; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.preferredWidth: root.configWidth }
                 RowLayout {
                     spacing: Theme.s2
                     AppButton { id: captureButton; objectName: "ecaCaptureButton"; text: "Start capture"; iconName: "play"; variant: "run" }
                     AppButton { id: stopButton; objectName: "ecaStopButton"; text: "Stop"; iconName: "stop"; variant: "danger" }
                 }
-                Text { id: progressLabel; objectName: "ecaProgress"; text: ""; font.pixelSize: Theme.fontXs; color: Theme.textMuted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { id: progressLabel; objectName: "ecaProgress"; text: ""; font.pixelSize: Theme.fontXs; color: Theme.textMuted; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.preferredWidth: root.configWidth }
             }
 
             // ---- waveforms and analysis
