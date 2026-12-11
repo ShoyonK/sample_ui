@@ -49,7 +49,7 @@ def test_the_protocol_imports_nothing_of_any_application():
 
 def test_the_station_client_uses_only_the_protocol():
     """station_client is any tool's client (the debug harness's too): no GUI, no Qt."""
-    allowed = {"station_client", "station_protocol", "typing_extensions", "__future__"}
+    allowed = {"station_client", "station_protocol", "typing_extensions", "orjson", "__future__"}   # orjson: trace.py
     offenders = [(p.name, m) for p in sorted((SRC / "station_client").rglob("*.py")) for m in _top_level(p)
                  if m not in allowed and not _is_stdlib(m)]
     assert offenders == []

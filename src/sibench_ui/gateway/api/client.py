@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Set
 from station_client.link import (CLOSED, CONNECTING, HEARTBEAT_S, HEARTBEAT_TIMEOUT_MS, IDLE, LOST, OPEN,
                                  RETRY_FIRST_S, RETRY_MAX_S, UNREACHABLE, WAITING, Link, LinkChange)
 from station_client.timers import Post
+from station_client.trace import WireTracer
 from station_protocol import jsonrpc
 from station_protocol.method import unwrap
 from sibench_ui.core.observable import Event
@@ -52,7 +53,9 @@ class ApiStationGateway:
 
     def __init__(self, host: str, port: int, scheduler: Scheduler, post: Post, clock: Any = time.time,
                  heartbeat_s: float = HEARTBEAT_S, heartbeat_timeout_ms: int = HEARTBEAT_TIMEOUT_MS,
-                 retry_first_s: float = RETRY_FIRST_S, retry_max_s: float = RETRY_MAX_S) -> None:
+                 retry_first_s: float = RETRY_FIRST_S, retry_max_s: float = RETRY_MAX_S,
+                 tracer: Optional[WireTracer] = None) -> None:
+        """tracer: records what crosses the wire (station_client/trace.py); close() closes it."""
         self.events = Event()
         self.timeout_s = DEFAULT_TIMEOUT_S
         self._clock = clock
@@ -60,7 +63,7 @@ class ApiStationGateway:
         self._connected: Set[int] = set()            # DUT positions the last status showed connected
         self._link = Link(host, port, scheduler, post, CLIENT, self._on_notification, self._on_change,
                           protocol=PROTOCOL, heartbeat_s=heartbeat_s, heartbeat_timeout_ms=heartbeat_timeout_ms,
-                          retry_first_s=retry_first_s, retry_max_s=retry_max_s)
+                          retry_first_s=retry_first_s, retry_max_s=retry_max_s, tracer=tracer)
 
     @property
     def host(self) -> str:

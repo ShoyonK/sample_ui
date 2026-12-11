@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "SiBench frontend: PyQt5 + QML, MVVM, runs against a fake Station API until the service exists"
 requires-python = "==3.10.5"
 dependencies = [
+    "orjson>=3.10,<4",
     "pydantic>=2.9,<3",
     "PyQt5==5.15.11",
     "PyQt5-Qt5==5.15.2",
@@ -20,6 +21,7 @@ dev = [
 
 [project.scripts]
 sibench = "sibench_ui.__main__:main"
+sibench-trace = "station_client.trace_inspect:main"
 
 [build-system]
 requires = ["hatchling"]

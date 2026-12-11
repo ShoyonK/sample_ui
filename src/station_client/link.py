@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from station_client.connection import GRACE_MS, Connection, Done
 from station_client.timers import Cancellable, Post, Timers
+from station_client.trace import WireTracer
 from station_protocol import PROTOCOL_VERSION, jsonrpc
 from station_protocol.errors import ApiError, ErrorCode
 
@@ -69,9 +70,11 @@ class Link:
                  on_notification: Callable[[jsonrpc.Notification, bool], None],
                  on_change: Callable[[LinkChange], None], protocol: int = PROTOCOL_VERSION,
                  heartbeat_s: float = HEARTBEAT_S, heartbeat_timeout_ms: int = HEARTBEAT_TIMEOUT_MS,
-                 retry_first_s: float = RETRY_FIRST_S, retry_max_s: float = RETRY_MAX_S) -> None:
+                 retry_first_s: float = RETRY_FIRST_S, retry_max_s: float = RETRY_MAX_S,
+                 tracer: Optional[WireTracer] = None) -> None:
         self.host, self.port = host, port
         self.state = IDLE
+        self.tracer = tracer   # records every connection's traffic (station_client/trace.py); closed with the link
         self.reason = "Not connected to the station yet"   # why the link isn't open
         self._timers = timers
         self._post = post
@@ -99,7 +102,8 @@ class Link:
     # ---- the link ----------------------------------------------------------------------------------------
 
     def _new_connection(self) -> Connection:
-        return Connection(self.host, self.port, self._timers, self._post, self._notified, self._closed)
+        return Connection(self.host, self.port, self._timers, self._post, self._notified, self._closed,
+                          tracer=self.tracer)
 
     def open(self) -> None:
         """Connects now, blocking. Raises ApiError(INTERNAL) when the station can't be reached; the link then
@@ -128,6 +132,8 @@ class Link:
             self._retry.cancel()
         self._fail_held(self.reason)
         self._conn.close()
+        if self.tracer is not None:
+            self.tracer.close()
 
     def drop(self, reason: str) -> None:
         """Ends the current connection as lost (the link then reconnects)."""

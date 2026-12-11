@@ -39,6 +39,8 @@ def fake() -> FakeStationGateway:
 
 
 def pytest_addoption(parser):
+    parser.addoption("--record-cassettes", action="store_true", default=False,
+                     help="record tests/cassettes again from the fake station over TCP (test_replay_cassettes.py)")
     group = parser.getgroup("chaos", "the seeded chaos runner (docs/CHAOS_TESTING.md)")
     group.addoption("--chaos-seed", type=int, default=None, help="replay one seed")
     group.addoption("--chaos-seeds", type=int, default=25, help="how many seeds to run, from 0")

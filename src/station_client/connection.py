@@ -6,6 +6,9 @@ on that thread too, so only the socket is shared with the reader.
 
 A request's outcome arrives through its `done(result, error)` callback: the raw JSON result and None, or None and
 an ApiError. It is called exactly once.
+
+A `tracer` (station_client/trace.py) is told what crosses the wire: each request as it's sent, each message as
+it's dispatched, and the connection opening and ending. Without one, nothing is recorded.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional
 
 from station_client.timers import Cancellable, Post, Timers
+from station_client.trace import WireTracer
 from station_protocol import jsonrpc
 from station_protocol.errors import ApiError, ErrorCode
 from station_protocol.framing import FrameError, FrameReader, decode_body, encode_frame
@@ -47,8 +51,9 @@ class Connection:
     def __init__(self, host: str, port: int, timers: Timers, post: Post,
                  on_notification: Callable[[jsonrpc.Notification], None],
                  on_closed: Callable[[str], None], connect_timeout_s: float = 5.0,
-                 send_timeout_s: float = SEND_TIMEOUT_S) -> None:
+                 send_timeout_s: float = SEND_TIMEOUT_S, tracer: Optional[WireTracer] = None) -> None:
         self.host, self.port = host, port
+        self._tracer = tracer
         self._timers = timers
         self._post = post
         self._on_notification = on_notification
@@ -123,6 +128,8 @@ class Connection:
         self._sock = sock
         self.closed_reason = ""
         self.last_received = time.monotonic()
+        if self._tracer is not None:
+            self._tracer.on_link("opened")
         threading.Thread(target=self._read_loop, args=(sock,), name="station-reader", daemon=True).start()
 
     def shutdown(self, reason: str) -> None:
@@ -144,11 +151,14 @@ class Connection:
         request_id = next(self._ids)
         deadline = self._timers.later(timeout_ms + GRACE_MS, lambda: self._post(lambda: self._expire(request_id)))
         self._pending[request_id] = _Pending(done, method, deadline)
+        message = jsonrpc.request(request_id, method, params, timeout_ms)
         try:
-            frame = encode_frame(jsonrpc.request(request_id, method, params, timeout_ms))
+            frame = encode_frame(message)
         except (FrameError, TypeError, ValueError) as exc:
             self._settle(request_id, error=ApiError(ErrorCode.INVALID_PARAMS, f"Can't send {method}: {exc}"))
             return
+        if self._tracer is not None:   # before sending: a send that breaks the connection follows its request
+            self._tracer.on_tx(message)
         try:
             with self._send_lock:
                 assert self._sock is not None
@@ -193,8 +203,17 @@ class Connection:
         if self.closed_reason:   # queued before the connection ended
             return
         try:
-            message = jsonrpc.read_incoming(decode_body(body))
-        except (FrameError, jsonrpc.ProtocolError) as exc:
+            decoded = decode_body(body)
+        except FrameError as exc:
+            if self._tracer is not None:
+                self._tracer.on_rx_invalid(body)
+            self._shutdown(f"The station sent a message that isn't JSON-RPC 2.0 ({exc})")
+            return
+        if self._tracer is not None:   # before it's read: one that isn't JSON-RPC is recorded too
+            self._tracer.on_rx(decoded)
+        try:
+            message = jsonrpc.read_incoming(decoded)
+        except jsonrpc.ProtocolError as exc:
             self._shutdown(f"The station sent a message that isn't JSON-RPC 2.0 ({exc})")
             return
         if isinstance(message, jsonrpc.Notification):
@@ -207,6 +226,8 @@ class Connection:
             return
         self.closed_reason = reason
         sock, self._sock = self._sock, None
+        if sock is not None and self._tracer is not None:   # only a connection that opened has an end to record
+            self._tracer.on_link("closed", reason, deliberate=self._closing)
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)

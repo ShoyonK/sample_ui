@@ -11,6 +11,7 @@ from typing import Callable, Dict, Optional, cast
 
 from PyQt5.QtCore import QObject
 
+from sibench_ui.app.breadcrumbs import Breadcrumb, BreadcrumbInteractions, follow_shell
 from sibench_ui.app.commands import palette_commands
 from sibench_ui.app.paths import samples_dir
 from sibench_ui.core.naming import count
@@ -138,7 +139,10 @@ class ServiceContainer:
     """Builds every service and ViewModel for one station gateway and one home folder (see the module docstring)."""
 
     def __init__(self, gateway: StationGateway, home: Path, scheduler: Scheduler, backend_label: str = "",
-                 interactions: Optional[InteractionService] = None, dumps_dir: Optional[Path] = None) -> None:
+                 interactions: Optional[InteractionService] = None, dumps_dir: Optional[Path] = None,
+                 breadcrumb: Optional[Breadcrumb] = None) -> None:
+        """breadcrumb: given (TraceRecorder.record_ui), what the user does is recorded in the station trace
+        (app/breadcrumbs.py)."""
         self.gateway = gateway
         self.scheduler = scheduler
         self.home = Path(home)
@@ -160,11 +164,15 @@ class ServiceContainer:
 
         self.dialogs = DialogsViewModel(is_dark=lambda: self.prefs.value.dark_mode)
         self.interactions: InteractionService = interactions or QmlInteractions(self.dialogs)
+        if breadcrumb is not None:
+            self.interactions = BreadcrumbInteractions(self.interactions, breadcrumb)
         self.highlighters = HighlighterHost()
         self.services = self._build_services()
         self.selection.changed.connect(self._selection_changed)   # needs the catalog: whose tree a selection is from
         self.shell = self._build_viewmodels()
         self.monitoring_guard = self._monitoring_guard()
+        if breadcrumb is not None:
+            follow_shell(self.shell, getattr(self.shell, "windows"), self.state, breadcrumb)
 
     def _build_services(self) -> Services:
         log = LogService()
