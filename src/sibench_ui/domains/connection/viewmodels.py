@@ -15,7 +15,8 @@ from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.models.station import LogLine, RpcAddress
 from sibench_ui.shared.interactions import InteractionService
 from bench_kit.qt.shims import pyqtProperty
-from bench_kit.qt.viewmodel import BaseViewModel, ConsoleModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
+from sibench_ui.shared.console_model import ConsoleModel
 from sibench_ui.state.station import StationState
 
 CONFIG_TYPES = ["EFX", "EFR32"]

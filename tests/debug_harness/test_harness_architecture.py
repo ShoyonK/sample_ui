@@ -29,6 +29,18 @@ def test_the_harness_never_imports_sibench():
     assert _offenders(_py(HARNESS), lambda m: m.startswith("sibench_ui")) == []
 
 
+def test_neither_the_harness_nor_the_kit_imports_hardware_or_test_libraries():
+    files = _py(HARNESS) + _py(KIT)
+    assert _offenders(files, lambda m: m.split(".")[0] in arch_rules.FORBIDDEN_EVERYWHERE) == []
+
+
+def test_the_kit_qml_uses_no_application_module():
+    """SiBench's own widgets and tokens (SiBench.Widgets) stay in SiBench: the kit can't depend on them."""
+    offenders = [p.name for p in (KIT / "qml").rglob("*.qml")
+                 if re.search(r"^import (SiBench|DebugHarness)", p.read_text(encoding="utf-8"), re.M)]
+    assert offenders == []
+
+
 def test_the_kit_imports_no_application():
     allowed = {"bench_kit", "PyQt5", "station_protocol", "station_client", "typing_extensions", "__future__"}
     assert [(p.name, m) for p in _py(KIT) for m in arch_rules.top_level(p)

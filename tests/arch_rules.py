@@ -98,3 +98,8 @@ def literal_font_sizes(qml_files: Iterable[Path]) -> List[str]:
     return [f"{p.name}:{n}" for p in qml_files
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
             if re.search(r"pixelSize:\s*\d", line)]
+
+
+# API doc: no GUI imports the bench's hardware or test libraries (BenchUtils, SwitchUtils, dut_control, NI drivers,
+# pandas); the station does that work.
+FORBIDDEN_EVERYWHERE = ("pandas", "nidaqmx", "pyvisa", "BenchUtils", "SwitchUtils", "dut_control")

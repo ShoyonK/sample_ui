@@ -1,0 +1,6 @@
+module SiBench.Widgets
+singleton SiTheme 1.0 SiTheme.qml
+ConsoleInput 1.0 ConsoleInput.qml
+OutputView 1.0 OutputView.qml
+PoppedOutPlaceholder 1.0 PoppedOutPlaceholder.qml
+Selection 1.0 selection.js

@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One action in a sequence. The action currently executing is highlighted yellow (req 14).
 Rectangle {
@@ -13,7 +14,7 @@ Rectangle {
     objectName: "step_" + model.title
     width: ListView.view ? ListView.view.width : 1000
     height: 48
-    color: model.state === "running" ? Theme.changed : Theme.rowColor(model.selected, hover.hovered)
+    color: model.state === "running" ? SiTheme.changed : Theme.rowColor(model.selected, hover.hovered)
     Behavior on color { ColorAnimation { duration: 150 } }
     HoverHandler { id: hover }
     TapHandler { onTapped: row.activated() }
@@ -90,7 +91,7 @@ Rectangle {
         Chip {
             text: model.state === "skipped" ? "skipped" : model.state === "missing" ? "missing" : model.kind
             tone: model.state === "missing" ? "warn" : "mute"
-            accent: row.inactive ? "transparent" : Theme.kindColor(model.kind)
+            accent: row.inactive ? "transparent" : SiTheme.kindColor(model.kind)
         }
         Text {
             text: model.durationText

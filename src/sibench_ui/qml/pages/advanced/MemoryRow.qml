@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
+import SiBench.Widgets 1.0
 
 // One hex dump line: address (click to use it as the write address), cells, ASCII. Cells that changed
 // since the previous read of the same block are highlighted.
@@ -40,7 +41,7 @@ Item {
                     width: cell.implicitWidth + 4
                     height: 16
                     radius: 3
-                    color: modelData.c ? Theme.changed : "transparent"
+                    color: modelData.c ? SiTheme.changed : "transparent"
                 }
                 Text {
                     id: cell

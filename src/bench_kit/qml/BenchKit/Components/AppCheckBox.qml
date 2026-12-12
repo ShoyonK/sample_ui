@@ -19,7 +19,7 @@ CheckBox {
         y: (control.height - height) / 2
         radius: 4
         readonly property bool partial: control.checkState === Qt.PartiallyChecked
-        color: control.checked || partial ? Theme.checkOn : (control.hovered ? Theme.bitHover : Theme.surface)
+        color: control.checked || partial ? Theme.checkOn : (control.hovered ? Theme.checkHover : Theme.surface)
         border.color: control.visualFocus ? Theme.focusRing
                     : control.checked || partial || control.hovered ? Theme.checkOnBorder : Theme.borderStrong
         border.width: control.visualFocus ? 2 : 1

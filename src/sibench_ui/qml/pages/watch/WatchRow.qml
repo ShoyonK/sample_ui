@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Click selects; Ctrl+click toggles; Shift+click selects a range. Double-click writes a value (req 18).
 Rectangle {
@@ -58,7 +59,7 @@ Rectangle {
         }
         Rectangle {
             width: row.columnWidths.value; height: parent.height
-            color: model.changed ? Theme.changed : "transparent"
+            color: model.changed ? SiTheme.changed : "transparent"
             Text {
                 anchors.fill: parent
                 anchors.leftMargin: 6

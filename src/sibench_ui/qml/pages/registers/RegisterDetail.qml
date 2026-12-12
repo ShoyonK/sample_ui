@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import BenchKit.Theme 1.0
+import SiBench.Widgets 1.0
 
 RegisterDetailForm {
     readonly property var vm: app.detail
@@ -11,7 +12,7 @@ RegisterDetailForm {
     favoriteButton.tip: vm.isFavorite ? "Remove from favorites" : "Add to favorites"
     favoriteButton.onClicked: shortcuts.toggleFavorite()
     accessChip.text: vm.accessText
-    accessChip.tone: Theme.accessTone(vm.accessKey)
+    accessChip.tone: SiTheme.accessTone(vm.accessKey)
     metaLabel.text: vm.metaText
     chipLabel.text: vm.chipShort || " "   // a space keeps the line's height with no chip, so the header doesn't jump
     descriptionLabel.text: vm.description

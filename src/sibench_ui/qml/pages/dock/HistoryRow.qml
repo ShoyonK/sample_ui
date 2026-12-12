@@ -3,6 +3,7 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Click selects; Ctrl+click toggles; Shift+click selects a range (req 9). Right-click: Save selected.
 Rectangle {

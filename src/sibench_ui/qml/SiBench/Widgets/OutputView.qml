@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Dark Python output for the Advanced tools (req 15, 20, 22): echoed input, stdout, results, errors, hints
 // and notes, each block selectable. Copy takes everything; Clear empties it.

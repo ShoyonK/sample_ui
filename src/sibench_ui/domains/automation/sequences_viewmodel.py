@@ -12,7 +12,8 @@ from sibench_ui.domains.automation.sequences import SequenceRun, SequenceService
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
 from bench_kit.qt.shims import pyqtProperty
-from bench_kit.qt.viewmodel import BaseViewModel, ConsoleModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
+from sibench_ui.shared.console_model import ConsoleModel
 from sibench_ui.state.station import StationState
 
 

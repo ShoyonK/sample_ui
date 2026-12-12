@@ -3,6 +3,7 @@ import QtQml 2.15
 import QtQuick.Controls 2.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 Rectangle {
     id: row
@@ -59,13 +60,13 @@ Rectangle {
         }
         Item {
             width: row.columns.access; height: parent.height
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: model.accessText; tone: Theme.accessTone(model.accessKey) }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: model.accessText; tone: SiTheme.accessTone(model.accessKey) }
         }
 
         // value: double-click to edit when writable, Enter writes (req 5 auto-write)
         Rectangle {
             width: row.columns.value - 8; height: parent.height
-            color: model.changed ? Theme.changed : "transparent"
+            color: model.changed ? SiTheme.changed : "transparent"
             Text {
                 visible: !row.editing
                 anchors.fill: parent
@@ -159,7 +160,7 @@ Rectangle {
         // notes: always editable, auto-saved (req 10)
         Rectangle {
             width: row.columns.notes; height: parent.height
-            color: model.hasNote ? Theme.noteBg : "transparent"
+            color: model.hasNote ? SiTheme.noteBg : "transparent"
             HoverHandler { id: noteHover }
             ToolTip.visible: noteHover.hovered && !noteInput.activeFocus
             ToolTip.text: "Click to edit note"

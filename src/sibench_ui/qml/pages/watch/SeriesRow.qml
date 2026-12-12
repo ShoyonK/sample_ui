@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One logged field: name, latest value, and its plot (req 17: one plot per field, min 150 px).
 Column {

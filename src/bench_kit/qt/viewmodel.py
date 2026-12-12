@@ -166,21 +166,3 @@ def copy_to_clipboard(text: str) -> None:
     clipboard = QGuiApplication.clipboard() if QGuiApplication.instance() is not None else None
     if clipboard is not None:
         clipboard.setText(text)
-
-
-class ConsoleModel(DictListModel):
-    """Run output for consoles (Actions, Sequences): time, level, text; newest at the bottom."""
-
-    MAX_LINES = 400
-
-    def __init__(self, parent: Optional[QObject] = None, max_lines: int = MAX_LINES) -> None:
-        super().__init__(["time", "level", "text"], parent)
-        self._max_lines = max_lines
-
-    def append(self, level: str, text: str) -> None:
-        line = {"time": clock_text(time.time()), "level": level, "text": text}
-        self.set_items((self.items + [line])[-self._max_lines:])
-
-    @pyqtSlot()
-    def clear(self) -> None:
-        self.set_items([])

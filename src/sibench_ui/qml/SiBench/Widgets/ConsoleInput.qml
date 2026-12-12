@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // The console's input (req 20): Enter submits, Shift+Enter adds a line, ↑ on the first line and ↓ on the
 // last line step through history. `value` is the ViewModel's draft; typing emits edited(text).

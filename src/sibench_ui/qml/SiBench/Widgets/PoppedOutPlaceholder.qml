@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Shown where a page or panel was, while it's open in its own window.
 Rectangle {

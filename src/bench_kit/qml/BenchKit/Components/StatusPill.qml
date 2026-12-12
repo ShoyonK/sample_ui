@@ -21,8 +21,8 @@ Rectangle {
         Rectangle {
             width: 7; height: 7; radius: 4
             anchors.verticalCenter: parent.verticalCenter
-            // busy shows in the info hue; anything unknown as a warning
-            color: Theme.toneFg(({ ok: "ok", danger: "danger", busy: "info" })[root.level] || "warn")
+            // info, and busy (which also pulses), in the info hue; anything unknown as a warning
+            color: Theme.toneFg(({ ok: "ok", danger: "danger", info: "info", busy: "info" })[root.level] || "warn")
             SequentialAnimation on opacity {
                 running: root.level === "busy"
                 loops: Animation.Infinite

@@ -3,6 +3,7 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One row of the flattened peripheral tree (Qt 5 has no QML TreeView).
 Rectangle {
@@ -68,7 +69,7 @@ Rectangle {
             width: 6
             height: 6
             radius: 2
-            color: Theme.toneFg(Theme.accessTone(model.access))
+            color: Theme.toneFg(SiTheme.accessTone(model.access))
         }
         Text {
             text: model.name

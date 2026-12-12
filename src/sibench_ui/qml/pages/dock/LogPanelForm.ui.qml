@@ -3,6 +3,7 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Req 35 log view: level checkboxes, search with next/previous, save, clear, pop-out.
 Card {
@@ -83,7 +84,7 @@ Card {
             delegate: Rectangle {
                 width: ListView.view ? ListView.view.width : 400
                 height: line.implicitHeight + 2
-                color: model.current ? Theme.changed : model.match ? Theme.noteBg : "transparent"
+                color: model.current ? SiTheme.changed : model.match ? SiTheme.noteBg : "transparent"
                 Text {
                     id: line
                     width: Math.max(0, parent.width - 10)

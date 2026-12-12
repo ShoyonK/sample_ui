@@ -14,7 +14,8 @@ from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
 from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from bench_kit.qt.viewmodel import BaseViewModel, ConsoleModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
+from sibench_ui.shared.console_model import ConsoleModel
 from sibench_ui.state.station import StationState
 
 NEW_SEQUENCE = "New sequence…"

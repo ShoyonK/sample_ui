@@ -7,7 +7,7 @@ from pathlib import Path
 import arch_rules
 
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "sibench_ui"
-FORBIDDEN_EVERYWHERE = ("pandas", "nidaqmx", "pyvisa", "BenchUtils", "SwitchUtils", "dut_control")
+FORBIDDEN_EVERYWHERE = arch_rules.FORBIDDEN_EVERYWHERE
 
 
 _imports = arch_rules.imports
@@ -132,6 +132,12 @@ def test_frontend_never_imports_hardware_or_test_libraries():
     """API doc: the GUI never imports BenchUtils, SwitchUtils, dut_control, NI drivers or pandas."""
     offenders = [(p.name, m) for p in PACKAGE.rglob("*.py") for m in _imports(p)
                  if m.split(".")[0] in FORBIDDEN_EVERYWHERE]
+    assert offenders == []
+
+
+def test_sibench_never_imports_the_harness():
+    """Two tools on one kit: what both need moves to bench_kit, never across."""
+    offenders = [(p.name, m) for p in PACKAGE.rglob("*.py") for m in _imports(p) if m.startswith("debug_harness")]
     assert offenders == []
 
 

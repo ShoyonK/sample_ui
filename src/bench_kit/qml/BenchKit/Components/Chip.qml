@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import BenchKit.Theme 1.0
 
-// tones: info, ok, warn, danger, split, mute. Or set accent to any color (e.g. Theme.kindColor).
+// tones: info, ok, warn, danger, split, mute. Or set accent to any color.
 Rectangle {
     id: root
     property string text: ""

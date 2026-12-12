@@ -3,6 +3,7 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Req 15 Custom Functions: the saved functions on the left (New, Rename, Delete); the highlighted editor,
 // Run and Add to Actions, and the run output on the right.

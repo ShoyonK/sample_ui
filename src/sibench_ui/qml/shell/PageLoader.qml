@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One page slot in the main window. The page loads the first time it's opened (req 2: lazy) and stays alive.
 // While the page is open in its own window it's unloaded here and a placeholder takes its place.
