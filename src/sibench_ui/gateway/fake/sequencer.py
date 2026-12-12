@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from sibench_ui.core.ops import describe_op, op_kind
 from sibench_ui.gateway.errors import ApiError, ErrorCode
-from sibench_ui.gateway.scheduler import Scheduler
+from bench_kit.scheduler import Scheduler
 from sibench_ui.models.station import ActivityFinished, ActivityProgress
 
 STEP_MS = 450

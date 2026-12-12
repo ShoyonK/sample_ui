@@ -1,0 +1,285 @@
+"""TestsService: the workspace's instances, the one being looked at, its XML as edited, and running it.
+
+Run Test runs the current instance in the open session; Run once runs it with the Setup configuration in a
+session of its own (set-up, run, cleanup). Either way the edited XML is saved first ("Changes are saved
+automatically before execution"); a file with problems isn't run.
+
+Saving and resolving are station calls: if no answer comes within ANSWER_TIMEOUT_MS (the link dropped and no
+error reached us), the attempt is given up, so Run Test doesn't stay disabled for good. A late answer to a
+given-up attempt is ignored.
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+from typing import Callable, Dict, List, Optional, Tuple
+
+from bench_kit.observable import Event
+from bench_kit.scheduler import Scheduler
+from debug_harness.domains.run.service import Activity, RunService
+from debug_harness.domains.setup.service import ConfigService
+from debug_harness.gateway.port import TestsPort, WorkspacePort
+from debug_harness.models.config import HarnessConfig
+from debug_harness.models.tests import UNCHANGED_FILE, InstanceFile, InstanceSummary, Issue, Plan, Workspace
+from debug_harness.state.station import StationState
+from debug_harness.state.status import StatusLine
+from station_client.timers import Handle
+from station_protocol.errors import ApiError
+
+ANSWER_TIMEOUT_MS = 30_000
+
+
+class TestsService:
+    __test__ = False   # not a pytest test class
+
+    def __init__(self, workspace: WorkspacePort, tests: TestsPort, config: ConfigService, runs: RunService,
+                 state: StationState, status: StatusLine, scheduler: Scheduler) -> None:
+        self.changed = Event()
+        self._scheduler = scheduler
+        self._attempt = 0                  # which save-and-run is current; answers to older ones are dropped
+        self._watchdog: Optional[Handle] = None
+        self._workspace = workspace
+        self._tests = tests
+        self._config = config
+        self._runs = runs
+        self._state = state
+        self._status = status
+        self.root = ""
+        self.workspace_issues: Tuple[Issue, ...] = ()
+        self.instances: List[InstanceSummary] = []
+        self.loading = False
+        self.current: Optional[InstanceSummary] = None
+        self.saved_text = ""           # the file as last read or saved
+        self.text = ""                 # as edited
+        self.saved_sha = ""            # the SHA-256 of the file the edits are based on (H-XML-4)
+        self.issues: Tuple[Issue, ...] = ()
+        self.reading = ""              # the instance whose file is being read, or ""
+        self.read_error = ""
+        self.conflict = False          # the file changed on disk since it was read: reload or overwrite
+        self.disk_sha = ""             # the file's SHA-256 on disk, when there's a conflict
+        self._drafts: Dict[str, Tuple[str, str]] = {}    # unsaved edits of other instances: name -> (text, base SHA)
+        self.busy = False              # saving or resolving before a run
+
+    @property
+    def edited(self) -> bool:
+        return self.text != self.saved_text
+
+    def load(self) -> None:
+        self.loading = True
+        self.changed.emit()
+
+        def got(workspace: Workspace) -> None:
+            self.loading, self.root, self.workspace_issues = False, workspace.root, workspace.issues
+            self.instances = sorted(workspace.instances, key=lambda i: (i.suite, i.group, i.test_class, i.name))
+            self.changed.emit()     # the Tests page shows the root and the instances: no status message
+
+        def failed(error: ApiError) -> None:
+            self.loading = False
+            self._status.set(f"Couldn't list the tests: {error.message}")
+            self.changed.emit()
+
+        self._workspace.list_tests().then(got, failed)
+
+    def select(self, name: str) -> None:
+        """Shows another instance. Unsaved edits to the one left are kept, not dropped (H-XML-4): coming back shows
+        them again, still based on the file as it was read then."""
+        found = next((i for i in self.instances if i.name == name), None)
+        if found is None or found == self.current:
+            return
+        self._keep_edits()
+        self.current, self.text, self.saved_text, self.saved_sha, self.issues = found, "", "", "", ()
+        self.conflict = False
+        self._read(found)
+
+    def reload(self) -> None:
+        """The file as it is now, dropping this instance's edits (chosen after a conflict)."""
+        current = self.current
+        if current is None or self.busy:
+            return
+        self._drafts.pop(current.name, None)
+        self.text, self.saved_text, self.saved_sha, self.conflict = "", "", "", False
+        self._read(current)
+
+    def _keep_edits(self) -> None:
+        current = self.current
+        if current is not None and self.reading == "" and self.read_error == "":
+            if self.edited:
+                self._drafts[current.name] = (self.text, self.saved_sha)
+            else:
+                self._drafts.pop(current.name, None)
+
+    def _read(self, found: InstanceSummary) -> None:
+        self.reading, self.read_error = found.name, ""
+        self.changed.emit()
+
+        def got(file: InstanceFile) -> None:
+            if self.current is not found:
+                return
+            self.reading = ""
+            self.saved_text, self.saved_sha, self.issues = file.text, file.sha256, file.issues
+            self.text = file.text
+            draft = self._drafts.pop(found.name, None)
+            if draft is not None:
+                # the edits stay based on the file as first read: if it changed since, saving says so
+                self.text, self.saved_sha = draft
+            self.changed.emit()
+
+        def failed(error: ApiError) -> None:
+            if self.current is not found:
+                return
+            self.reading, self.read_error = "", f"Couldn't read {found.name}: {error.message}"
+            self._status.set(self.read_error)
+            self.changed.emit()
+
+        self._workspace.read_instance(found.name).then(got, failed)
+
+    @property
+    def editable(self) -> bool:
+        """The text shown is the file's (or its edits): not still being read, nor failed to read."""
+        return self.current is not None and self.reading == "" and self.read_error == ""
+
+    def edit(self, text: str) -> None:
+        if self.editable and text != self.text:
+            self.text = text
+            self.changed.emit()
+
+    def revert(self) -> None:
+        self.edit(self.saved_text)
+
+    def overwrite(self) -> None:
+        """Saves the edits over a file that changed on disk since it was read (chosen after a conflict)."""
+        current = self.current
+        if current is None or not self.conflict or self.busy:
+            return
+        self.saved_sha, self.conflict = self.disk_sha, False
+        self._save_then(lambda _: self._status.set(f"Saved {current.name}"))
+
+    # ---- running -------------------------------------------------------------------------------------------
+
+    def run_test(self) -> None:
+        """Run Test: the current instance, in the open session."""
+        self._save_then(lambda inst: self._resolve_then_run(inst, None))
+
+    def run_once(self) -> None:
+        """Run once: the current instance with the Setup configuration, in a session of its own."""
+        config = self._config.config
+        if config is None:
+            self._status.set("Fix the configuration on Setup first")
+            return
+        self._save_then(lambda inst: self._resolve_then_run(inst, config))
+
+    def _save_then(self, then: Callable[[InstanceSummary], None]) -> None:
+        """Saves the edited text, then runs `then` with the instance the user asked to run. The station answers
+        later, and the user may choose another instance meanwhile: everything below uses the instance captured
+        here, and the editor's state changes only if it still shows that instance."""
+        current = self.current
+        if current is None or self.busy or not self.editable or self.conflict:
+            return
+        self._attempt += 1
+        attempt = self._attempt
+        self.busy = True
+        self._watchdog = self._scheduler.later(ANSWER_TIMEOUT_MS, lambda: self._give_up(attempt))
+        self.changed.emit()
+        if not self.edited:
+            if has_errors(self.issues):
+                self._stop(f"{current.name} has problems: fix them first")
+                return
+            self._end_attempt()
+            then(current)
+            return
+        text = self.text
+
+        def saved(file: InstanceFile) -> None:
+            if attempt != self._attempt:
+                return    # given up on: the user was told, and may have started again
+            if self.current is current:
+                self.saved_text, self.saved_sha, self.issues = text, file.sha256, file.issues
+            else:
+                self._drafts.pop(current.name, None)
+            if has_errors(file.issues):
+                self._stop(f"Saved {current.name}, but it has problems: fix them first")
+                return
+            self._end_attempt()
+            self.changed.emit()
+            then(current)
+
+        def failed(error: ApiError) -> None:
+            if attempt != self._attempt:
+                return
+            if UNCHANGED_FILE in error.data.get("missing", ()) and self.current is current:
+                disk_sha = str(error.data.get("sha256", ""))
+                if disk_sha == hashlib.sha256(text.encode("utf-8")).hexdigest():
+                    # the file already holds these edits (a save we gave up on landed): nothing to choose; the
+                    # instance's problems come with the next read, so run only from a fresh click
+                    self.saved_text, self.saved_sha = text, disk_sha
+                    self._stop(f"{current.name} was already saved: run it again")
+                    return
+                self.conflict, self.disk_sha = True, disk_sha
+                self._stop(f"{current.name} changed on disk since it was opened: reload it or overwrite it")
+                return
+            self._stop(f"Couldn't save {current.name}: {error.message}")
+
+        self._workspace.save_instance(current.name, text, self.saved_sha).then(saved, failed)
+
+    def _resolve_then_run(self, current: InstanceSummary, config: Optional[HarnessConfig]) -> None:
+        """No config: a plan for the open session. A config: a one-shot plan."""
+        kind = "run" if config is None else "run_once"
+        # a one-shot run is for the position in its config, even if the window's position changed meanwhile
+        position = self._state.position if config is None else config.position
+        self._attempt += 1
+        attempt = self._attempt
+        self.busy = True
+        self._watchdog = self._scheduler.later(ANSWER_TIMEOUT_MS, lambda: self._give_up(attempt))
+        self.changed.emit()
+
+        def resolved(plan: Plan) -> None:
+            if attempt != self._attempt:
+                return
+            if not plan.runnable:
+                errors = [i.message for i in plan.issues if i.severity == "error"]
+                self._stop("Can't run: " + "; ".join(errors))
+                return
+            self._end_attempt()
+            title = f"Run of {current.test_class}" if kind == "run" else f"Run once of {current.test_class}"
+            start = self._tests.run if kind == "run" else self._tests.run_once
+            self._runs.start(Activity(kind, title, plan), lambda: start(plan.plan_id))
+            self.changed.emit()
+
+        self._tests.resolve([current.name], position, config).then(
+            resolved, lambda e: self._stop(f"Can't run: {e.message}", attempt))
+
+    def stop(self) -> None:
+        """Shutting down: no answer is waited for any more."""
+        self._attempt += 1
+        self._end_attempt()
+
+    def _give_up(self, attempt: int) -> None:
+        if attempt == self._attempt and self.busy:
+            self._attempt += 1
+            self._stop("The station didn't answer: try again")
+
+    def _end_attempt(self) -> None:
+        self.busy = False
+        if self._watchdog is not None:
+            self._watchdog.cancel()
+            self._watchdog = None
+
+    def _stop(self, message: str, attempt: Optional[int] = None) -> None:
+        if attempt is not None and attempt != self._attempt:
+            return
+        self._end_attempt()
+        self._status.set(message)
+        self.changed.emit()
+
+
+def has_errors(issues: Tuple[Issue, ...]) -> bool:
+    """Warnings and notes don't stop a run: only errors do (as Plan.runnable)."""
+    return any(issue.severity == "error" for issue in issues)
+
+
+def issues_by_line(issues: Tuple[Issue, ...]) -> Dict[int, List[str]]:
+    lines: Dict[int, List[str]] = {}
+    for issue in issues:
+        lines.setdefault(issue.line, []).append(issue.message)
+    return lines

@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import time
 from typing import Dict, List, Optional
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.memory import (FORMATS, MAX_READ, WRITE_SIZES, address_problem, dump_text, parse_number, rows,
-                                  size_problem, write_problem)
+                                  size_problem, write_problem, write_problem_field)
 from sibench_ui.domains.advanced.memory import MemoryService
 from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
 from sibench_ui.state.station import StationState
 
 # QML field names; setField stores them as _<name>, which is why _writeAddress/_writeValue are camelCase
@@ -84,6 +83,7 @@ class MemoryViewModel(BaseViewModel):
         out = {"address": address_problem(self._address), "size": size_problem(self._size)}
         if self._writeValue or self._writeAddress != self._address:
             out["write"] = write_problem(self._writeAddress, self._writeValue, self._write_bytes())
+            out["writeField"] = write_problem_field(self._writeAddress, self._writeValue, self._write_bytes())
         return {k: v for k, v in out.items() if v}
 
     def _write_bytes(self) -> int:
@@ -119,8 +119,8 @@ class MemoryViewModel(BaseViewModel):
 
     def _rebuild(self) -> None:
         block = self._service.block
-        if block is not None and not self._service.busy:
-            self._readAt = time.time()
+        # the service's time, not now: switching back to a DUT shows when its block was really read
+        self._readAt = self._service.read_at or 0.0
         fmt = FORMATS[self._format]
         out = []
         if block is not None:
@@ -165,13 +165,15 @@ class MemoryViewModel(BaseViewModel):
         address, value = parse_number(self._writeAddress) or 0, parse_number(self._writeValue) or 0
         name, size = WRITE_SIZES[self._writeSize]
         digits = size * 2
+        position = self._state.position   # the write goes to the DUT the confirmation names, or nowhere
+        session = self._state.session     # ...and to the same connection of it (not after a reconnect)
         request = ConfirmRequest("Confirm memory write", f"Write 0x{value:0{digits}X} to address 0x{address:08X}?",
                                  [("Size", f"{name} ({size} byte{'s' if size > 1 else ''})"),
-                                  ("DUT", str(self._state.position))],
+                                  ("DUT", str(position))],
                                  warning="Raw memory writes bypass the register access policy.",
                                  confirm_text="Write", tone="danger")
         self._interactions.confirm(request).then(
-            lambda a: self._service.write(address, value, size) if a.accepted else None)
+            lambda a: self._service.write(position, address, value, size, session) if a.accepted else None)
 
     @pyqtSlot()
     def copyDump(self) -> None:  # noqa: N802

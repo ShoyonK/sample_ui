@@ -128,17 +128,34 @@ def test_without_a_switch_the_card_says_so(harness):
 @pytest.mark.req("29.set")
 def test_set_temperature_and_watch_it_ramp_while_the_page_is_showing(harness):
     ch = harness.shell.chamber
-    ch.setActive(True)
+    ch.setShowing(True)
     assert (ch.actualText, ch.trendText) == ("23.0 °C", "Stable")
     ch.setField("target", "30")
     ch.setTemperature()
     harness.scheduler.advance(2100)                     # 2 °C/s, polled every 2 s
-    ch.setActive(True)                                  # (re)showing the page reads at once
+    ch.setShowing(False)
+    ch.setShowing(True)                                 # (re)showing the page reads at once
     assert ch.actualText == "27.0 °C" and ch.trendText == "Heating" and ch.setpointText == "Setpoint 30 °C"
-    ch.setActive(False)
+    ch.setShowing(False)
     reads = len(harness.fake.calls_to("instruments.chamber.read"))
     harness.scheduler.advance(10_000)
     assert len(harness.fake.calls_to("instruments.chamber.read")) == reads   # no polling while hidden
+
+
+def test_the_chamber_keeps_polling_while_any_card_shows(harness):
+    """Found in review: docking a popped-out card again stopped polling, as the old card went after the new one
+    came."""
+    ch = harness.shell.chamber
+    ch.setShowing(True)                                 # the popped-out card
+    ch.setShowing(True)                                 # the docked card comes back
+    ch.setShowing(False)                                # then the popped-out card goes
+    reads = len(harness.fake.calls_to("instruments.chamber.read"))
+    harness.scheduler.advance(4100)
+    assert len(harness.fake.calls_to("instruments.chamber.read")) > reads
+    ch.setShowing(False)
+    reads = len(harness.fake.calls_to("instruments.chamber.read"))
+    harness.scheduler.advance(10_000)
+    assert len(harness.fake.calls_to("instruments.chamber.read")) == reads
 
 
 @pytest.mark.req("29.wait")
@@ -303,3 +320,14 @@ def test_instrument_methods_check_the_instrument_not_the_dut(disconnected):
     errors = []
     disconnected.fake.eca_capture("eca1", eca.spec()).then(None, errors.append)
     assert errors[0].code == ErrorCode.WRONG_STATE and errors[0].data["missing"] == ["idle"]
+
+
+def test_switching_rf_keeps_a_value_still_being_typed(harness):
+    """Switching RF (or the waveform list arriving) refilled the form from the saved settings, wiping a value
+    typed but not valid yet."""
+    sg = harness.shell.siggen
+    sg.setField("frequency", "24")
+    sg.setField("frequency", "")           # cleared to type a new one: not valid, so not remembered
+    harness.services.siggen.set_rf(True)
+    harness.scheduler.run_pending()
+    assert sg.frequency == ""

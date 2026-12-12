@@ -140,7 +140,7 @@ class Capture:
     def __init__(self) -> None:
         from sibench_ui.gateway.fake.fake_station import FakeStationGateway
         from sibench_ui.gateway.fake.server import FakeStationServer
-        from sibench_ui.gateway.scheduler import ManualScheduler
+        from bench_kit.scheduler import ManualScheduler
         self.scheduler = ManualScheduler()
         self.fake = FakeStationGateway(self.scheduler, clock=lambda: 1793200000.0)
         self.server = FakeStationServer(self.fake, self.scheduler)   # type: ignore[arg-type]

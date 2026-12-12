@@ -27,7 +27,7 @@ def test_hello_status_and_connect(station):
     assert result.chip.part and result.rpc is not None
     status = station.call("sys.status")
     assert [p.dut_connected for p in status.positions] == [True, False, False, False]
-    station.pump(lambda: station.of("status.changed") and station.of("log.line"))
+    station.wait_until(lambda: station.of("status.changed") and station.of("log.line"))
 
 
 def test_wrong_state_keeps_its_code_and_missing_tags(station):
@@ -67,7 +67,7 @@ def test_a_critical_write_needs_confirm(connected):
 
 def test_watch_values_arrive_as_events(connected):
     sub_id = connected.call("registers.watch", pos=1, names=[REG], interval_s=0.1)
-    connected.pump(lambda: any(e["sub_id"] == sub_id for e in connected.of("registers.watch")))
+    connected.wait_until(lambda: any(e["sub_id"] == sub_id for e in connected.of("registers.watch")))
     tick = connected.of("registers.watch")[-1]
     assert tick["pos"] == 1 and [v["name"] for v in tick["values"]] == [REG]
     connected.call("registers.unwatch", sub_id=sub_id)
@@ -76,7 +76,7 @@ def test_watch_values_arrive_as_events(connected):
 # ---- activities, instruments, rf, memory, advanced, tests ----------------------------------------------------
 
 def _finished(station, activity_id, timeout=5.0):
-    station.pump(lambda: any(e["activity_id"] == activity_id for e in station.of("activity.finished")), timeout)
+    station.wait_until(lambda: any(e["activity_id"] == activity_id for e in station.of("activity.finished")), timeout)
     return [e for e in station.of("activity.finished") if e["activity_id"] == activity_id][0]
 
 
@@ -135,7 +135,7 @@ def test_a_timeout_then_call_late_carry_the_json_rpc_id(connected):
     connected.on_fake(lambda f: f.time_out_next("registers.write", late_ms=200))
     error = connected.error("registers.write", pos=1, name=REG, value=1)
     assert error.code == ErrorCode.TIMEOUT and error.data["still_running"] is True
-    connected.pump(lambda: connected.of("call.late"))
+    connected.wait_until(lambda: connected.of("call.late"))
     late = connected.of("call.late")[0]
     assert late["request_id"] == error.data["request_id"] and late["ok"]
     assert late["result"]["value_written"] == 1   # in registers.write's result shape
@@ -143,19 +143,17 @@ def test_a_timeout_then_call_late_carry_the_json_rpc_id(connected):
 
 def test_a_slow_call_times_out_at_timeout_ms_and_its_result_comes_later(connected):
     connected.on_fake(lambda f: f.set_latency("registers.read", 600))
-    box = connected.send("registers.read", timeout_ms=200, pos=1, name=REG)
-    connected.pump(lambda: box)
-    error = box[0][1]
-    assert error is not None and error.code == ErrorCode.TIMEOUT and error.data["still_running"] is True
+    error = connected.error("registers.read", timeout_ms=200, pos=1, name=REG)
+    assert error.code == ErrorCode.TIMEOUT and error.data["still_running"] is True
     assert not error.data.get("client_side")   # the station answered the timeout, not the client
-    connected.pump(lambda: connected.of("call.late"))
+    connected.wait_until(lambda: connected.of("call.late"))
     late = connected.of("call.late")[0]
     assert late["request_id"] == error.data["request_id"] and late["ok"] and isinstance(late["result"]["value"], int)
 
 
 def test_a_dropped_dut_arrives_as_an_event(connected):
     connected.on_fake(lambda f: f.drop_dut(1))
-    connected.pump(lambda: connected.of("dut.disconnected"))
+    connected.wait_until(lambda: connected.of("dut.disconnected"))
     assert connected.of("dut.disconnected")[0]["pos"] == 1
 
 
@@ -168,7 +166,7 @@ def test_events_only_come_for_subscribed_topics(make_station):
     station.subscribe(["log"])
     station.call("dut.disconnect", pos=1)   # changes the status and logs
     station.call("dut.connect", pos=1, config_type="EFR32", config_file="")
-    station.pump(lambda: station.of("log.line"))
+    station.wait_until(lambda: station.of("log.line"))
     assert not station.of("dut.disconnected") and not station.of("status.changed")
     station.call("dut.disconnect", pos=1)
 
@@ -184,8 +182,8 @@ def test_a_client_that_goes_away_ends_its_watches_and_console_sessions(connected
     sub_id = connected.call("registers.watch", pos=1, names=[REG], interval_s=1.0)
     session = connected.call("advanced.console.open", pos=1)
     assert connected.on_fake(lambda f: sub_id in f.fake_registers.watches)
-    connected.link.close()
-    connected.pump(lambda: connected.on_fake(lambda f: not f.fake_registers.watches))
+    connected.client.close()
+    connected.wait_until(lambda: connected.on_fake(lambda f: not f.fake_registers.watches))
     assert connected.on_fake(lambda f: f.facts[1].watching) is False
     assert connected.on_fake(lambda f: session not in f.advanced.sessions)
 

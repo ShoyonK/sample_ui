@@ -9,8 +9,8 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 from sibench_ui.domains.advanced.advanced_viewmodel import OutputModel
 from sibench_ui.domains.advanced.console import ConsoleService
 from sibench_ui.domains.advanced.session import PythonSession
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.station import StationState
 
 

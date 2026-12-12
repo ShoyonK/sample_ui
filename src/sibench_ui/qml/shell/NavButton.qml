@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // A nav rail tab. Right-click: open the page in its own window, show that window, or bring it back; then the
 // same for each of the page's parts (domains/shell/tools.py), such as the data logger on Watch.
@@ -25,8 +25,8 @@ AbstractButton {
     function partOpen(key) { return control.openKeys.indexOf(key) >= 0 }
 
     objectName: "nav_" + pageKey
-    implicitWidth: 60
-    implicitHeight: 48
+    implicitWidth: Math.max(60, Theme.px(68))
+    implicitHeight: Math.max(48, Theme.px(48))
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     Accessible.role: Accessible.PageTab
@@ -47,6 +47,9 @@ AbstractButton {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                width: control.width - 4
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
                 text: control.label
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fontXs

@@ -1,7 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One action in a sequence. The action currently executing is highlighted yellow (req 14).
 Rectangle {
@@ -13,7 +14,7 @@ Rectangle {
     objectName: "step_" + model.title
     width: ListView.view ? ListView.view.width : 1000
     height: 48
-    color: model.state === "running" ? Theme.changed : Theme.rowColor(model.selected, hover.hovered)
+    color: model.state === "running" ? SiTheme.changed : Theme.rowColor(model.selected, hover.hovered)
     Behavior on color { ColorAnimation { duration: 150 } }
     HoverHandler { id: hover }
     TapHandler { onTapped: row.activated() }
@@ -37,13 +38,13 @@ Rectangle {
             Layout.preferredHeight: 18
             Rectangle {
                 anchors.centerIn: parent
+                visible: model.state !== "running"
                 width: 14
                 height: 14
                 radius: 7
                 color: model.state === "done" ? Theme.okFg : model.state === "failed" ? Theme.dangerFg : "transparent"
                 border.width: 1.5
-                border.color: model.state === "running" ? Theme.infoFg
-                            : model.state === "missing" ? Theme.warnFg
+                border.color: model.state === "missing" ? Theme.warnFg
                             : (model.state === "pending" || model.state === "skipped") ? Theme.borderStrong : color
                 Icon {
                     anchors.centerIn: parent
@@ -52,6 +53,15 @@ Rectangle {
                     size: 8
                     color: Theme.surface
                 }
+            }
+            // the running step: a spinner of its own, so the circle and its tick never turn
+            Icon {
+                objectName: "stepSpinner"
+                anchors.centerIn: parent
+                visible: model.state === "running"
+                name: "sync"
+                size: 14
+                color: Theme.infoFg
                 RotationAnimation on rotation {
                     running: model.state === "running"
                     from: 0; to: 360; duration: 1200; loops: Animation.Infinite
@@ -81,7 +91,7 @@ Rectangle {
         Chip {
             text: model.state === "skipped" ? "skipped" : model.state === "missing" ? "missing" : model.kind
             tone: model.state === "missing" ? "warn" : "mute"
-            accent: row.inactive ? "transparent" : Theme.kindColor(model.kind)
+            accent: row.inactive ? "transparent" : SiTheme.kindColor(model.kind)
         }
         Text {
             text: model.durationText

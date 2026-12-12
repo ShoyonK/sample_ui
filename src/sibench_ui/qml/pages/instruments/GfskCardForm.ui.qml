@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 27 GFSK Packet Generator: modulation (symbol rate, deviation, BT), frequency, power, payload,
 // Generate code, Add to Actions.
@@ -58,7 +58,7 @@ Card {
                 Text { text: "Payload"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                 RowLayout {
                     spacing: 6
-                    AppComboBox { id: payloadCombo; objectName: "gfskPayloadCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                    AppComboBox { id: payloadCombo; objectName: "gfskPayloadCombo"; accessibleName: "Payload"; implicitHeight: 28; Layout.preferredWidth: 90 }
                     AppTextField { id: lengthField; objectName: "gfskLengthField"; mono: true; selectOnFocus: true; placeholderText: "37"; Layout.preferredWidth: 50 }
                     Text { text: "bytes"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                 }

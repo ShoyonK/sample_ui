@@ -1,5 +1,6 @@
 import QtQuick 2.15
-import "../components"
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Where a page shows one of its tools (domains/shell/tools.py): the tool itself, or a placeholder while the
 // tool is open in its own window (right-click the page in the nav rail).

@@ -143,6 +143,8 @@ def test_import_validates_each_file(harness, tmp_path):
     names, skipped = harness.services.transfer.import_(bundle)
     assert names == ["favorites"] and harness.services.favorites.names == ["CMU.CLKEN0"]
     assert [p.where for p in skipped] == ["files.favorites.favorites.1.value", "files.mystery"]
+    warnings = [line.text for line in harness.services.log.lines if line.level == "warning"]
+    assert any("Import skipped" in w and "files.favorites.favorites.1.value" in w for w in warnings)   # the Log panel
 
 
 def test_import_rejects_a_file_that_isnt_an_export(harness, tmp_path):
@@ -164,3 +166,40 @@ def test_loading_a_session_with_bad_entries_warns(harness):
     harness.shell.sessions.loadSelected()
     assert harness.ix.toasts[-1] == ("warning", "Loaded session s; skipped 1 invalid entries (details in the log)")
     assert "???" not in harness.services.favorites.names
+
+
+# ---- stored settings are checked with the same rules as the fields they fill ------------------------------
+
+
+@pytest.mark.parametrize("address, ok", [("0x20000000", True), ("536870912", True), ("DEADBEEF", False),
+                                         ("0x1_0000_0000", False)])
+def test_a_saved_memory_address_is_kept_only_if_the_viewer_accepts_it(address, ok):
+    from sibench_ui.core.memory import address_problem
+    from sibench_ui.stores.schemas.files import clean_memory_viewer
+    from sibench_ui.stores.schemas.report import Report
+
+    report = Report("memory_viewer.json")
+    cleaned = clean_memory_viewer({"last_address": address}, report)
+    assert (cleaned["last_address"] == address) is ok is (address_problem(address) == "")
+    assert bool(report) is not ok
+
+
+@pytest.mark.parametrize("frequency, ok", [(2440.0, True), (0.001, True), (0.0005, False), (6000.1, False)])
+def test_a_saved_signal_generator_frequency_uses_the_forms_range(frequency, ok):
+    from sibench_ui.stores.schemas.files import clean_signal_generator
+    from sibench_ui.stores.schemas.report import Report
+
+    cleaned = clean_signal_generator({"frequency_mhz": frequency}, Report("signal_generator.json"))
+    assert (cleaned["frequency_mhz"] == frequency) is ok
+
+
+def test_saved_ble_packet_fields_use_the_forms_bit_widths():
+    from sibench_ui.stores.schemas.files import clean_ble_packet
+    from sibench_ui.stores.schemas.report import Report
+
+    report = Report("ble_packet.json")
+    cleaned = clean_ble_packet({"access_address": "0x8E89BED6", "crc_init": "0x1555555", "preamble": "0x0AA"},
+                               report)
+    assert cleaned["access_address"] == "0x8E89BED6"
+    assert cleaned["crc_init"] == "0x555555"   # 25 bits: back to the default
+    assert cleaned["preamble"] == "0x0AA"      # the form accepts a leading zero, so the file may too

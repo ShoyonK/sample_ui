@@ -5,8 +5,11 @@ from PyQt5.QtQml import QQmlEngine, QQmlProperty
 from PyQt5.QtQuick import QQuickItem
 
 from pages import Ui
+from sibench_ui.domains.shell.pages import PAGES as APP_PAGES
 
-PAGES = ["registers", "watch", "actions", "sequences", "dumps", "radio", "settings"]
+PAGES = [page["key"] for page in APP_PAGES]   # every page, so a new one is checked without editing this file
+# Qt Quick Controls' input classes; the app's own controls (AppTextField, AppComboBox...) derive from them
+INPUTS = ("QQuickAbstractButton", "QQuickTextField", "QQuickTextArea", "QQuickComboBox")
 
 
 def _visible_items(item: QQuickItem):
@@ -24,11 +27,11 @@ def _accessible(item: QQuickItem, prop: str):
 
 
 def _unnamed_controls(window) -> list:
-    """Buttons and check boxes (Qt Quick Controls' button classes) with an empty Accessible.name."""
+    """Buttons, check boxes, text fields, text areas and combo boxes with an empty Accessible.name."""
     unnamed = []
     for item in _visible_items(window.contentItem()):
         cls = item.metaObject().className()
-        if "Button" not in cls and "CheckBox" not in cls:
+        if not any(item.inherits(base) for base in INPUTS) and "Button" not in cls and "CheckBox" not in cls:
             continue
         if not str(_accessible(item, "name") or "").strip():
             unnamed.append(item.objectName() or cls)
@@ -38,8 +41,7 @@ def _unnamed_controls(window) -> list:
 def test_every_visible_control_has_an_accessible_name(running, qtbot):
     ui = Ui(running.app, qtbot)
     for page in PAGES:
-        running.h.shell.navigate(page)
-        ui.settle(60)
+        ui.show_page(page)
         assert _unnamed_controls(running.window) == [], page
 
 
@@ -50,7 +52,7 @@ def test_tab_moves_focus_through_controls(running, qtbot):
     seen = set()
     for _ in range(12):
         qtbot.keyClick(window, Qt.Key_Tab)
-        ui.settle(10)
+        ui.settle()
         focused = window.activeFocusItem()
         assert focused is not None
         seen.add(focused.objectName() or focused.metaObject().className())

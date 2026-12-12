@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Connect to DUT (req 3): position, config type, optional config file, live console.
 Rectangle {

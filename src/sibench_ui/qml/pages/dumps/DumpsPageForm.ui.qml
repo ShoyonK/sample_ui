@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 12 Register Dumps: saved dumps on the left (Take a dump, Diff vs live, Compare); the comparison
 // table on the right (Register | Before | After | Change, changed rows in light red, Save report).

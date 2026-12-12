@@ -88,8 +88,9 @@ def test_hardware_inputs_are_validated_and_save_is_disabled(harness):
     assert set(hw.errors) == {"host", "port", "timeout", "position"}
     assert hw.errors["port"] == "Port must be between 1 and 65535"
     assert hw.canSave is False
+    sent = len(harness.fake.calls_to("dut.set_rpc_timeout"))   # the saved timeout went out at launch
     hw.save()
-    assert harness.fake.calls_to("dut.set_rpc_timeout") == []
+    assert len(harness.fake.calls_to("dut.set_rpc_timeout")) == sent
 
 
 @pytest.mark.req("32.save")
@@ -155,6 +156,23 @@ def test_system_info_refreshes_when_a_dut_connects(disconnected):
     assert info.currentRows and "EFR32XG29XFULL" in info.statusText
 
 
+def test_switching_to_an_empty_dut_clears_the_previous_dut_info_and_its_busy_state(harness):
+    """The old DUT's tables stayed (and Copy All copied them) under the new DUT, and a read still out kept the
+    page busy for good."""
+    info = harness.shell.systemInfo
+    assert info.currentRows
+    harness.fake.auto_resolve = False
+    info.refresh()
+    assert info.busy
+    harness.state.set_position(3)   # nothing connected there
+    harness.fake.auto_resolve = True
+    harness.fake.release()
+    harness.scheduler.run_pending()
+    assert info.currentRows == [] and not info.busy and "not connected" in info.statusText
+    info.copyAll()
+    assert harness.ix.toasts[-1:] != [("info", "System information copied")]
+
+
 def test_system_info_copy_all_uses_the_req_31_format(harness):
     calls = []
     harness.fake.dut_info(1).then(calls.append)
@@ -190,6 +208,22 @@ def test_with_the_override_test_connection_uses_the_address(harness):
     call = harness.fake.calls_to("dut.probe")[-1]
     assert call.params["rpc"] == RpcAddress("192.168.1.50", 10005)
     assert "192.168.1.50:10005" in hw.statusText
+
+
+def test_the_saved_timeout_is_applied_at_launch_not_only_on_save(qapp, tmp_path):
+    """Found in review: the station kept its default until the user pressed Save again."""
+    from sibench_ui.stores.demo_data import seed_demo_data
+    from sibench_ui.stores.json_store import UserStores
+    from support import Harness
+    stores = UserStores.in_home(tmp_path)
+    seed_demo_data(stores)
+    stores.hardware_config.save({**stores.hardware_config.load(), "rpc_timeout": 30})
+    h = Harness(tmp_path, seed=False)
+    try:
+        h.scheduler.run_pending()
+        assert h.fake.rpc_timeout_s == 30
+    finally:
+        h.close()
 
 
 def test_an_unreachable_override_reports_a_timeout(harness):
@@ -248,3 +282,52 @@ def test_reconnect_after_a_drop_is_rpc_only_and_keeps_the_address(disconnected):
     assert len(disconnected.fake.calls_to("dut.connect")) == 1          # no second bench setup
     assert len(disconnected.fake.calls_to("dut.reconnect")) == 1 and disconnected.state.connected
     assert disconnected.fake.addresses[1] == ("192.168.1.99", 10001)
+
+
+def test_the_saved_message_goes_back_to_the_idle_text_after_a_while(harness):
+    from sibench_ui.domains.settings.viewmodels import IDLE_STATUS, STATUS_RESET_MS
+    hardware = harness.shell.hardware
+    hardware.save()
+    harness.scheduler.advance(1)   # the save's answer
+    assert hardware.statusText == "Configuration saved successfully!"
+    harness.scheduler.advance(STATUS_RESET_MS - 2)
+    assert hardware.statusText != IDLE_STATUS
+    harness.scheduler.advance(1)
+    assert hardware.statusText == IDLE_STATUS
+
+
+def test_text_size_defaults_to_normal_steps_and_persists(harness):
+    assert harness.shell.state.fontScale == 1.0 and harness.shell.state.zoomText == "100%"
+    assert harness.shell.settings.zoomText == "100%" and not harness.shell.settings.canResetZoom
+
+    harness.shell.settings.zoomIn()
+    assert harness.shell.state.fontScale == 1.1 and harness.shell.state.zoomText == "110%"
+    assert harness.shell.settings.canResetZoom
+    restarted = harness.restart()
+    assert restarted.shell.state.fontScale == 1.1 and restarted.shell.settings.zoomText == "110%"
+
+    for _ in range(10):
+        restarted.shell.state.zoomIn()
+    assert restarted.shell.state.fontScale == 1.5 and restarted.shell.state.zoomText == "150%"
+    assert not restarted.shell.state.canZoomIn
+
+    for _ in range(12):
+        restarted.shell.state.zoomOut()
+    assert restarted.shell.state.fontScale == 0.7 and restarted.shell.state.zoomText == "70%"
+    assert not restarted.shell.state.canZoomOut
+
+    restarted.shell.state.resetZoom()
+    assert restarted.shell.state.fontScale == 1.0 and restarted.shell.state.zoomText == "100%"
+
+    restarted.shell.settings.zoomIn()
+    restarted.ix.answer_next(True)
+    restarted.shell.settings.clearAllSettings()
+    assert restarted.shell.state.fontScale == 1.0 and restarted.shell.state.zoomText == "100%"
+
+
+def test_out_of_range_font_scale_falls_back_to_default():
+    from sibench_ui.stores.schemas.files import clean_preferences
+    from sibench_ui.stores.schemas.report import Report
+    report = Report("preferences.json")
+    cleaned = clean_preferences({"font_scale": 5.0}, report)
+    assert cleaned["font_scale"] == 1.0 and report.problems

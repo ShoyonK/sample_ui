@@ -12,7 +12,7 @@ import time
 from typing import Dict, List, Optional
 
 from sibench_ui.core.console import DEFAULT_FUNCTION_CODE, result_lines
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.advanced.output import OutputLog
 from sibench_ui.domains.advanced.session import PythonSession
 from sibench_ui.domains.automation.recorder import ActionRecorder

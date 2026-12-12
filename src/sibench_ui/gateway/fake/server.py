@@ -22,7 +22,7 @@ from station_protocol import jsonrpc
 from station_protocol.catalog import BY_EVENT, TOPICS
 from station_protocol.framing import FrameError, FrameReader, decode_body, encode_frame
 from station_protocol.method import check_params, wrap_result
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.fake.fake_station import FakeStationGateway
 from sibench_ui.gateway.fake.scenarios import Scenario, apply_scenario
@@ -55,7 +55,7 @@ class _Connection:
             return
         try:
             frame = encode_frame(message)
-        except FrameError as exc:   # a result too big for one frame: say so instead of dropping the call
+        except (FrameError, ValueError) as exc:   # too big for one frame, or not JSON (NaN): say so, not drop it
             if message.get("id") is None:
                 return
             frame = encode_frame(jsonrpc.error_reply(message["id"], jsonrpc.error_object(
@@ -78,9 +78,11 @@ class FakeStationServer:
     """See the module docstring. start() binds and listens; `address` is where (port 0 picks a free one)."""
 
     def __init__(self, fake: FakeStationGateway, scheduler: ThreadScheduler, host: str = "127.0.0.1",
-                 port: int = 0) -> None:
+                 port: int = 0, owns_scheduler: bool = False) -> None:
+        """owns_scheduler: stop() stops the scheduler too (serve() made it for this server alone)."""
         self.fake = fake
         self.scheduler = scheduler
+        self._owns_scheduler = owns_scheduler
         self._host, self._port = host, port
         self._listener: Optional[socket.socket] = None
         self.connections: List[_Connection] = []
@@ -109,6 +111,8 @@ class FakeStationServer:
             self._listener.close()
         for conn in list(self.connections):
             conn.close()
+        if self._owns_scheduler:
+            self.scheduler.stop()
 
     def drop_connections(self) -> None:
         """Test knob: close every client connection, as when the station service goes away."""
@@ -214,6 +218,8 @@ class FakeStationServer:
             if deadline is not None:
                 deadline.cancel()
             self._track(conn, method, args, result)
+            if not conn.open:   # the client left while this was out: end what it opened, or nobody ever will
+                self._release(conn)
             if late and request.id is not None:
                 self._send_event(conn, CallLate(request.id, True, self._result(method, result)))
             else:
@@ -315,7 +321,7 @@ def serve(host: str = "127.0.0.1", port: int = DEFAULT_PORT, scenario: str = "ha
     scheduler = ThreadScheduler("fake-station").start()
     fake = scheduler.run(lambda: FakeStationGateway(scheduler))
     chosen = scheduler.run(lambda: apply_scenario(fake, scenario))
-    return FakeStationServer(fake, scheduler, host, port).start(), chosen
+    return FakeStationServer(fake, scheduler, host, port, owns_scheduler=True).start(), chosen
 
 
 def main() -> None:

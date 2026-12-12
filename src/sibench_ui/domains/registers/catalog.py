@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 
 from sibench_ui.core import search as search_mod
-from sibench_ui.core.observable import Event
-from sibench_ui.gateway.call import Call
+from bench_kit.observable import Event
+from bench_kit.call import Call
 from sibench_ui.gateway.port import RegistersPort
 from sibench_ui.models.registers import FieldDef, PeripheralDef, RegisterDef, SearchResult
 from sibench_ui.state.preferences import PreferencesState
@@ -20,6 +20,7 @@ class RegisterCatalog:
         self._gateway = gateway
         self._prefs = prefs
         self.peripherals: List[PeripheralDef] = []
+        self.position = 0        # the DUT whose tree this is; 0 while empty. Per-DUT lists resolve only against it
         self._registers: Dict[str, RegisterDef] = {}
         self._by_peripheral: Dict[str, PeripheralDef] = {}
         self._generation = 0     # bumped by every load and clear, so only the latest one lands
@@ -27,15 +28,20 @@ class RegisterCatalog:
 
     def load(self, position: int) -> Call[List[PeripheralDef]]:
         """Fetches the position's tree and replaces the catalog with it, unless another load or a clear came after
-        (you switched DUT again meanwhile): then the late tree is dropped and the call resolves with the current."""
-        self._generation += 1
+        (you switched DUT again meanwhile): then the late tree is dropped and the call resolves with the current.
+
+        The old tree goes at once: while the new one was on its way (and for good if it failed) the selected DUT
+        was already the new one, but the open register and every lookup still gave the previous DUT's definitions
+        (address, fields, access, critical flag), which reads and writes on the new DUT then used."""
+        self.clear()
         generation = self._generation
 
         def landed(peripherals: List[PeripheralDef]) -> List[PeripheralDef]:
-            return self._set(peripherals) if generation == self._generation else self.peripherals
+            return self._set(peripherals, position) if generation == self._generation else self.peripherals
         return self._gateway.register_tree(position).map(landed)
 
-    def _set(self, peripherals: List[PeripheralDef]) -> List[PeripheralDef]:
+    def _set(self, peripherals: List[PeripheralDef], position: int) -> List[PeripheralDef]:
+        self.position = position if peripherals else 0
         self.peripherals = sorted(peripherals, key=lambda p: p.name)
         self._by_peripheral = {p.name: p for p in self.peripherals}
         self._registers = {r.full_name: r for p in self.peripherals for r in p.registers}
@@ -44,7 +50,7 @@ class RegisterCatalog:
 
     def clear(self) -> None:
         self._generation += 1
-        self._set([])
+        self._set([], 0)
 
     def peripheral(self, name: str) -> Optional[PeripheralDef]:
         return self._by_peripheral.get(name)

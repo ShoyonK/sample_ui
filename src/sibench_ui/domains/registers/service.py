@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import Dict, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.history.service import READ, WRITE, HistoryLog
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import RegistersPort
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest
@@ -75,11 +75,14 @@ class RegisterService:
             return Call.failed(error)
         out: Call[int] = Call()
         self._log.debug(f"Reading register {reg.full_name}")
-        position = self._state.position
+        position, session = self._state.position, self._state.session
 
         def ok(value: int) -> None:
             if self._state.position != position:   # the user switched DUT while this read was out
                 out.reject(ApiError(ErrorCode.WRONG_STATE, f"Switched away from DUT {position}"))
+                return
+            if session is not None and not session.active:   # read from the connection before (maybe another board)
+                out.reject(ApiError(ErrorCode.WRONG_STATE, f"DUT {position} was reconnected"))
                 return
             self._store(reg.full_name, value)
             if manual:
@@ -132,22 +135,38 @@ class RegisterService:
         out: Call = Call()
         target = field.full_name if field else reg.full_name
         preconfirmed = reg.critical and not self._prefs.value.confirm_critical_writes
+        position = self._state.position   # a DUT switch while confirming must not retarget the write
+        # ...and neither may a reconnect: the same position may now be another board, whose register this
+        # definition (from the old connection's tree) may not describe.
+        session = self._state.session
+
+        def switched() -> bool:
+            if self._state.position == position and (session is None or session.active):
+                return False
+            gone = (f"Switched away from DUT {position}" if self._state.position != position
+                    else f"DUT {position} was reconnected")
+            out.reject(ApiError(ErrorCode.WRONG_STATE, gone))
+            return True
 
         def attempt(confirm: bool) -> None:
-            pos = self._state.position
             self._log.debug(f"Writing {target} = 0x{value:X}" + (" (confirmed)" if confirm else ""))
             if field:
-                call = self._gateway.write_field(pos, reg.full_name, field.name, value, confirm, True)
+                call = self._gateway.write_field(position, reg.full_name, field.name, value, confirm, True)
             else:
-                call = self._gateway.write_register(pos, reg.full_name, value, confirm, True)
+                call = self._gateway.write_register(position, reg.full_name, value, confirm, True)
             call.then(done, failed)
 
-        def record(readback: int) -> None:
-            self._store(reg.full_name, readback)
-            shown = field.extract(readback) if field else readback
-            self._history.record(WRITE, reg.full_name, shown, field.name if field else None, readback)
+        def record(register_value: int) -> None:
+            self._store(reg.full_name, register_value)
+            # History keeps what was written, not what reads back: it's replayed, and made into actions. A
+            # write-1-to-clear flag or a self-clearing trigger reads back 0, and reserved bits read back
+            # differently, so replaying the read-back would write something else.
+            self._history.record(WRITE, reg.full_name, value, field.name if field else None, register_value)
 
         def done(result: WriteResult) -> None:
+            if switched():   # it landed on the old DUT; don't show its value as this DUT's
+                self._log.info(f"Wrote {target} = 0x{value:X} on DUT {position} (switched away before it finished)")
+                return
             readback = result.value_readback
             record(result.value_written if readback is None else readback)   # write-only: what was written
             if not result.verified and readback is not None:
@@ -160,6 +179,8 @@ class RegisterService:
             out.resolve(result)
 
         def failed(error: ApiError) -> None:
+            if switched():   # don't ask about, or report on, a DUT the user has left
+                return
             if error.code == ErrorCode.CONFIRMATION_REQUIRED:
                 self._interactions.confirm(self._confirm_request(reg, field, value)).then(answered)
                 return
@@ -173,6 +194,9 @@ class RegisterService:
                 return
             if answer.dont_show_again:
                 self._prefs.update(confirm_critical_writes=False)
+            if switched():
+                self._log.info(f"Write to {target} cancelled: switched away from DUT {position}, or it reconnected")
+                return
             attempt(True)
 
         attempt(preconfirmed)

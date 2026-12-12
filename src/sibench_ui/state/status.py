@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 
 
 class StatusLine:

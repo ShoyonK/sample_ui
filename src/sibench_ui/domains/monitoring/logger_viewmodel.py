@@ -13,8 +13,8 @@ from sibench_ui.core.formatting import parse_seconds
 from sibench_ui.core.thinning import thin
 from sibench_ui.domains.monitoring.logger import RATE_MAX_S, RATE_MIN_S, DataLoggerService, Series
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 
 PLOT_BUCKETS = 400   # each plot gets at most about 800 points, however long the run
 
@@ -30,7 +30,7 @@ class DataLoggerViewModel(BaseViewModel):
         self._logger = logger
         self._interactions = interactions
         self._export_dir = export_dir
-        self._series = DictListModel(["name", "unit", "samples", "points", "lastText"], self)
+        self._series = DictListModel(["name", "unit", "samples", "points", "lastText", "available"], self)
         self._recording = False
         self._field_count = 0
         self._sample_count = 0
@@ -39,6 +39,7 @@ class DataLoggerViewModel(BaseViewModel):
         self._mode_text = ""
         self._zoom_start = -1.0
         self._zoom_end = -1.0
+        self._zoomed_position = logger.shown_position
         logger.updated.connect(self._rebuild)
         self._rebuild()
 
@@ -64,11 +65,20 @@ class DataLoggerViewModel(BaseViewModel):
         return thin(s.samples[lo:hi], s.values[lo:hi], PLOT_BUCKETS)
 
     def _rebuild(self) -> None:
+        # A zoom is a time range on one DUT's recording: kept across a DUT switch, it cut the other DUT's plots
+        # to a range that means nothing for them
+        if self._logger.shown_position != self._zoomed_position:
+            self._zoomed_position = self._logger.shown_position
+            self._update(zoom_start=-1.0, zoom_end=-1.0)
         rows = []
         for s in self._logger.series:
             last = f"{s.values[-1]:.3f} {s.unit}".strip() if s.values else "—"
             samples, points = self._plot_data(s)
-            rows.append({"name": s.name, "unit": s.unit, "samples": samples, "points": points, "lastText": last})
+            rows.append({"name": s.name, "unit": s.unit, "samples": samples, "points": points, "lastText": last,
+                         "available": True})
+        for name in self._logger.missing:   # kept for a board that has it; only removing it does anything
+            rows.append({"name": name, "unit": "", "samples": [], "points": [], "lastText": "Not on this chip",
+                         "available": False})
         self._series.set_items(rows)
         logger = self._logger
         elapsed = logger.elapsed_s

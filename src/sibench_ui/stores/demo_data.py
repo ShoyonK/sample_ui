@@ -6,7 +6,7 @@ import datetime as dt
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
-from sibench_ui.core.dumps import write_csv
+from sibench_ui.stores.dump_files import write_csv
 from sibench_ui.models.dumps import RegisterDump
 from sibench_ui.models.registers import PeripheralDef
 from sibench_ui.stores.formats import write_data_logger, write_favorites, write_watch_list

@@ -26,11 +26,22 @@ def test_the_first_launch_copies_the_old_files_and_the_stores_read_them(tmp_path
     assert (home / ".sirat_favorites.json").exists()       # the old tool keeps its files
 
 
-def test_nothing_is_copied_once_sibench_has_its_own_folder(tmp_path):
+def test_nothing_is_copied_once_sibench_has_saved_its_own_settings(tmp_path):
     home = old_home(tmp_path)
     (home / ".sibench").mkdir()
+    (home / ".sibench" / "preferences.json").write_text("{}")
     assert import_legacy_data(home) == []
     assert not (home / ".sibench" / "favorites.json").exists()
+
+
+def test_the_logs_and_the_demo_home_dont_count_as_a_previous_launch(tmp_path):
+    """Found in review: the daily log made ~/.sibench/logs before the import ran, so it never ran; a fake-backend
+    demo (~/.sibench/demo_home) blocked it for good too."""
+    home = old_home(tmp_path)
+    (home / ".sibench" / "logs").mkdir(parents=True)
+    (home / ".sibench" / "demo_home" / ".sibench").mkdir(parents=True)
+    (home / ".sibench" / "demo_home" / ".sibench" / "preferences.json").write_text("{}")
+    assert "favorites.json" in import_legacy_data(home)
 
 
 def test_a_home_without_old_files_gets_no_folder(tmp_path):

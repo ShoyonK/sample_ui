@@ -63,7 +63,7 @@ windows and the "every page loads" test all read the table.
 | `domains/shell/tools.py` | A `Tool` row for each part that should open in its own window (title, QML file, window size; `fill=True` if it fills the window rather than keeping a card's height). Put `ToolSlot { toolKey: "<key>" }` in the form where the part goes: it shows the part, or a placeholder while it's popped out. The nav rail's right-click menu lists the parts | optional |
 | `qml/components/Icon.qml` | Only if no existing glyph fits (`glyphs` map) | optional |
 | `app/commands.py` | A Ctrl+K entry that opens the page ([8](#8-a-ctrlk-command)) | optional |
-| `tests/e2e/test_journeys.py` | A journey through the page; the load test picks the page up from `pages.py` already | recommended |
+| `tests/e2e/test_<area>_journeys.py` | A journey through the page, in the file for its area (`test_tool_journeys.py` for most pages); the load test in `test_shell_journeys.py` picks the page up from `pages.py` already | recommended |
 | `scripts/screenshot.py`, `docs/GAP_REVIEW.md` | A screenshot and the requirement rows marked done | recommended |
 
 The page keeps its state after the first visit (`PageLoader` loads lazily and doesn't unload), so start polling

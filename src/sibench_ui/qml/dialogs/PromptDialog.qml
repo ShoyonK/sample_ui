@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Text prompts: action names, formulas, sequence names. Fields come from PromptRequest.
 ModalDialog {
@@ -13,7 +13,9 @@ ModalDialog {
 
     shown: req.title !== undefined
     dialogWidth: 440
-    onOpened: {
+    // The defaults are taken when a new prompt comes, not on opened: that fires after the 120 ms fade-in, and
+    // replaced what was typed during it, so the old default was submitted while the typed text showed.
+    onReqChanged: {
         var v = {}
         var fields = req.fields || []
         for (var i = 0; i < fields.length; i++) v[fields[i].key] = fields[i].value
@@ -43,6 +45,7 @@ ModalDialog {
                 AppComboBox {
                     visible: modelData.options && modelData.options.length > 0
                     objectName: "promptChoice_" + modelData.key
+                    accessibleName: modelData.label
                     Layout.fillWidth: true
                     implicitHeight: 28
                     font.pixelSize: Theme.fontSm

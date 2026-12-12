@@ -34,6 +34,28 @@ def test_watch_stops_when_the_dut_drops(harness):
     assert harness.shell.watch.live is False
 
 
+@pytest.mark.parametrize("logger_rate_s", [0.5, 0.05], ids=["logger over a watch", "logger polling"])
+def test_another_duts_drop_leaves_the_watch_and_the_logger_running(harness, logger_rate_s):
+    """Found by the chaos runner: any DUT's disconnect stopped them in the app, while the station kept the
+    selected DUT's watches running unseen (and the app never unwatched them)."""
+    harness.connect_also(2)
+    services = harness.services
+    services.watch.start()
+    services.logger.start(logger_rate_s)
+    harness.scheduler.run_pending()
+    held = set(harness.fake.fake_registers.watches)
+
+    harness.fake.drop_dut(2)
+    assert services.watch.live and services.logger.recording
+    assert set(harness.fake.fake_registers.watches) == held
+    samples = services.logger.sample_count
+    harness.scheduler.advance(1000)
+    assert services.logger.sample_count > samples
+
+    harness.fake.drop_dut(1)   # the watched DUT's own drop still stops both
+    assert not services.watch.live and not services.logger.recording
+
+
 @pytest.mark.req("17.logger")
 def test_data_logger_records_calculated_samples(harness):
     logger = harness.shell.logger
@@ -122,6 +144,22 @@ def test_sequence_abort(harness):
     harness.scheduler.run_pending()
     assert seqs.running is False and seqs.statusText == "Failed"
     assert "failed" in [r["state"] for r in seqs.steps.items]
+
+
+def test_the_running_sequence_stays_known_when_another_is_selected(harness):
+    """Found in review: selecting another sequence mid-run swapped Abort for a Run that couldn't start, with nothing
+    showing which sequence was running."""
+    seqs = harness.shell.sequences
+    harness.services.sequences.create("other", [])
+    seqs.run()
+    harness.scheduler.advance(500)
+    running = seqs.selectedName
+    seqs.select([r["name"] for r in seqs.sequenceList.items].index("other"))
+    assert seqs.running is False and seqs.runningName == running
+    assert [r["name"] for r in seqs.sequenceList.items if r["running"]] == [running]
+    seqs.abort()
+    harness.scheduler.run_pending()
+    assert seqs.runningName == "" and not any(r["running"] for r in seqs.sequenceList.items)
 
 
 def test_sequences_need_an_idle_connected_dut(disconnected):

@@ -329,7 +329,7 @@ sections.append(class_diagram(
     "Sequence runs, chamber waits and ECA captures are activities: the start call returns an activity id and "
     "`activity.progress` / `activity.finished` events follow, routed by `ActivityTracker`. `Call` is the async "
     "result every port method returns.",
-    [f"{G}.port:ActivityPort", f"{G}.port:AutomationPort", f"{G}.port:InstrumentsPort", f"{G}.call:Call",
+    [f"{G}.port:ActivityPort", f"{G}.port:AutomationPort", f"{G}.port:InstrumentsPort", "bench_kit.call:Call",
      f"{G}.activities:ActivityTracker"],
     extra=["    ActivityPort <|-- AutomationPort", "    ActivityPort <|-- InstrumentsPort"], heading="###"))
 
@@ -418,17 +418,22 @@ nothing of the GUI (a test checks it) and are meant to move to the station's rep
   `scripts/api/build.py` writes the reference and JSON Schema from it.
 - `station_client`: `Connection` (the socket, a reader thread, requests in flight) and `Link` (reconnecting with
   backoff, holding calls made while connecting, the sys.hello heartbeat, subscribing again, spotting lost
-  events).
+  events); `SyncClient` (a `Link` on a thread of its own with blocking calls, for scripts and the contract
+  suite); `trace.py` (`TraceRecorder`, the wire flight recorder) and `trace_inspect.py` (`sibench-trace`, which
+  reads a trace back).
 
 `ApiStationGateway` (`gateway/api/`) is the second `StationGateway`, on a `Link`: each method sends the protocol
 method it's bound to (`gateway/wire/bindings.py`, checked against both sides when it loads) and decodes the reply
 into the app's `models/` dataclasses (`gateway/wire/codec.py`), which a test keeps field for field the same as
 the protocol's; events become GatewayEvents (`gateway/wire/events.py`). What's the GUI's own is there too: a
 dropped link becomes DutDisconnected per position and a fresh status, and call.late is decoded with the method
-that timed out. Messages are posted to the GUI thread (`app/qt_post.py`). `FakeStationServer`
+that timed out. Messages are posted to the GUI thread (`bench_kit/qt/post.py`). `FakeStationServer`
 (`gateway/fake/server.py`) puts the fake behind a socket, checking params with the protocol's types and running
 on one `ThreadScheduler` thread. `sibench --backend fake-tcp` runs the whole app over the wire; `--backend api
---host --port` connects to a station service. The contract is docs/STATION_API.md.
+--host --port` connects to a station service, keeping a capped flight recorder in `~/.sibench/traces`
+(`--record-trace FILE` records everything instead). `ReplayStationServer` (`gateway/replay/server.py`) answers
+from such a trace, so `--backend replay --trace FILE` runs the real window against a real station's replies with
+no station. The contract is docs/STATION_API.md.
 """)
 
 sections.append(class_diagram(
@@ -437,7 +442,7 @@ sections.append(class_diagram(
     "care about the DUT. `Event` is the plain-Python signal the services and stores use (Qt-free).",
     ["sibench_ui.state.station:StationState", "sibench_ui.state.selection:SelectionState",
      "sibench_ui.state.preferences:PreferencesState", "sibench_ui.state.status:StatusLine",
-     "sibench_ui.core.observable:Event"],
+     "bench_kit.observable:Event"],
     extra=["    StationState ..> Event : changed, disconnected, position_changed",
            "    SelectionState ..> Event : changed",
            "    PreferencesState ..> Event : changed", "    StatusLine ..> Event : changed"]))
@@ -447,8 +452,8 @@ sections.append(class_diagram(
     "`domains/shell/pages.py` holds the page table (key, title, icon, QML file). `with_children()` turns "
     "every registered ViewModel into a constant `app.<name>` property. `app/commands.py` builds the Ctrl+K list.",
     ["sibench_ui.app.container:ServiceContainer", f"{D}.shell.viewmodels:ShellViewModel",
-     f"{D}.shell.viewmodels:StateViewModel", f"{D}.shell.command_palette:CommandPaletteViewModel",
-     f"{D}.shell.dock:DockViewModel", f"{D}.shell.windows:WindowsViewModel"],
+     f"{D}.shell.viewmodels:StateViewModel", f"{D}.shell.command_palette_viewmodel:CommandPaletteViewModel",
+     f"{D}.shell.dock_viewmodel:DockViewModel", f"{D}.shell.windows_viewmodel:WindowsViewModel"],
     extra=["    class pages_py {", "        <<module domains/shell/pages.py>>", "        +PAGES List~Dict~",
            "        +page_source(key: str) str", "    }",
            "    class commands_py {", "        <<module app/commands.py>>",
@@ -491,7 +496,7 @@ sections.append(class_diagram(
      f"{D}.automation.recorder:ActionRecorder", "sibench_ui.gateway.activities:ActivityTracker",
      "sibench_ui.core.ops:OpKind", f"{D}.automation.actions_viewmodel:ActionsViewModel",
      f"{D}.automation.sequences_viewmodel:SequencesViewModel",
-     f"{D}.automation.action_editor:ActionEditorViewModel"],
+     f"{D}.automation.action_editor_viewmodel:ActionEditorViewModel"],
     extra=["    class ops_py {", "        <<module core/ops.py>>", "        +KINDS Dict~str,OpKind~",
            "        +op_kind(op: Op) str", "        +describe_op(op: Op) str",
            "        +code_lines(op: Op, functions: Functions) List~str~",
@@ -564,9 +569,11 @@ PAGE = {
     "Actions and sequences": ["ActionsViewModel", "SequencesViewModel"],
     "Diffs": ["DumpsViewModel"],
     "Radio": ["LpwPhyViewModel", "WifiPhyViewModel", "PrsViewModel"],
+    "DUT control": ["DutControlViewModel"],
     "Instruments": ["InstrumentViewModel", "SignalGeneratorViewModel", "RfSwitchViewModel", "ChamberViewModel",
                     "EcaViewModel"],
-    "Advanced": ["ConsoleViewModel", "CustomFunctionsViewModel", "DutControlViewModel", "MemoryViewModel"],
+    "Advanced": ["ConsoleViewModel", "CustomFunctionsViewModel", "MemoryViewModel"],
+    "Tests": ["StationTestsViewModel"],
     "Connection and settings": ["ConnectionViewModel", "DisconnectRecoveryViewModel", "FaultRecoveryViewModel",
                                 "SystemInfoViewModel", "HardwareConfigViewModel"],
 }
@@ -581,7 +588,10 @@ def nid(s):
     return re.sub(r"\W", "_", s)
 
 
-NS_ORDER = ["sys", "dut", "registers", "rf", "automation", "activity", "instruments", "memory", "advanced"]
+NS_ORDER = ["sys", "dut", "registers", "rf", "automation", "activity", "tests", "instruments", "memory", "advanced"]
+assert {e.split(".")[0] for e in all_eps} <= set(NS_ORDER), "an API group is missing from NS_ORDER"
+for ns in NS_ORDER:   # a group that no screen reaches means the trace lost it (as registers.* once did)
+    assert any(e.split(".")[0] == ns for es in vm_eps.values() for e in es) or ns == "sys", f"no screen calls {ns}.*"
 ov = ["```mermaid", "flowchart LR"]
 for page in PAGE:
     ov.append(f'    {nid(page)}["{page}"]')

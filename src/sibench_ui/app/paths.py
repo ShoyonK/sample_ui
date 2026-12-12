@@ -24,9 +24,9 @@ def samples_dir() -> Path:
 
 
 def default_home(backend: str) -> Path:
-    """The fake backend keeps its data in a demo folder so it never touches real SiBench settings."""
+    """The fake backends, and a replay, keep their data in a demo folder so they never touch real SiBench settings."""
     home = Path.home()
-    return home / ".sibench" / "demo_home" if backend in ("fake", "fake-tcp") else home
+    return home / ".sibench" / "demo_home" if backend in ("fake", "fake-tcp", "replay") else home
 
 
 def session_log_dir() -> Path:
@@ -42,3 +42,8 @@ def dumps_dir() -> Path:
 def daily_log_dir() -> Path:
     """Req 35: daily log files, kept 30 days. Always under the real home, even for the fake backend."""
     return Path.home() / ".sibench" / "logs"
+
+
+def traces_dir() -> Path:
+    """The station flight recorder's traces (station_client/trace.py), kept 30 days like the daily logs."""
+    return Path.home() / ".sibench" / "traces"

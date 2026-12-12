@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 21 colors: a mismatch row is tinted red and an error row orange, with an edge in the same color, so
 // problems stand out; matches stay plain (green on the Status cell). Rows come sorted with mismatches first.

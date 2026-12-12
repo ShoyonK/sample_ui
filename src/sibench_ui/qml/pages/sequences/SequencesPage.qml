@@ -23,11 +23,13 @@ SequencesPageForm {
     statusChip.tone: vm.statusTone
     codeButton.enabled: hasSequence
     codeButton.onClicked: vm.generateCode()
-    runButton.text: vm.running ? "Abort" : "Run"
-    runButton.iconName: vm.running ? "stop" : "play"
-    runButton.variant: vm.running ? "danger" : "run"
-    runButton.enabled: vm.running || (vm.canRun && hasSequence)
-    runButton.onClicked: vm.running ? vm.abort() : vm.run()
+    // Abort stays while any sequence runs, even with another one selected (one runs at a time)
+    readonly property bool anyRunning: vm.runningName !== ""
+    runButton.text: !anyRunning ? "Run" : vm.running ? "Abort" : "Abort " + vm.runningName
+    runButton.iconName: anyRunning ? "stop" : "play"
+    runButton.variant: anyRunning ? "danger" : "run"
+    runButton.enabled: anyRunning || (vm.canRun && hasSequence)
+    runButton.onClicked: anyRunning ? vm.abort() : vm.run()
     progressBar.width: progressBar.parent.width * vm.progress
     messageLabel.text: vm.message || "Checked actions run in order on the selected DUT; unchecked ones are skipped. Stops at the first error."
 

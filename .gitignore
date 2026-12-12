@@ -6,3 +6,7 @@ dist/
 .pytest_cache/
 .hypothesis/
 *.egg-info/
+.idea/
+
+# Customer-supplied Debug Harness drafts: reference only, not ours to publish
+docs/debug_harness/reference/

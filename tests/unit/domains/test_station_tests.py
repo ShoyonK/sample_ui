@@ -121,6 +121,35 @@ def test_a_station_that_cannot_list_tests_says_so(harness):
     assert vm.emptyText == "Couldn't list the tests: Test folder missing"
 
 
+def test_a_failed_list_can_be_retried_and_is_retried_when_the_station_answers(harness):
+    """Found in review: one failed listing stuck for good: the page never asked again and had no Retry."""
+    harness.fake.fail_next("tests.list", ErrorCode.INTERNAL, "Test folder missing")
+    vm = page(harness)
+    assert vm.loadFailed
+    vm.ensureLoaded()                                       # showing the page again asks again
+    assert not vm.loadFailed and vm.emptyText == "" and vm.catalogue.count > 0
+
+    harness.fake.fail_next("tests.list", ErrorCode.INTERNAL, "Test folder missing")
+    vm.reload()
+    assert vm.loadFailed
+    vm.reload()                                             # the Retry button
+    assert not vm.loadFailed and vm.catalogue.count > 0
+
+    harness.fake.fail_next("tests.list", ErrorCode.INTERNAL, "Station starting")
+    vm.reload()
+    harness.services.station_tests.retry_failed_load()      # what the first answer from the station does
+    assert not vm.loadFailed and vm.catalogue.count > 0
+
+
+def test_the_tests_are_listed_once_while_a_list_is_on_its_way(harness):
+    harness.fake.auto_resolve = False
+    vm = page(harness)
+    vm.ensureLoaded()                                       # a pop-out of the page shows meanwhile
+    harness.fake.auto_resolve = True
+    harness.fake.release()
+    assert len(harness.fake.calls_to("tests.list")) == 1
+
+
 @pytest.mark.req("33.export")
 def test_export_writes_json_with_timestamps_status_and_output(harness, tmp_path):
     vm = page(harness)

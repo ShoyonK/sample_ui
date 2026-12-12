@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import List
 
 from sibench_ui.core.console import WELCOME, CommandHistory, echo, help_lines, result_lines
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.advanced.output import OutputLog
 from sibench_ui.domains.advanced.session import PythonSession
 from sibench_ui.gateway.errors import ApiError

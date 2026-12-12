@@ -12,8 +12,8 @@ from sibench_ui.domains.advanced.functions import CustomFunctionService
 from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.highlighter import HighlighterHost
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.station import StationState
 
 

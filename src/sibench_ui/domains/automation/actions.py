@@ -8,12 +8,12 @@ from typing import Any, Dict, List, Optional
 from sibench_ui.core import codegen
 from sibench_ui.core.actions import actions_to_json, migrate_actions
 from sibench_ui.core.naming import unique_name
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import WireError
 from sibench_ui.core.wire_ops import action_ops
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import AutomationPort
 from sibench_ui.models.actions import Action
@@ -132,10 +132,15 @@ class ActionService:
             self._errors.present(error, f"Run {label}")
             return Call.failed(error)
 
+        position = self._state.position
+
         def started(activity_id: str) -> None:
-            self._activities.follow(activity_id, self._progress, lambda event: self._finished(label, event))
+            # said before follow(): an activity that already finished calls its finish from inside follow(),
+            # and "▶" printed after its "✓" read as if it started again
             self._log.info(f"Running {label} ({len(ops)} ops)…")
             self.console.emit("info", f"▶ {label} ({len(ops)} ops)")
+            self._activities.follow(activity_id, self._progress, lambda event: self._finished(label, event),
+                                    position=position)
 
         def failed(error: ApiError) -> None:
             self.running = False
@@ -144,8 +149,9 @@ class ActionService:
 
         if not ops:
             self.console.emit("warning", "Nothing to run")
+            return Call.succeeded(None)
         self.running = True
-        return self._gateway.run_sequence(self._state.position, ops, True).then(started, failed)
+        return self._gateway.run_sequence(position, ops, True).then(started, failed)
 
     def run_enabled(self) -> Call:
         return self.run([a.name for a in self.actions.values() if a.enabled])

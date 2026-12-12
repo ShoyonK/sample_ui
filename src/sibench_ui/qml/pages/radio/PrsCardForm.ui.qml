@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 24 PRS Signal Routing: family indicator, constraint text, signal / pin / channel, Apply Route,
 // Add to Actions, and the active routes (Signal | Pin | PRS channel | Remove).
@@ -50,9 +50,9 @@ Card {
                 Text { text: "Signal"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
                 Text { text: "Pin"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
                 Text { text: "PRS channel"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
-                AppComboBox { id: signalCombo; objectName: "prsSignalCombo"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
-                AppComboBox { id: pinCombo; objectName: "prsPinCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
-                AppComboBox { id: channelCombo; objectName: "prsChannelCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                AppComboBox { id: signalCombo; objectName: "prsSignalCombo"; accessibleName: "Signal"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
+                AppComboBox { id: pinCombo; objectName: "prsPinCombo"; accessibleName: "Pin"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                AppComboBox { id: channelCombo; objectName: "prsChannelCombo"; accessibleName: "PRS channel"; implicitHeight: 28; Layout.preferredWidth: 90 }
             }
             Text {
                 id: hintLabel

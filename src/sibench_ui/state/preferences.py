@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import fields
 from typing import Any, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.models.settings import Preferences
 
 

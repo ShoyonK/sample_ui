@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 23 Load LPW PHY: a PHY name (pick, type, or take from a file), Load, Add to Actions.
 Card {
@@ -49,7 +49,7 @@ Card {
                 }
                 AppComboBox {
                     id: knownCombo
-                    objectName: "lpwKnownCombo"
+                    objectName: "lpwKnownCombo"; accessibleName: "Known PHYs"
                     displayText: "Known PHYs"
                     implicitHeight: 28
                     Layout.preferredWidth: 150

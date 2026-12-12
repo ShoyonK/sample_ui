@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 29 Temperature Chamber Control: current temperature (large), setpoint, trend, Set Temperature,
 // update interval, Wait for Stable with tolerance and hold time.

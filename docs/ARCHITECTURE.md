@@ -229,7 +229,7 @@ flowchart LR
     AutomationPort["<b>AutomationPort</b><hr/>+run_sequence(position: int, ops: List[Dict of str,Any], stop_on_error: bool=True) Call[str]"]:::box
     InstrumentsPort["<b>InstrumentsPort</b><hr/>+list_instruments() Call[List of InstrumentFacts]<br/>+connect_instrument(instrument_id: str, address: str?=None) Call[None]<br/>+siggen_get(instrument_id: str) Call[SiggenConfig]<br/>+siggen_set(instrument_id: str, config: SiggenConfig) Call[None]<br/>+siggen_waveforms(instrument_id: str, reload: bool=False) Call[List of str]<br/>+siggen_trigger(instrument_id: str, mode: str) Call[None]<br/>+siggen_rf(instrument_id: str, on: bool) Call[None]<br/>+chamber_read(instrument_id: str) Call[ChamberReading]<br/>+chamber_set_temp(instrument_id: str, celsius: float) Call[None]<br/>+chamber_wait_stable(instrument_id: str, tolerance_c: float=0.5, hold_s: float=60, timeout_s: float=3600) Call[str]<br/>+eca_sources(instrument_id: str) Call[EcaSources]<br/>+eca_capture(instrument_id: str, spec: CaptureSpec) Call[str]<br/>+eca_result(capture_id: str, offset: int=0, count: int=65536) Call[CapturePage]"]:::box
     Call["<b>Call</b><hr/>+succeeded(result: U=None) Call[U]<br/>+failed(error: ApiError) Call[Any]<br/>+pending bool<br/>+ok bool<br/>+result T?<br/>+error ApiError?<br/>+then(on_ok: Callable?=None, on_err: Callable?=None) Call[T]<br/>+resolve(result: T=None)<br/>+reject(error: ApiError)<br/>+map(fn: Callable) Call[U]"]:::box
-    ActivityTracker["<b>ActivityTracker</b><hr/>+follow(activity_id: str, on_progress: Progress, on_done: Done)"]:::box
+    ActivityTracker["<b>ActivityTracker</b><hr/>+follow(activity_id: str, on_progress: Progress, on_done: Done, position: int=0, instrument_id: str='')<br/>+stop()"]:::box
     AutomationPort -->|"extends"| ActivityPort
     InstrumentsPort -->|"extends"| ActivityPort
 ```
@@ -237,7 +237,7 @@ flowchart LR
 <details><summary>Constructors</summary>
 
 ```text
-ActivityTracker(source: EventSource)
+ActivityTracker(source: EventSource, scheduler: Scheduler)
 ```
 
 </details>
@@ -291,17 +291,22 @@ nothing of the GUI (a test checks it) and are meant to move to the station's rep
   `scripts/api/build.py` writes the reference and JSON Schema from it.
 - `station_client`: `Connection` (the socket, a reader thread, requests in flight) and `Link` (reconnecting with
   backoff, holding calls made while connecting, the sys.hello heartbeat, subscribing again, spotting lost
-  events).
+  events); `SyncClient` (a `Link` on a thread of its own with blocking calls, for scripts and the contract
+  suite); `trace.py` (`TraceRecorder`, the wire flight recorder) and `trace_inspect.py` (`sibench-trace`, which
+  reads a trace back).
 
 `ApiStationGateway` (`gateway/api/`) is the second `StationGateway`, on a `Link`: each method sends the protocol
 method it's bound to (`gateway/wire/bindings.py`, checked against both sides when it loads) and decodes the reply
 into the app's `models/` dataclasses (`gateway/wire/codec.py`), which a test keeps field for field the same as
 the protocol's; events become GatewayEvents (`gateway/wire/events.py`). What's the GUI's own is there too: a
 dropped link becomes DutDisconnected per position and a fresh status, and call.late is decoded with the method
-that timed out. Messages are posted to the GUI thread (`app/qt_post.py`). `FakeStationServer`
+that timed out. Messages are posted to the GUI thread (`bench_kit/qt/post.py`). `FakeStationServer`
 (`gateway/fake/server.py`) puts the fake behind a socket, checking params with the protocol's types and running
 on one `ThreadScheduler` thread. `sibench --backend fake-tcp` runs the whole app over the wire; `--backend api
---host --port` connects to a station service. The contract is docs/STATION_API.md.
+--host --port` connects to a station service, keeping a capped flight recorder in `~/.sibench/traces`
+(`--record-trace FILE` records everything instead). `ReplayStationServer` (`gateway/replay/server.py`) answers
+from such a trace, so `--backend replay --trace FILE` runs the real window against a real station's replies with
+no station. The contract is docs/STATION_API.md.
 
 ## 8. Shared state
 
@@ -312,7 +317,7 @@ Four small stores, each with its own change event, so a status message doesn't r
 flowchart LR
     classDef box text-align:left,fill:#f8f8ff,stroke:#6a6ab0,color:#1c1c1c
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
-    StationState["<b>StationState</b><hr/>+facts PositionFacts<br/>+connected bool<br/>+chip ChipInfo?<br/>+apply_status(status: StationStatus)<br/>+set_chip(position: int, chip: ChipInfo?)<br/>+set_connecting(connecting: bool)<br/>+set_position(position: int)<br/>+mark_disconnected(position: int, cause: str, detected_by: str)<br/>+facts_for(position: int) PositionFacts<br/>+missing(method: str, instrument_id: str?=None) List[str]<br/>+can(method: str, instrument_id: str?=None) bool<br/>+instrument(kind: str) InstrumentFacts?"]:::box
+    StationState["<b>StationState</b><hr/>+facts PositionFacts<br/>+connected bool<br/>+chip ChipInfo?<br/>+chip_for(position: int) ChipInfo?<br/>+session DutSession?<br/>+session_for(position: int) DutSession?<br/>+apply_status(status: StationStatus)<br/>+set_chip(position: int, chip: ChipInfo?, over: DutSession?=None)<br/>+learn_chip(position: int, chip: ChipInfo, session: DutSession)<br/>+set_connecting(connecting: bool)<br/>+set_position(position: int)<br/>+mark_disconnected(position: int, cause: str, detected_by: str)<br/>+mark_released(position: int)<br/>+facts_for(position: int) PositionFacts<br/>+missing(method: str, instrument_id: str?=None) List[str]<br/>+can(method: str, instrument_id: str?=None) bool<br/>+instrument(kind: str) InstrumentFacts?"]:::box
     SelectionState["<b>SelectionState</b><hr/>+select(selection: Selection, by_user: bool=True)<br/>+register RegisterDef?"]:::box
     PreferencesState["<b>PreferencesState</b><hr/>+update(**changes)"]:::box
     StatusLine["<b>StatusLine</b><hr/>+set(text: str)"]:::box
@@ -344,7 +349,7 @@ flowchart LR
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
     ServiceContainer["<b>ServiceContainer</b><hr/>+stop()<br/>+reload_user_data()<br/>+report_settings_problems()<br/>+start(autoconnect: bool=False, position: int=1)"]:::box
     ShellViewModel["<b>ShellViewModel</b><hr/>+pageSource(key: str) str<br/>+toolSource(key: str) str<br/>+toolFills(key: str) bool<br/>+toolTitle(key: str) str<br/>+navigate(key: str)<br/>+child(name: str) QObject<br/>+2 bindable properties"]:::box
-    StateViewModel["<b>StateViewModel</b><hr/>+setPosition(position: int)<br/>+toggleDarkMode()<br/>+12 bindable properties"]:::box
+    StateViewModel["<b>StateViewModel</b><hr/>+setPosition(position: int)<br/>+toggleDarkMode()<br/>+zoomIn()<br/>+zoomOut()<br/>+resetZoom()<br/>+16 bindable properties"]:::box
     CommandPaletteViewModel["<b>CommandPaletteViewModel</b><hr/>+open()<br/>+close()<br/>+setQuery(text: str)<br/>+move(delta: int)<br/>+trigger(kind: str, key: str)<br/>+activateCurrent()<br/>+activate(row: int)<br/>+7 bindable properties"]:::box
     DockViewModel["<b>DockViewModel</b><hr/>+setPage(key: str)<br/>+toggle()<br/>+show()<br/>+6 bindable properties"]:::box
     WindowsViewModel["<b>WindowsViewModel</b><hr/>+open(kind: str, arg: str='')<br/>+close(key: str)<br/>+show(key: str)<br/>+isOpen(kind: str, arg: str='') bool<br/>+keyFor(kind: str, arg: str='') str<br/>+closeAll()<br/>+open_keys() List[str]<br/>+2 bindable properties"]:::box
@@ -362,7 +367,7 @@ flowchart LR
 <details><summary>Constructors</summary>
 
 ```text
-ServiceContainer(gateway: StationGateway, home: Path, scheduler: Scheduler, backend_label: str='', interactions: InteractionService?=None, dumps_dir: Path?=None)
+ServiceContainer(gateway: StationGateway, home: Path, scheduler: Scheduler, backend_label: str='', interactions: InteractionService?=None, dumps_dir: Path?=None, breadcrumb: Breadcrumb?=None)
 ShellViewModel(children: Dict~str,QObject~)
 StateViewModel(state: StationState, prefs: PreferencesState, status: StatusLine)
 CommandPaletteViewModel(selection: SelectionState, catalog: RegisterCatalog, actions: ActionService, sequences: SequenceService, navigate: Callable, select_action: Callable, select_sequence: Callable, commands: List~Command~)
@@ -418,7 +423,7 @@ flowchart TB
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
     PeripheralTreeViewModel["<b>PeripheralTreeViewModel</b><hr/>+setSearchText(text: str)<br/>+requestSearchFocus()<br/>+flushSearch()<br/>+activate(row: int)<br/>+toggleExpanded(row: int)<br/>+collapseAll()<br/>+readAll(row: int)<br/>+3 bindable properties"]:::box
     FavoritesViewModel["<b>FavoritesViewModel</b><hr/>+activate(row: int)<br/>+remove(row: int)<br/>+2 bindable properties"]:::box
-    RegisterDetailViewModel["<b>RegisterDetailViewModel</b><hr/>+read()<br/>+write(text: str)<br/>+toggleBit(bit: int)<br/>+setFormatIndex(index: int)<br/>+setFieldValue(row: int, text: str)<br/>+setNote(row: int, text: str)<br/>+21 bindable properties"]:::box
+    RegisterDetailViewModel["<b>RegisterDetailViewModel</b><hr/>+read()<br/>+write(text: str)<br/>+toggleBit(bit: int)<br/>+setFormatIndex(index: int)<br/>+setFieldValue(row: int, text: str)<br/>+setNote(field_name: str, text: str)<br/>+22 bindable properties"]:::box
     RegisterShortcutsViewModel["<b>RegisterShortcutsViewModel</b><hr/>+toggleFavorite()<br/>+addToWatch(field: str)<br/>+addToLogger(field: str)<br/>+editFormula(field: str)<br/>+readPeripheral()<br/>+saveToActions()"]:::box
     ReadAllViewModel["<b>ReadAllViewModel</b>"]:::box
     HistoryViewModel["<b>HistoryViewModel</b><hr/>+toggleReads()<br/>+toggleWrites()<br/>+select(row: int, mode: str)<br/>+runSelected()<br/>+createAction()<br/>+saveSelected()<br/>+generateCode()<br/>+copyAll()<br/>+clear()<br/>+4 bindable properties"]:::box
@@ -456,7 +461,7 @@ flowchart TB
 <details><summary>Constructors</summary>
 
 ```text
-PeripheralTreeViewModel(state: StationState, selection: SelectionState, prefs: PreferencesState, catalog: RegisterCatalog, registers: RegisterService, read_all: ReadAllService)
+PeripheralTreeViewModel(state: StationState, selection: SelectionState, prefs: PreferencesState, catalog: RegisterCatalog, registers: RegisterService, read_all: ReadAllService, scheduler: Scheduler)
 FavoritesViewModel(selection: SelectionState, catalog: RegisterCatalog, favorites: FavoritesService)
 RegisterDetailViewModel(state: StationState, selection: SelectionState, prefs: PreferencesState, registers: RegisterService, favorites: FavoritesService, annotations: AnnotationService, interactions: InteractionService, runs_finished: Event)
 RegisterShortcutsViewModel(selection: SelectionState, registers: RegisterService, favorites: FavoritesService, watch: WatchService, logger: DataLoggerService, actions: ActionRecorder, formula_editor: FormulaEditorViewModel, read_all: ReadAllService, interactions: InteractionService)
@@ -476,10 +481,10 @@ Both use a `WatchSubscription` (registers.watch / registers.unwatch); values arr
 flowchart LR
     classDef box text-align:left,fill:#f8f8ff,stroke:#6a6ab0,color:#1c1c1c
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
-    WatchService["<b>WatchService</b><hr/>+reload()<br/>+items List[WatchItem]<br/>+saved_names List[str]<br/>+live bool<br/>+add(full_name: str) bool<br/>+remove(full_name: str)<br/>+clear()<br/>+set_interval(interval_s: float)<br/>+start(interval_s: float?=None) Call[str]<br/>+stop()<br/>+refresh_once() Call<br/>+write(full_name: str, value: int) Call"]:::box
-    DataLoggerService["<b>DataLoggerService</b><hr/>+reload()<br/>+series List[Series]<br/>+saved_names List[str]<br/>+recording bool<br/>+mode str<br/>+elapsed_s float<br/>+track(full_name: str) bool<br/>+untrack(full_name: str)<br/>+set_rate(rate_s: float)<br/>+start(rate_s: float?=None) Call<br/>+stop()<br/>+clear()<br/>+export_csv(path: Path) Path"]:::box
-    WatchSubscription["<b>WatchSubscription</b><hr/>+active bool<br/>+start(registers: List[str], interval_s: float, context: str) Call[str]<br/>+stop()<br/>+forget()"]:::box
-    WatchListViewModel["<b>WatchListViewModel</b><hr/>+setLarge(large: bool)<br/>+setIntervalText(text: str)<br/>+toggleLive()<br/>+refreshOnce()<br/>+select(row: int, mode: str)<br/>+writeValue(row: int)<br/>+remove(row: int)<br/>+removeSelected()<br/>+clearAll()<br/>+addAllToLogger()<br/>+addSelectedToLogger()<br/>+addRowToLogger(row: int)<br/>+5 bindable properties"]:::box
+    WatchService["<b>WatchService</b><hr/>+reload()<br/>+items List[WatchItem]<br/>+missing List[str]<br/>+saved_names List[str]<br/>+live bool<br/>+add(full_name: str) bool<br/>+remove(full_name: str)<br/>+clear()<br/>+set_interval(interval_s: float)<br/>+start(interval_s: float?=None) Call[str]<br/>+stop()<br/>+stop_except(position: int) bool<br/>+stop_all()<br/>+subscription_ids() List[str]<br/>+refresh_once() Call<br/>+write(full_name: str, value: int) Call"]:::box
+    DataLoggerService["<b>DataLoggerService</b><hr/>+reload()<br/>+series List[Series]<br/>+shown_position int<br/>+missing List[str]<br/>+saved_names List[str]<br/>+recording bool<br/>+sample_count int<br/>+t0 float?<br/>+last_ts float?<br/>+mode str<br/>+elapsed_s float<br/>+track(full_name: str) bool<br/>+untrack(full_name: str)<br/>+set_rate(rate_s: float)<br/>+start(rate_s: float?=None) Call<br/>+stop()<br/>+stop_except(position: int) bool<br/>+stop_all()<br/>+subscription_ids() List[str]<br/>+clear()<br/>+export_csv(path: Path) Path"]:::box
+    WatchSubscription["<b>WatchSubscription</b><hr/>+active bool<br/>+start(registers: List[str], interval_s: float, context: str) Call[str]<br/>+stop()<br/>+connection_ended(dut_still_connected: bool) bool<br/>+forget()"]:::box
+    WatchListViewModel["<b>WatchListViewModel</b><hr/>+setLarge(large: bool)<br/>+setIntervalText(text: str)<br/>+toggleLive()<br/>+refreshOnce()<br/>+select(row: int, mode: str)<br/>+writeValue(row: int)<br/>+remove(row: int)<br/>+removeSelected()<br/>+clearAll()<br/>+addAllToLogger()<br/>+addSelectedToLogger()<br/>+addRowToLogger(row: int)<br/>+6 bindable properties"]:::box
     DataLoggerViewModel["<b>DataLoggerViewModel</b><hr/>+toggleRecording()<br/>+setRateText(text: str)<br/>+remove(row: int)<br/>+clear()<br/>+zoomTo(start: float, end: float)<br/>+resetZoom()<br/>+exportCsv()<br/>+9 bindable properties"]:::box
     WatchListViewModel -->|"watch"| WatchService
     WatchListViewModel -->|"logger"| DataLoggerService
@@ -493,8 +498,8 @@ flowchart LR
 ```text
 WatchService(gateway: RegistersPort, state: StationState, catalog: RegisterCatalog, registers: RegisterService, store: JsonStore, errors: ErrorPresenter, clock: Callable=time.time)
 DataLoggerService(gateway: RegistersPort, state: StationState, catalog: RegisterCatalog, annotations: AnnotationService, store: JsonStore, errors: ErrorPresenter, scheduler: Scheduler, clock: Callable=time.time)
-WatchSubscription(gateway: RegistersPort, state: StationState, errors: ErrorPresenter)
-WatchListViewModel(watch: WatchService, logger: DataLoggerService, annotations: AnnotationService, interactions: InteractionService, prefs: PreferencesState)
+WatchSubscription(gateway: RegistersPort, position: int, errors: ErrorPresenter)
+WatchListViewModel(watch: WatchService, logger: DataLoggerService, annotations: AnnotationService, interactions: InteractionService, prefs: PreferencesState, state: StationState)
 DataLoggerViewModel(logger: DataLoggerService, interactions: InteractionService, export_dir: Path)
 ```
 
@@ -512,10 +517,10 @@ flowchart TB
     ActionService["<b>ActionService</b><hr/>+reload()<br/>+replace(raw: Dict[str,Any])<br/>+get(name: str) Action?<br/>+unique_name(name: str) str<br/>+add(name: str, ops: List[Dict of str,Any], enabled: bool=True) Action<br/>+update(name: str, ops: List[Dict of str,Any])<br/>+set_all_enabled(enabled: bool)<br/>+remove(name: str)<br/>+remove_many(names: List[str])<br/>+remove_all()<br/>+set_enabled(name: str, enabled: bool)<br/>+move(name: str, delta: int)<br/>+wire_ops(name: str) List[Dict of str,Any]<br/>+ops_for(names: List[str]) List[Dict of str,Any]<br/>+run(names: List[str]) Call<br/>+run_enabled() Call<br/>+generate_code(names: List[str]) str"]:::box
     SequenceService["<b>SequenceService</b><hr/>+reload()<br/>+description(name: str) str<br/>+create(name: str, action_names: List[str]) str<br/>+rename(old: str, new: str) str<br/>+add_steps(name: str, action_names: List[str])<br/>+to_action(name: str) str<br/>+delete(name: str)<br/>+move_step(name: str, index: int, delta: int)<br/>+remove_step(name: str, index: int)<br/>+plan(name: str, wire: bool=False) Tuple[List of Step,List of Dict of str,Any]<br/>+preview(name: str) List[Step]<br/>+run(name: str) Call<br/>+abort()<br/>+generate_code(name: str) str"]:::box
     ActionRecorder["<b>ActionRecorder</b><hr/>+add(name: str, ops: List[Dict of str,Any], enabled: bool=True) Action"]:::box
-    ActivityTracker["<b>ActivityTracker</b><hr/>+follow(activity_id: str, on_progress: Progress, on_done: Done)"]:::box
+    ActivityTracker["<b>ActivityTracker</b><hr/>+follow(activity_id: str, on_progress: Progress, on_done: Done, position: int=0, instrument_id: str='')<br/>+stop()"]:::box
     OpKind["<b>OpKind</b><hr/>+name str<br/>+describe Callable<br/>+code Callable<br/>+wire_fields Tuple[str,...]?<br/>+to_wire Callable?<br/>+carries_code bool<br/>+editable bool<br/>+wire(op: Op, functions: Functions) Op"]:::box
     ActionsViewModel["<b>ActionsViewModel</b><hr/>+select(row: int)<br/>+selectRow(row: int, mode: str)<br/>+select_name(name: str)<br/>+toggleEnabled(row: int)<br/>+deselectAll()<br/>+setAllChecked(checked: bool)<br/>+runCurrent()<br/>+runSelected()<br/>+viewCurrent()<br/>+editCurrent()<br/>+moveCurrent(delta: int)<br/>+removeSelected()<br/>+removeAll()<br/>+addCheckedToSequence()<br/>+generateCode()<br/>+7 bindable properties"]:::box
-    SequencesViewModel["<b>SequencesViewModel</b><hr/>+select(row: int)<br/>+select_name(name: str)<br/>+selectStep(row: int)<br/>+run()<br/>+abort()<br/>+newSequence()<br/>+renameSequence()<br/>+deleteSequence()<br/>+addToActions()<br/>+addAction()<br/>+removeSelectedStep()<br/>+moveSelectedStep(delta: int)<br/>+generateCode()<br/>+11 bindable properties"]:::box
+    SequencesViewModel["<b>SequencesViewModel</b><hr/>+select(row: int)<br/>+select_name(name: str)<br/>+selectStep(row: int)<br/>+run()<br/>+abort()<br/>+newSequence()<br/>+renameSequence()<br/>+deleteSequence()<br/>+addToActions()<br/>+addAction()<br/>+removeSelectedStep()<br/>+moveSelectedStep(delta: int)<br/>+generateCode()<br/>+12 bindable properties"]:::box
     ActionEditorViewModel["<b>ActionEditorViewModel</b><hr/>+open_view(name: str)<br/>+closeView()<br/>+open_edit(name: str)<br/>+setEditValue(row: int, text: str)<br/>+saveEdit()<br/>+cancelEdit()<br/>+6 bindable properties"]:::box
     ops_py["<b>ops_py</b><br/><i>«module core/ops.py»</i><hr/>+KINDS Dict[str,OpKind]<br/>+op_kind(op: Op) str<br/>+describe_op(op: Op) str<br/>+code_lines(op: Op, functions: Functions) List[str]<br/>+to_wire(op: Op, functions: Functions) Op<br/>+carries_code(kind: str) bool<br/>+editable(kind: str) bool"]:::box
     wire_ops_py["<b>wire_ops_py</b><br/><i>«module core/wire_ops.py»</i><hr/>+action_ops(action: Action, actions: Callable, custom_functions: Mapping) List[Dict]"]:::box
@@ -540,7 +545,7 @@ flowchart TB
 ```text
 ActionService(store: JsonStore, gateway: AutomationPort, state: StationState, activities: ActivityTracker, errors: ErrorPresenter, log: LogService, custom_functions: JsonStore?=None)
 SequenceService(store: JsonStore, actions: ActionService, gateway: AutomationPort, state: StationState, activities: ActivityTracker, errors: ErrorPresenter, log: LogService, clock: Callable=time.time)
-ActivityTracker(source: EventSource)
+ActivityTracker(source: EventSource, scheduler: Scheduler)
 ActionsViewModel(actions: ActionService, sequences: SequenceService, editor: ActionEditorViewModel, state: StationState, interactions: InteractionService)
 SequencesViewModel(sequences: SequenceService, actions: ActionService, state: StationState, interactions: InteractionService)
 ActionEditorViewModel(actions: ActionService, catalog: RegisterCatalog, prefs: PreferencesState, interactions: InteractionService)
@@ -590,7 +595,7 @@ flowchart TB
     classDef box text-align:left,fill:#f8f8ff,stroke:#6a6ab0,color:#1c1c1c
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
     PhyService["<b>PhyService</b><hr/>+can_load bool<br/>+wifi_supported bool<br/>+chip_family str<br/>+load_lpw(name: str) Call[LoadPhyResult]<br/>+load_wifi(config: WifiPhyConfig) Call[LoadPhyResult]<br/>+add_lpw_action(name: str) Action<br/>+add_wifi_action(config: WifiPhyConfig) Action"]:::box
-    PrsService["<b>PrsService</b><hr/>+source_text str<br/>+load_signals() Call[PrsSignalCatalog]<br/>+problem(route: PrsRoute) str?<br/>+apply(route: PrsRoute) Call[None]<br/>+remove(route: PrsRoute) Call[None]<br/>+add_action(route: PrsRoute) Action"]:::box
+    PrsService["<b>PrsService</b><hr/>+signals List[Signal]<br/>+catalog PrsSignalCatalog?<br/>+routes List[PrsRoute]<br/>+source_text str<br/>+load_signals() Call[PrsSignalCatalog]<br/>+problem(route: PrsRoute) str?<br/>+apply(route: PrsRoute) Call[None]<br/>+remove(route: PrsRoute) Call[None]<br/>+add_action(route: PrsRoute) Action"]:::box
     LpwPhyViewModel["<b>LpwPhyViewModel</b><hr/>+setPhyName(name: str)<br/>+browse()<br/>+load()<br/>+addToActions()<br/>+5 bindable properties"]:::box
     WifiPhyViewModel["<b>WifiPhyViewModel</b><hr/>+setMode(mode: str)<br/>+setStandard(standard: str)<br/>+setChannel(channel: str)<br/>+setPowerMode(power_mode: str)<br/>+setRate(rate: str)<br/>+setPktLength(text: str)<br/>+setNumPkts(text: str)<br/>+setTransmitMode(mode: str)<br/>+setAggrEnable(on: bool)<br/>+setAdvancedEnabled(on: bool)<br/>+setPpduType(ppdu: str)<br/>+setGiLtf(gi_ltf: str)<br/>+setDcm(on: bool)<br/>+setBandwidth(bandwidth: str)<br/>+apply()<br/>+addToActions()<br/>+closeResult()<br/>+settings() WifiSettings<br/>+35 bindable properties"]:::box
     PrsViewModel["<b>PrsViewModel</b><hr/>+setSignal(index: int)<br/>+setPin(index: int)<br/>+setChannel(index: int)<br/>+apply()<br/>+remove(row: int)<br/>+addToActions()<br/>+current_route() PrsRoute<br/>+13 bindable properties"]:::box
@@ -624,11 +629,11 @@ Constructor arrows between services.
 flowchart LR
     classDef box text-align:left,fill:#f8f8ff,stroke:#6a6ab0,color:#1c1c1c
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
-    InstrumentBench["<b>InstrumentBench</b><hr/>+instrument(kind: str) InstrumentFacts?<br/>+instrument_id(kind: str) str<br/>+describe(kind: str) str<br/>+connect(kind: str) Call[None]<br/>+follow(activity_id: str, on_progress: Progress, on_done: Done)<br/>+abort(activity_id: str) Call[Any]"]:::box
+    InstrumentBench["<b>InstrumentBench</b><hr/>+instrument(kind: str) InstrumentFacts?<br/>+instrument_id(kind: str) str<br/>+describe(kind: str) str<br/>+connect(kind: str) Call[None]<br/>+follow(activity_id: str, instrument_id: str, on_progress: Progress, on_done: Done)<br/>+abort(activity_id: str) Call[Any]"]:::box
     SignalGeneratorService["<b>SignalGeneratorService</b><hr/>+reload()<br/>+remember(settings: SiggenSettings)<br/>+load_waveforms(reload: bool=False) Call[List of str]<br/>+apply(settings: SiggenSettings) Call[None]<br/>+load_from_instrument() Call[SiggenConfig]<br/>+trigger(mode: str) Call[None]<br/>+set_rf(on: bool) Call[None]<br/>+add_action(settings: SiggenSettings) Action"]:::box
     RfSwitchService["<b>RfSwitchService</b><hr/>+current_path(position: int) str<br/>+load_paths() Call[List of str]<br/>+connect(position: int, path: str) Call[None]<br/>+disconnect(position: int) Call[None]<br/>+add_action(path: str, position: int) Action"]:::box
-    ChamberService["<b>ChamberService</b><hr/>+start_polling(interval_s: float?=None)<br/>+stop_polling()<br/>+polling bool<br/>+read() Call[ChamberReading]<br/>+set_temperature(celsius: float) Call[None]<br/>+wait_stable(tolerance_c: float, hold_s: float) Call[str]<br/>+abort_wait()"]:::box
-    EcaService["<b>EcaService</b><hr/>+busy bool<br/>+load_sources() Call[EcaSources]<br/>+start(spec: CaptureSpec) Call[str]<br/>+abort()<br/>+save_csv(path: Path)"]:::box
+    ChamberService["<b>ChamberService</b><hr/>+start_polling(interval_s: float?=None)<br/>+stop_polling()<br/>+polling bool<br/>+read() Call[ChamberReading]<br/>+set_temperature(celsius: float) Call[None]<br/>+waiting bool<br/>+wait_stable(tolerance_c: float, hold_s: float) Call[str]<br/>+abort_wait()"]:::box
+    EcaService["<b>EcaService</b><hr/>+capturing bool<br/>+busy bool<br/>+load_sources() Call[EcaSources]<br/>+start(spec: CaptureSpec) Call[str]<br/>+abort()<br/>+save_csv(path: Path)"]:::box
     PacketService["<b>PacketService</b><hr/>+reload()<br/>+remember_ble(packet: BlePacket)<br/>+siggen_id str<br/>+add_gfsk_action(packet: GfskPacket) Action"]:::box
     SignalGeneratorService -->|"bench"| InstrumentBench
     RfSwitchService -->|"bench"| InstrumentBench
@@ -661,7 +666,7 @@ flowchart TB
     InstrumentViewModel["<b>InstrumentViewModel</b><hr/>+connectInstrument()"]:::box
     SignalGeneratorViewModel["<b>SignalGeneratorViewModel</b><hr/>+setField(name: str, value: str)<br/>+setWaveform(index: int)<br/>+apply()<br/>+loadFromInstrument()<br/>+reloadWaveforms()<br/>+trigger(mode: str)<br/>+setRf(on: bool)<br/>+addToActions()<br/>+showCode()<br/>+14 bindable properties"]:::box
     RfSwitchViewModel["<b>RfSwitchViewModel</b><hr/>+setPath(index: int)<br/>+setPosition(index: int)<br/>+connectPath()<br/>+disconnectPath()<br/>+addToActions()<br/>+9 bindable properties"]:::box
-    ChamberViewModel["<b>ChamberViewModel</b><hr/>+setField(name: str, value: str)<br/>+setActive(active: bool)<br/>+setTemperature()<br/>+waitForStable()<br/>+abortWait()<br/>+14 bindable properties"]:::box
+    ChamberViewModel["<b>ChamberViewModel</b><hr/>+setField(name: str, value: str)<br/>+setShowing(showing: bool)<br/>+setTemperature()<br/>+waitForStable()<br/>+abortWait()<br/>+14 bindable properties"]:::box
     EcaViewModel["<b>EcaViewModel</b><hr/>+setField(name: str, value: str)<br/>+toggleChannel(row: int)<br/>+setTrigger(index: int)<br/>+setEdge(index: int)<br/>+spec() CaptureSpec<br/>+capture()<br/>+abort()<br/>+zoom(start: float, end: float)<br/>+resetZoom()<br/>+saveCsv()<br/>+22 bindable properties"]:::box
     BlePacketViewModel["<b>BlePacketViewModel</b><hr/>+setField(name: str, value: str)<br/>+generateCode()<br/>+8 bindable properties"]:::box
     GfskPacketViewModel["<b>GfskPacketViewModel</b><hr/>+setField(name: str, value: str)<br/>+setPayload(index: int)<br/>+generateCode()<br/>+addToActions()<br/>+12 bindable properties"]:::box
@@ -723,7 +728,7 @@ flowchart LR
     ConsoleService["<b>ConsoleService</b><hr/>+run(code: str)<br/>+show_help()<br/>+restart()"]:::box
     CustomFunctionService["<b>CustomFunctionService</b><hr/>+reload()<br/>+names List[str]<br/>+code(name: str) str?<br/>+new_name() str<br/>+create(name: str) str<br/>+rename(old: str, new: str) str<br/>+delete(name: str)<br/>+set_code(name: str, code: str)<br/>+run(name: str)<br/>+add_to_actions(name: str) Action"]:::box
     DutControlService["<b>DutControlService</b><hr/>+load(force: bool=False)<br/>+method(path: str) ApiMethod?<br/>+invoke(path: str, kwargs: Dict[str,Any])<br/>+add_to_actions(path: str, kwargs: Dict[str,Any]) Action"]:::box
-    MemoryService["<b>MemoryService</b><hr/>+last_address str<br/>+read(address: int, size: int) Call[MemoryBlock]<br/>+write(address: int, value: int, size: int) Call[MemoryWriteRes]<br/>+reload()"]:::box
+    MemoryService["<b>MemoryService</b><hr/>+block Block?<br/>+previous Block?<br/>+requested Tuple[int,int]<br/>+busy bool<br/>+read_at float?<br/>+last_address str<br/>+read(address: int, size: int) Call[MemoryBlock]<br/>+write(position: int, address: int, value: int, size: int, session: DutSession?=None) Call[MemoryWriteRes]<br/>+reload()"]:::box
     OutputLog["<b>OutputLog</b><hr/>+add(lines: Iterable[Line])<br/>+line(level: str, text: str)<br/>+clear()<br/>+text() str"]:::box
     ConsoleService -->|"session"| PythonSession
     CustomFunctionService -->|"session"| PythonSession
@@ -797,7 +802,7 @@ flowchart TB
     classDef box text-align:left,fill:#f8f8ff,stroke:#6a6ab0,color:#1c1c1c
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
     ConnectionService["<b>ConnectionService</b><hr/>+start() Call<br/>+refresh_status() Call<br/>+connect(position: int, config_type: str='EFR32', config_file: str='', rpc: RpcAddress?=None) Call<br/>+reconnect(position: int) Call<br/>+dut_info() Call<br/>+recover(position: int) Call<br/>+disconnect(position: int) Call<br/>+show_position(position: int)<br/>+load_phy(position: int, phy: PhySpec) Call[LoadPhyResult]"]:::box
-    HardwareConfigService["<b>HardwareConfigService</b><hr/>+reload()<br/>+save(config: HardwareConfig) Call<br/>+test_connection(config: HardwareConfig) Call"]:::box
+    HardwareConfigService["<b>HardwareConfigService</b><hr/>+reload()<br/>+save(config: HardwareConfig) Call<br/>+apply_timeout() Call<br/>+test_connection(config: HardwareConfig) Call"]:::box
     SessionService["<b>SessionService</b><hr/>+snapshot(name: str, created: str?=None) Dict[str,Any]<br/>+apply(data: Dict[str,Any])<br/>+path_for(name: str) Path<br/>+exists(name: str) bool<br/>+list() List[SessionInfo]<br/>+save(name: str) SessionInfo<br/>+load(name: str) SessionInfo<br/>+delete(name: str)<br/>+preview(name: str) Dict[str,Any]<br/>+start_autosave(interval_ms: int=AUTOSAVE_MS)<br/>+stop_autosave()<br/>+autosave()<br/>+restore_autosave() int"]:::box
     SettingsTransfer["<b>SettingsTransfer</b><hr/>+export(path: Path) List[str]<br/>+import_(path: Path) Tuple[List of str,List of Problem]<br/>+clear_all()"]:::box
     ErrorPresenter["<b>ErrorPresenter</b><hr/>+message_for(error: ApiError) str<br/>+present(error: ApiError, context: str='')<br/>+verify_mismatch(target: str, written: int, readback: int)"]:::box
@@ -806,6 +811,7 @@ flowchart TB
     ConnectionService -->|"log"| LogService
     HardwareConfigService -->|"log"| LogService
     SessionService -->|"log"| LogService
+    SettingsTransfer -->|"log"| LogService
 ```
 
 <details><summary>Constructors</summary>
@@ -814,7 +820,7 @@ flowchart TB
 ConnectionService(gateway: ConnectionGateway, state: StationState, catalog: RegisterCatalog, errors: ErrorPresenter, log: LogService)
 HardwareConfigService(store: JsonStore, gateway: DutPort, state: StationState, log: LogService)
 SessionService(directory: Path, autosave_path: Path, annotations: AnnotationService, favorites: FavoritesService, actions: ActionService, history: HistoryLog, dumps: DumpService, log: LogService, scheduler: Scheduler, clock: Callable=…)
-SettingsTransfer(stores: UserStores, reload_all: Callable)
+SettingsTransfer(stores: UserStores, reload_all: Callable, log: LogService)
 ErrorPresenter(interactions: InteractionService, log: Log)
 LogService(clock: Callable=time.time)
 ```
@@ -833,7 +839,7 @@ flowchart TB
     ConnectionViewModel["<b>ConnectionViewModel</b><hr/>+openSheet()<br/>+setOverride(on: bool)<br/>+setRpcHost(host: str)<br/>+setRpcPort(port: str)<br/>+closeSheet()<br/>+setPosition(position: int)<br/>+setConfigTypeIndex(index: int)<br/>+setConfigFile(path: str)<br/>+connect()<br/>+disconnectDut()<br/>+10 bindable properties"]:::box
     DisconnectRecoveryViewModel["<b>DisconnectRecoveryViewModel</b><hr/>+reconnect()<br/>+loadLpwPhy()<br/>+loadWifiPhy()<br/>+addReconnectToActions()<br/>+dismiss()<br/>+9 bindable properties"]:::box
     SystemInfoViewModel["<b>SystemInfoViewModel</b><hr/>+refresh()<br/>+setTabIndex(index: int)<br/>+copyAll()<br/>+text() str<br/>+6 bindable properties"]:::box
-    SettingsViewModel["<b>SettingsViewModel</b><hr/>+setDarkMode(on: bool)<br/>+setAutoRead(on: bool)<br/>+setConfirmCritical(on: bool)<br/>+setShowSecure(on: bool)<br/>+clearRegisterCache()<br/>+exportSettings()<br/>+importSettings()<br/>+clearAllSettings()<br/>+5 bindable properties"]:::box
+    SettingsViewModel["<b>SettingsViewModel</b><hr/>+setDarkMode(on: bool)<br/>+setAutoRead(on: bool)<br/>+setConfirmCritical(on: bool)<br/>+setShowSecure(on: bool)<br/>+zoomIn()<br/>+zoomOut()<br/>+resetZoom()<br/>+clearRegisterCache()<br/>+exportSettings()<br/>+importSettings()<br/>+clearAllSettings()<br/>+9 bindable properties"]:::box
     HardwareConfigViewModel["<b>HardwareConfigViewModel</b><hr/>+setField(name: str, value: str)<br/>+setOverride(on: bool)<br/>+save()<br/>+testConnection()<br/>+10 bindable properties"]:::box
     SessionsViewModel["<b>SessionsViewModel</b><hr/>+saveSession()<br/>+openBrowser()<br/>+closeBrowser()<br/>+select(row: int)<br/>+loadSelected()<br/>+deleteSelected()<br/>+5 bindable properties"]:::box
     LogViewModel["<b>LogViewModel</b><hr/>+toggleLevel(index: int)<br/>+setSearchText(text: str)<br/>+nextMatch()<br/>+previousMatch()<br/>+saveLog()<br/>+clear()<br/>+setPoppedOut(on: bool)<br/>+7 bindable properties"]:::box
@@ -864,7 +870,7 @@ ConnectionViewModel(service: ConnectionService, state: StationState, log: LogSer
 DisconnectRecoveryViewModel(service: ConnectionService, state: StationState, actions: ActionRecorder, interactions: InteractionService, open_radio_page: Callable=…)
 SystemInfoViewModel(connection: ConnectionService, state: StationState, interactions: InteractionService)
 SettingsViewModel(state: StationState, prefs: PreferencesState, on_clear_cache: Callable, transfer: SettingsTransfer, interactions: InteractionService)
-HardwareConfigViewModel(service: HardwareConfigService)
+HardwareConfigViewModel(service: HardwareConfigService, scheduler: Scheduler)
 SessionsViewModel(service: SessionService, interactions: InteractionService)
 LogViewModel(log: LogService, interactions: InteractionService)
 ```
@@ -875,7 +881,7 @@ LogViewModel(log: LogService, interactions: InteractionService)
 
 What the real station service must answer for each screen to work. Solid arrows are calls a user action
 triggers, traced from each ViewModel slot through the services to the gateway (`callgraph`, not hand-drawn).
-40 endpoints in total; the ones marked
+49 endpoints in total; the ones marked
 ⚠ unused are in the API design but no screen calls them yet (instruments.list).
 
 ### Overview: pages to API areas
@@ -890,27 +896,37 @@ flowchart LR
     Actions_and_sequences["Actions and sequences"]
     Diffs["Diffs"]
     Radio["Radio"]
+    DUT_control["DUT control"]
     Instruments["Instruments"]
     Advanced["Advanced"]
+    Tests["Tests"]
     Connection_and_settings["Connection and settings"]
     ns_sys[["sys.* (4)"]]
     ns_dut[["dut.* (7)"]]
-    ns_registers[["registers.* (0)"]]
+    ns_registers[["registers.* (7)"]]
     ns_rf[["rf.* (5)"]]
     ns_automation[["automation.* (1)"]]
     ns_activity[["activity.* (1)"]]
+    ns_tests[["tests.* (2)"]]
     ns_instruments[["instruments.* (13)"]]
     ns_memory[["memory.* (2)"]]
     ns_advanced[["advanced.* (7)"]]
+    Registers -->|4| ns_registers
+    Watch -->|3| ns_registers
     Actions_and_sequences -->|1| ns_automation
     Actions_and_sequences -->|1| ns_activity
+    Diffs -->|1| ns_registers
     Radio -->|1| ns_dut
     Radio -->|1| ns_rf
+    DUT_control -->|2| ns_advanced
     Instruments -->|11| ns_instruments
     Instruments -->|2| ns_rf
-    Advanced -->|7| ns_advanced
+    Advanced -->|5| ns_advanced
     Advanced -->|2| ns_memory
+    Tests -->|1| ns_activity
+    Tests -->|2| ns_tests
     Connection_and_settings -->|6| ns_dut
+    Connection_and_settings -->|1| ns_registers
     Connection_and_settings -->|2| ns_sys
     bgsvc["services on their own<br/>startup, live watch, connects"]
     bgsvc -.-> ns_sys
@@ -918,6 +934,46 @@ flowchart LR
     bgsvc -.-> ns_rf
     bgsvc -.-> ns_instruments
     bgsvc -.-> ns_dut
+```
+
+### Registers
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    PeripheralTreeViewModel["PeripheralTreeViewModel"]
+    RegisterDetailViewModel["RegisterDetailViewModel"]
+    RegisterShortcutsViewModel["RegisterShortcutsViewModel"]
+    HistoryViewModel["HistoryViewModel"]
+    registers_read(["registers.read"])
+    registers_read_many(["registers.read_many"])
+    registers_write(["registers.write"])
+    registers_write_field(["registers.write_field"])
+    PeripheralTreeViewModel --> registers_read
+    RegisterDetailViewModel --> registers_read
+    RegisterDetailViewModel --> registers_write
+    RegisterDetailViewModel --> registers_write_field
+    RegisterShortcutsViewModel --> registers_read
+    RegisterShortcutsViewModel --> registers_read_many
+    HistoryViewModel --> registers_read
+    HistoryViewModel --> registers_write
+    HistoryViewModel --> registers_write_field
+```
+
+### Watch
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    WatchListViewModel["WatchListViewModel"]
+    DataLoggerViewModel["DataLoggerViewModel"]
+    registers_read_many(["registers.read_many"])
+    registers_write(["registers.write"])
+    registers_write_field(["registers.write_field"])
+    WatchListViewModel --> registers_read_many
+    WatchListViewModel --> registers_write
+    WatchListViewModel --> registers_write_field
+    DataLoggerViewModel --> registers_read_many
 ```
 
 ### Actions and sequences
@@ -934,6 +990,16 @@ flowchart LR
     SequencesViewModel --> automation_seq_run
 ```
 
+### Diffs
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    DumpsViewModel["DumpsViewModel"]
+    registers_read(["registers.read"])
+    DumpsViewModel --> registers_read
+```
+
 ### Radio
 
 ```mermaid
@@ -947,6 +1013,18 @@ flowchart LR
     LpwPhyViewModel --> dut_load_phy
     WifiPhyViewModel --> dut_load_phy
     PrsViewModel --> rf_prs_route
+```
+
+### DUT control
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    DutControlViewModel["DutControlViewModel"]
+    advanced_dut_control_describe(["advanced.dut_control.describe"])
+    advanced_dut_control_invoke(["advanced.dut_control.invoke"])
+    DutControlViewModel --> advanced_dut_control_describe
+    DutControlViewModel --> advanced_dut_control_invoke
 ```
 
 ### Instruments
@@ -994,27 +1072,37 @@ flowchart LR
 flowchart LR
     ConsoleViewModel["ConsoleViewModel"]
     CustomFunctionsViewModel["CustomFunctionsViewModel"]
-    DutControlViewModel["DutControlViewModel"]
     MemoryViewModel["MemoryViewModel"]
     advanced_console_close(["advanced.console.close"])
     advanced_console_exec(["advanced.console.exec"])
     advanced_console_names(["advanced.console.names"])
     advanced_console_open(["advanced.console.open"])
     advanced_custom_function(["advanced.custom_function"])
-    advanced_dut_control_describe(["advanced.dut_control.describe"])
-    advanced_dut_control_invoke(["advanced.dut_control.invoke"])
     memory_read(["memory.read"])
     memory_write(["memory.write"])
     ConsoleViewModel --> advanced_console_close
     ConsoleViewModel --> advanced_console_exec
     ConsoleViewModel --> advanced_console_names
     ConsoleViewModel --> advanced_console_open
+    CustomFunctionsViewModel --> advanced_console_close
     CustomFunctionsViewModel --> advanced_console_open
     CustomFunctionsViewModel --> advanced_custom_function
-    DutControlViewModel --> advanced_dut_control_describe
-    DutControlViewModel --> advanced_dut_control_invoke
     MemoryViewModel --> memory_read
     MemoryViewModel --> memory_write
+```
+
+### Tests
+
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore"}}}%%
+flowchart LR
+    StationTestsViewModel["StationTestsViewModel"]
+    activity_abort(["activity.abort"])
+    tests_list(["tests.list"])
+    tests_run(["tests.run"])
+    StationTestsViewModel --> activity_abort
+    StationTestsViewModel --> tests_list
+    StationTestsViewModel --> tests_run
 ```
 
 ### Connection and settings
@@ -1033,13 +1121,18 @@ flowchart LR
     dut_probe(["dut.probe"])
     dut_reconnect(["dut.reconnect"])
     dut_set_rpc_timeout(["dut.set_rpc_timeout"])
+    registers_tree(["registers.tree"])
     sys_recover(["sys.recover"])
     sys_status(["sys.status"])
     ConnectionViewModel --> dut_connect
     ConnectionViewModel --> dut_disconnect
+    ConnectionViewModel --> dut_info
+    ConnectionViewModel --> registers_tree
     ConnectionViewModel --> sys_status
     DisconnectRecoveryViewModel --> dut_connect
+    DisconnectRecoveryViewModel --> dut_info
     DisconnectRecoveryViewModel --> dut_reconnect
+    DisconnectRecoveryViewModel --> registers_tree
     DisconnectRecoveryViewModel --> sys_status
     FaultRecoveryViewModel --> sys_recover
     SystemInfoViewModel --> dut_info
@@ -1093,8 +1186,8 @@ flowchart LR
 
 | Endpoint | Gateway method | Requires | Called by |
 |---|---|---|---|
-| `activity.abort` | `abort_activity` | — | SequencesViewModel |
-| `advanced.console.close` | `console_close` | — | ConsoleViewModel |
+| `activity.abort` | `abort_activity` | — | SequencesViewModel, StationTestsViewModel |
+| `advanced.console.close` | `console_close` | — | ConsoleViewModel, CustomFunctionsViewModel |
 | `advanced.console.exec` | `console_exec` | dut | ConsoleViewModel |
 | `advanced.console.names` | `console_names` | — | ConsoleViewModel |
 | `advanced.console.open` | `console_open` | dut | ConsoleViewModel, CustomFunctionsViewModel |
@@ -1104,7 +1197,7 @@ flowchart LR
 | `automation.seq.run` | `run_sequence` | dut, idle, no_fault | ActionsViewModel, SequencesViewModel |
 | `dut.connect` | `connect_dut` | no_fault | ConnectionViewModel, DisconnectRecoveryViewModel |
 | `dut.disconnect` | `disconnect_dut` | — | ConnectionViewModel |
-| `dut.info` | `dut_info` | dut | SystemInfoViewModel, SystemInfoViewModel via ConnectionService (DUT connects) |
+| `dut.info` | `dut_info` | dut | ConnectionViewModel, DisconnectRecoveryViewModel, SystemInfoViewModel, SystemInfoViewModel via ConnectionService (DUT connects) |
 | `dut.load_phy` | `load_phy` | dut, idle | LpwPhyViewModel, WifiPhyViewModel |
 | `dut.probe` | `probe` | — | HardwareConfigViewModel |
 | `dut.reconnect` | `reconnect_dut` | no_fault | DisconnectRecoveryViewModel |
@@ -1124,6 +1217,13 @@ flowchart LR
 | `instruments.siggen.waveforms` | `siggen_waveforms` | instrument:signal_generator | SignalGeneratorViewModel |
 | `memory.read` | `memory_read` | dut | MemoryViewModel |
 | `memory.write` | `memory_write` | dut, idle | MemoryViewModel |
+| `registers.read` | `read_register` | dut | DumpsViewModel, HistoryViewModel, PeripheralTreeViewModel, RegisterDetailViewModel, RegisterShortcutsViewModel |
+| `registers.read_many` | `read_many` | dut | DataLoggerViewModel, RegisterShortcutsViewModel, WatchListViewModel |
+| `registers.tree` | `register_tree` | dut | ConnectionViewModel, DisconnectRecoveryViewModel |
+| `registers.unwatch` | `unwatch` | — | WatchService, DataLoggerService (Pause / Stop) |
+| `registers.watch` | `watch` | dut | WatchService, DataLoggerService (Live / Record) |
+| `registers.write` | `write_register` | dut, idle | HistoryViewModel, RegisterDetailViewModel, WatchListViewModel |
+| `registers.write_field` | `write_field` | dut, idle | HistoryViewModel, RegisterDetailViewModel, WatchListViewModel |
 | `rf.connect` | `rf_connect` | instrument:rf_switch | RfSwitchViewModel |
 | `rf.disconnect` | `rf_disconnect` | instrument:rf_switch | RfSwitchViewModel |
 | `rf.paths` | `rf_paths` | instrument:rf_switch | RfSwitchService (RF switch connects) |
@@ -1133,6 +1233,8 @@ flowchart LR
 | `sys.recover` | `recover` | — | FaultRecoveryViewModel |
 | `sys.status` | `status` | — | ConnectionViewModel, DisconnectRecoveryViewModel, ConnectionService (startup, after connect) |
 | `sys.subscribe` | `subscribe` | — | ConnectionService (startup) |
+| `tests.list` | `list_tests` | — | StationTestsViewModel |
+| `tests.run` | `run_tests` | dut, idle, no_fault | StationTestsViewModel |
 
 "Requires" is the client's copy of the service's rule table (`core/requires.py`); the GUI disables a button
 while a requirement is missing and the service refuses the call with `wrong_state`.

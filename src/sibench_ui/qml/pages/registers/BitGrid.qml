@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
+import BenchKit.Theme 1.0
+import SiBench.Widgets 1.0
 
 // 32 toggle cells in four byte groups [31..24] [23..16] [15..8] [7..0] (req 5).
 RowLayout {
@@ -48,8 +49,8 @@ RowLayout {
                         height: 30
                         radius: 5
                         readonly property bool hot: cellHover.hovered && grid.interactive
-                        color: on ? Theme.bitOn : (hot ? Theme.bitHover : Theme.surface2)
-                        border.color: on || hot ? Theme.bitOnBorder : Theme.borderStrong
+                        color: on ? SiTheme.bitOn : (hot ? SiTheme.bitHover : Theme.surface2)
+                        border.color: on || hot ? SiTheme.bitOnBorder : Theme.borderStrong
                         scale: tap.pressed ? 0.92 : (hot ? 1.06 : 1.0)
 
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -70,7 +71,7 @@ RowLayout {
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.fontSm
                             font.weight: Font.DemiBold
-                            color: cell.on || cell.hot ? Theme.bitOnText : Theme.textMuted
+                            color: cell.on || cell.hot ? SiTheme.bitOnText : Theme.textMuted
                         }
                         Rectangle {
                             visible: !!grid.fieldBits[cell.bit]
@@ -80,7 +81,7 @@ RowLayout {
                             anchors.margins: 3
                             height: 2
                             radius: 1
-                            color: Theme.bitOnText
+                            color: SiTheme.bitOnText
                             opacity: cell.on ? 0.7 : 0.45
                         }
                         HoverHandler {

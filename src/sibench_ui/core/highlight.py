@@ -40,7 +40,10 @@ def _classify(tokens: List[tokenize.TokenInfo], i: int) -> str:
 
 def _spans(code: str) -> List[Tuple[str, str]]:
     """(kind, text) pieces covering the whole source, gaps included, so whitespace is preserved."""
-    lines = code.splitlines(keepends=True)
+    # Split exactly as tokenize reads (StringIO.readline: at newlines only). str.splitlines() also splits at form
+    # feeds, other control characters and Unicode line separators, which shifts every later offset and drops or
+    # repeats code.
+    lines = io.StringIO(code).readlines()
     offsets = [0]
     for line in lines:
         offsets.append(offsets[-1] + len(line))

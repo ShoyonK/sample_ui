@@ -12,12 +12,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.port import TestsPort
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, StationTest
 from sibench_ui.shared.error_presenter import ErrorPresenter
 from sibench_ui.state.station import StationState
@@ -46,6 +46,7 @@ class TestRun:
     current: Optional[StationTest] = None
     results: List[TestResult] = field(default_factory=list)
     stop_reason: str = ""             # why the run ended early, or "" if every test ran
+    stop_requested: bool = False      # Stop pressed before the start reply gave the run its activity id
 
     def summary(self) -> str:
         passed = sum(1 for r in self.results if r.passed)
@@ -66,23 +67,35 @@ class StationTestService:
         self._clock = clock
         self._ticker: Optional[Handle] = None
         self.tests: List[StationTest] = []
-        self.loaded = False
-        self.load_error = ""
+        self.loaded = False        # a list arrived
+        self.loading = False
+        self.load_error = ""       # the last attempt failed: load() again to retry
         self.run: Optional[TestRun] = None
         self.changed = Event()     # the list of tests
         self.progress = Event()    # the run; also every half second while running, for the elapsed time
 
     def load(self) -> None:
+        """Lists the tests (again). Ignored while a list is on its way."""
+        if self.loading:
+            return
+
         def loaded(tests: List[StationTest]) -> None:
-            self.tests, self.loaded, self.load_error = list(tests), True, ""
+            self.tests, self.loaded, self.loading, self.load_error = list(tests), True, False, ""
             self.changed.emit()
 
         def failed(error: ApiError) -> None:
-            self.loaded, self.load_error = True, error.message
+            self.loading, self.load_error = False, error.message
             self._errors.present(error, "List tests")
             self.changed.emit()
 
+        self.loading = True
+        self.changed.emit()
         self._gateway.list_tests().then(loaded, failed)
+
+    def retry_failed_load(self) -> None:
+        """The station is answering again: a list that failed is asked for again."""
+        if self.load_error:
+            self.load()
 
     def elapsed_s(self) -> float:
         run = self.run
@@ -101,8 +114,15 @@ class StationTestService:
 
         def started(activity_id: str) -> None:
             run.activity_id = activity_id
-            self._activities.follow(activity_id, self._on_progress, self._on_finished)
+            self._activities.follow(activity_id, self._on_progress, self._on_finished, position=run.position)
+            # follow() finishes the run at once when its activity.finished came before this reply: then there's
+            # no ticker to start (it would fire every 500 ms for good) and nothing to stop
+            if not run.running:
+                return
+            self.stop_ticker()
             self._ticker = self._scheduler.every(500, self.progress.emit)
+            if run.stop_requested:   # the user pressed Stop while this reply was on its way
+                self._gateway.abort_activity(activity_id)
 
         def failed(error: ApiError) -> None:
             run.running, run.finished, run.stop_reason = False, self._clock(), "Couldn't start"
@@ -112,11 +132,17 @@ class StationTestService:
         self._gateway.run_tests(run.position, [t.id for t in tests]).then(started, failed)
 
     def stop(self) -> None:
+        """Stops the run. Before the station has given it an id, the stop is remembered and sent as soon as it
+        does (it was dropped before)."""
         run = self.run
-        if run is not None and run.running and run.activity_id:
-            run.stop_reason = "Stopping…"
+        if run is None or not run.running:
+            return
+        run.stop_reason = "Stopping…"
+        if run.activity_id:
             self._gateway.abort_activity(run.activity_id)
-            self.progress.emit()
+        else:
+            run.stop_requested = True
+        self.progress.emit()
 
     def _on_progress(self, event: ActivityProgress) -> None:
         run = self.run
@@ -128,20 +154,39 @@ class StationTestService:
         if event.result is None:
             run.current = test
         else:
-            result = event.result
-            run.results.append(TestResult(test, bool(result.get("passed")), float(result.get("started", 0.0)),
-                                          float(result.get("duration_s", 0.0)), str(result.get("notes", "")),
-                                          [str(line) for line in result.get("output", [])]))
+            self._add_result(run, test, event.result)
             run.current = None
         self.progress.emit()
+
+    @staticmethod
+    def _add_result(run: TestRun, test: StationTest, result: Dict[str, Any]) -> None:
+        """Records one test's result {id, passed, started, duration_s, notes, output}."""
+        # `or`: a station may send null for one it has no value for; float(None) raised, and the page stayed Running
+        run.results.append(TestResult(test, bool(result.get("passed")), float(result.get("started") or 0.0),
+                                      float(result.get("duration_s") or 0.0), str(result.get("notes") or ""),
+                                      [str(line) for line in result.get("output") or []]))
+
+    def stop_ticker(self) -> None:
+        """On exit: the 500 ms progress ticker must not keep firing into a page that's gone."""
+        if self._ticker is not None:
+            self._ticker.cancel()
+            self._ticker = None
 
     def _on_finished(self, event: ActivityFinished) -> None:
         run = self.run
         if run is None:
             return
-        if self._ticker is not None:
-            self._ticker.cancel()
-            self._ticker = None
+        self.stop_ticker()
+        # The station can finish a fast run before tests.run's reply brings the activity id; its progress events
+        # are then lost, and only finished.results has the outcomes. Without them the run showed 0 results and
+        # logged success though tests had failed.
+        recorded = {r.test.id for r in run.results}
+        for result in event.results:
+            test = next((t for t in run.tests if t.id == result.get("id")), None)
+            if test is not None and test.id not in recorded:
+                self._add_result(run, test, result)
+        order = {t.id: i for i, t in enumerate(run.tests)}
+        run.results.sort(key=lambda r: order.get(r.test.id, len(order)))   # those added here, in run order
         run.running, run.finished, run.current = False, self._clock(), None
         run.stop_reason = "" if event.ok else (event.error.message if event.error else "Stopped")
         ended = "finished" if event.ok else f"stopped ({run.stop_reason})"

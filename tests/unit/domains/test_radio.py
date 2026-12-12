@@ -113,6 +113,20 @@ def test_bad_tx_numbers_block_apply(everest):
     assert vm.problems == "" and vm.canApply is True
 
 
+def test_tx_numbers_dont_block_applying_rx(everest):
+    """Found in review: a bad packet length or count kept Apply disabled after switching to RX, which doesn't use
+    them."""
+    vm = everest.shell.wifiPhy
+    vm.setMode("TX")
+    vm.setPktLength("abc")
+    vm.setNumPkts("99999999")
+    assert vm.canApply is False
+    vm.setMode("RX")
+    assert vm.problems == "" and vm.canApply is True
+    vm.setMode("TX")
+    assert "whole number" in vm.problems and vm.canApply is False   # still there when TX is back
+
+
 def test_packet_visualizer_follows_the_standard_and_mode():
     names = [s.name for s in packet_layout(WifiSettings(standard="802.11ax", channel=36)).segments]
     assert names[:4] == ["L-STF", "L-LTF", "L-SIG", "RL-SIG"] and names[-1] == "PE"

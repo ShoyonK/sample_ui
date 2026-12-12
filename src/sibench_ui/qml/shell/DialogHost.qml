@@ -1,5 +1,6 @@
 import QtQuick 2.15
-import "../components"
+import QtQuick.Controls 2.15
+import BenchKit.Components 1.0
 import "../dialogs"
 
 // Shows whatever InteractionService requests are pending, plus the disconnect dialog and connect sheet.
@@ -20,10 +21,23 @@ Item {
     WifiResultDialog { }
     DisconnectDialog { }
     ConnectSheet { }
-    ToastStack {
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.rightMargin: 20
-        anchors.bottomMargin: 40
+    // In a popup of its own, above the dialogs: as a plain item it was drawn under every popup, so a toast about
+    // a dialog (an invalid value in Edit action) showed dimmed behind that dialog's backdrop. Never modal, so it
+    // only takes clicks on the toasts themselves.
+    Popup {
+        objectName: "toastLayer"
+        visible: true
+        modal: false
+        dim: false
+        focus: false
+        closePolicy: Popup.NoAutoClose
+        z: 1000
+        padding: 0
+        background: null
+        width: stack.width
+        height: stack.implicitHeight
+        x: parent ? parent.width - width - 20 : 0
+        y: parent ? parent.height - height - 40 : 0
+        contentItem: ToastStack { id: stack }
     }
 }

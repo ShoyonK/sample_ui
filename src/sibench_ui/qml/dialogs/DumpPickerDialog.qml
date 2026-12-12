@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 12 "Select Peripherals to Dump" and req 21 "Select Peripherals for Comparison": a checkbox per
 // peripheral (with its register or field count), Select All / Select None, Dump or Compare / Cancel.

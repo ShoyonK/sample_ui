@@ -1,8 +1,9 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One row of the flattened peripheral tree (Qt 5 has no QML TreeView).
 Rectangle {
@@ -15,7 +16,7 @@ Rectangle {
 
     objectName: "treeRow_" + model.fullName
     width: ListView.view ? ListView.view.width : 360
-    height: 26
+    height: Math.max(26, Theme.px(26))
     color: Theme.rowColor(model.selected, hover.hovered)
 
     HoverHandler { id: hover }
@@ -56,7 +57,7 @@ Rectangle {
             visible: row.isPeripheral
             name: model.expanded ? "chevronDown" : "chevronRight"
             size: 10
-            Layout.preferredWidth: 12
+            Layout.preferredWidth: Math.max(12, Theme.px(12))
         }
         Icon {
             visible: row.isPeripheral
@@ -68,7 +69,7 @@ Rectangle {
             width: 6
             height: 6
             radius: 2
-            color: Theme.toneFg(Theme.accessTone(model.access))
+            color: Theme.toneFg(SiTheme.accessTone(model.access))
         }
         Text {
             text: model.name
@@ -83,7 +84,8 @@ Rectangle {
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
-            Layout.preferredWidth: 84
+            elide: Text.ElideRight
+            Layout.preferredWidth: Math.max(82, Theme.px(78))
         }
         Text {
             text: model.valueText
@@ -91,7 +93,8 @@ Rectangle {
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
             horizontalAlignment: Text.AlignRight
-            Layout.preferredWidth: 80
+            elide: Text.ElideRight
+            Layout.preferredWidth: Math.max(66, Theme.px(64))
         }
     }
 }

@@ -25,10 +25,14 @@ WifiPhyCardForm {
     rateCombo.onActivated: vm.setRate(vm.rateOptions[index])
 
     txSection.visible: vm.mode === "TX"
-    lengthField.text: vm.pktLength
-    lengthField.onEditingFinished: vm.setPktLength(lengthField.text)
-    countField.text: vm.numPkts
-    countField.onEditingFinished: vm.setNumPkts(countField.text)
+    // checked as you type, so fixing a bad number enables Apply at once (`value`: a rejected number doesn't
+    // put the old one back while typing)
+    lengthField.value: vm.pktLength
+    lengthField.onTextEdited: vm.setPktLength(lengthField.text)
+    lengthField.onEditingFinished: lengthField.edited = false
+    countField.value: vm.numPkts
+    countField.onTextEdited: vm.setNumPkts(countField.text)
+    countField.onEditingFinished: countField.edited = false
     transmitCombo.model: vm.transmitModes
     transmitCombo.currentIndex: vm.transmitModes.indexOf(vm.transmitMode)
     transmitCombo.onActivated: vm.setTransmitMode(vm.transmitModes[index])

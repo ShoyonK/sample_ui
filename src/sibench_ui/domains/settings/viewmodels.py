@@ -2,30 +2,30 @@
 
 from __future__ import annotations
 
-import logging
 import platform
 import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from PyQt5.QtCore import PYQT_VERSION_STR, QT_VERSION_STR, QObject, QTimer, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import PYQT_VERSION_STR, QT_VERSION_STR, QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui import __version__
 from sibench_ui.domains.settings.hardware import HardwareConfigService, validate
 from sibench_ui.domains.settings.transfer import SettingsTransfer
 from sibench_ui.gateway.errors import ApiError
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest
-from sibench_ui.models.settings import HardwareConfig
-from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from sibench_ui.models.settings import (DEFAULT_FONT_SCALE, HardwareConfig, MAX_FONT_SCALE, MIN_FONT_SCALE,
+                                        step_font_scale, zoom_percent)
+from sibench_ui.shared.interactions import InteractionService, save_file
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.station import StationState
 
 STATUS_RESET_MS = 3000
 IDLE_STATUS = "Modify settings and click Save"
 
-log = logging.getLogger("SiBench.settings")
 
 
 class SettingsViewModel(BaseViewModel):
@@ -42,6 +42,9 @@ class SettingsViewModel(BaseViewModel):
         self._transfer = transfer
         self._interactions = interactions
         self._dark_mode = self._auto_read = self._confirm_critical = self._show_secure = False
+        self._zoom_text = "100%"
+        self._can_zoom_in = self._can_zoom_out = True
+        self._can_reset_zoom = False
         self._about_rows: List[Dict[str, str]] = []
         self._refresh()
         prefs.changed.connect(lambda _: self._refresh())
@@ -51,6 +54,10 @@ class SettingsViewModel(BaseViewModel):
     autoRead = qprop(bool, "_auto_read", changed)
     confirmCritical = qprop(bool, "_confirm_critical", changed)
     showSecure = qprop(bool, "_show_secure", changed)
+    zoomText = qprop(str, "_zoom_text", changed)
+    canZoomIn = qprop(bool, "_can_zoom_in", changed)
+    canZoomOut = qprop(bool, "_can_zoom_out", changed)
+    canResetZoom = qprop(bool, "_can_reset_zoom", changed)
     aboutRows = qprop("QVariantList", "_about_rows", changed)
 
     def _refresh(self) -> None:
@@ -63,9 +70,12 @@ class SettingsViewModel(BaseViewModel):
             {"key": "Python", "value": platform.python_version()},
             {"key": "Qt / PyQt", "value": f"{QT_VERSION_STR} / {PYQT_VERSION_STR}"},
         ]
+        pct = zoom_percent(p.font_scale)
         self._update(dark_mode=p.dark_mode, auto_read=p.auto_read_on_click,
                      confirm_critical=p.confirm_critical_writes, show_secure=p.show_secure_peripherals,
-                     about_rows=about)
+                     zoom_text=f"{pct}%", can_zoom_in=pct < zoom_percent(MAX_FONT_SCALE),
+                     can_zoom_out=pct > zoom_percent(MIN_FONT_SCALE),
+                     can_reset_zoom=pct != zoom_percent(DEFAULT_FONT_SCALE), about_rows=about)
 
     # ---- preferences -------------------------------------------------------------------------------
 
@@ -86,6 +96,18 @@ class SettingsViewModel(BaseViewModel):
         self._prefs.update(show_secure_peripherals=on)
 
     @pyqtSlot()
+    def zoomIn(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, 1))
+
+    @pyqtSlot()
+    def zoomOut(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, -1))
+
+    @pyqtSlot()
+    def resetZoom(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=DEFAULT_FONT_SCALE)
+
+    @pyqtSlot()
     def clearRegisterCache(self) -> None:  # noqa: N802
         self._on_clear_cache()
         self._interactions.toast("info", "Register cache cleared")
@@ -94,17 +116,11 @@ class SettingsViewModel(BaseViewModel):
 
     @pyqtSlot()
     def exportSettings(self) -> None:  # noqa: N802
-        def chosen(path: Optional[str]) -> None:
-            if not path:
-                return
-            try:
-                names = self._transfer.export(Path(path))
-                self._interactions.toast("success", f"Exported {len(names)} settings files to {path}")
-            except OSError as exc:
-                self._interactions.toast("error", f"Couldn't export: {exc}")
-
+        exported: List[str] = []
         name = f"sibench_settings_{time.strftime('%Y%m%d')}.json"
-        self._interactions.choose_save_file("Export user settings", name, "JSON files (*.json)").then(chosen)
+        save_file(self._interactions, "Export user settings", name, "JSON files (*.json)",
+                  lambda path: exported.extend(self._transfer.export(path)),
+                  lambda path: f"Exported {len(exported)} settings files to {path}")
 
     @pyqtSlot()
     def importSettings(self) -> None:  # noqa: N802
@@ -121,8 +137,6 @@ class SettingsViewModel(BaseViewModel):
             try:
                 names, skipped = self._transfer.import_(Path(path))
                 if skipped:
-                    for problem in skipped:
-                        log.warning("Import skipped %s", problem)
                     self._interactions.toast("warning", f"Imported {len(names)} settings files; skipped "
                                                         f"{len(skipped)} invalid entries (details in the log)")
                 else:
@@ -153,9 +167,10 @@ class HardwareConfigViewModel(BaseViewModel):
 
     changed = pyqtSignal()
 
-    def __init__(self, service: HardwareConfigService, parent: Optional[QObject] = None) -> None:
+    def __init__(self, service: HardwareConfigService, scheduler: Scheduler, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._service = service
+        self._scheduler = scheduler
         self._errors: Dict[str, str] = {}
         self._host = ""
         self._port = ""
@@ -165,10 +180,7 @@ class HardwareConfigViewModel(BaseViewModel):
         self._status = IDLE_STATUS
         self._status_level = "mute"
         self._busy = False
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(STATUS_RESET_MS)
-        self._timer.timeout.connect(lambda: self._set_status(IDLE_STATUS, "mute", reset=False))
+        self._status_reset: Optional[Handle] = None   # the status text goes back to idle after a while
         self._load()
         service.config_changed.connect(self._load)
 
@@ -201,8 +213,15 @@ class HardwareConfigViewModel(BaseViewModel):
 
     def _set_status(self, text: str, level: str, reset: bool = True) -> None:
         self._update(status=text, status_level=level)
+        self._cancel_status_reset()
         if reset:
-            self._timer.start()
+            self._status_reset = self._scheduler.later(
+                STATUS_RESET_MS, lambda: self._set_status(IDLE_STATUS, "mute", reset=False))
+
+    def _cancel_status_reset(self) -> None:
+        if self._status_reset is not None:
+            self._status_reset.cancel()
+            self._status_reset = None
 
     def _config(self) -> HardwareConfig:
         try:
@@ -235,7 +254,7 @@ class HardwareConfigViewModel(BaseViewModel):
         if self._errors:
             return
         self._update(busy=True, status="Testing connection…", status_level="mute")
-        self._timer.stop()
+        self._cancel_status_reset()
         self.changed.emit()
 
         def ok(message: str) -> None:

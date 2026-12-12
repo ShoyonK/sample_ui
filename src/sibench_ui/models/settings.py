@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Dict, Optional
 
+# Zoom limits and steps live in the shared kit (the Debug Harness uses them too); re-exported for SiBench's callers.
+from bench_kit.zoom import (DEFAULT_FONT_SCALE, FONT_SCALE_STEP_PCT, MAX_FONT_SCALE, MIN_FONT_SCALE,  # noqa: F401
+                            step_font_scale, zoom_percent)
 from sibench_ui.core.formatting import ValueFormat
 from sibench_ui.models.station import RpcAddress
 
@@ -19,6 +22,7 @@ class Preferences:
     dark_mode: bool = False
     last_position: int = 1
     watch_density: str = "compact"   # "large": bigger values on the Watch page, readable from the bench
+    font_scale: float = DEFAULT_FONT_SCALE
 
     @property
     def format(self) -> ValueFormat:

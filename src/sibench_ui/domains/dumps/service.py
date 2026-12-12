@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
-from sibench_ui.core.dumps import compare, read_csv, write_csv
-from sibench_ui.core.observable import Event
+from sibench_ui.core.dumps import compare
+from bench_kit.observable import Event
 from sibench_ui.core.radio_config import ERROR, FieldResult, MATCH, MISMATCH, RadioComparison
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
@@ -24,6 +24,7 @@ from sibench_ui.domains.registers.service import RegisterService
 from sibench_ui.models.dumps import Comparison, RegisterDump
 from sibench_ui.models.radio import RadioConfig
 from sibench_ui.models.registers import RegisterDef
+from sibench_ui.stores.dump_files import read_csv, write_csv
 
 MAX_DUMPS = 50  # req 12: "Limit to prevent unbounded growth"
 
@@ -91,6 +92,8 @@ class DumpService:
 
     def delete(self, path: Path) -> None:
         Path(path).unlink(missing_ok=True)
+        # forgotten too: a session saved afterwards kept it, and loading that session wrote the file back
+        self.dumps = [d for d in self.dumps if d.file_name != Path(path).name]
         self._log.info(f"Deleted dump {Path(path).name}")
         self.changed.emit()
 

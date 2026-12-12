@@ -10,8 +10,8 @@ from sibench_ui.domains.instruments.bench import InstrumentBench
 from sibench_ui.domains.instruments.instrument_viewmodel import InstrumentViewModel, instrument_properties
 from sibench_ui.domains.instruments.rf_switch import RfSwitchService
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import qprop
 from sibench_ui.state.station import StationState
 
 POSITIONS = ["1", "2", "3", "4"]

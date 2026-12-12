@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Register mode: header, value bar, bit grid, fields table. Peripheral and empty modes below.
 Item {
@@ -85,6 +85,7 @@ Item {
                     }
                     Text {
                         id: descriptionLabel
+                        objectName: "detailDescription"
                         anchors.right: parent.right
                         text: "Low power mode"
                         font.family: Theme.fontUi

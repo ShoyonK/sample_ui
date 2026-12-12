@@ -11,6 +11,7 @@ from typing import Callable, Dict, Optional, cast
 
 from PyQt5.QtCore import QObject
 
+from sibench_ui.app.breadcrumbs import Breadcrumb, BreadcrumbInteractions, follow_shell
 from sibench_ui.app.commands import palette_commands
 from sibench_ui.app.paths import samples_dir
 from sibench_ui.core.naming import count
@@ -26,7 +27,7 @@ from sibench_ui.domains.advanced.memory_viewmodel import MemoryViewModel
 from sibench_ui.domains.advanced.session import PythonSession
 from sibench_ui.domains.annotations.formula_viewmodel import FormulaEditorViewModel
 from sibench_ui.domains.annotations.service import AnnotationService, FavoritesService
-from sibench_ui.domains.automation.action_editor import ActionEditorViewModel
+from sibench_ui.domains.automation.action_editor_viewmodel import ActionEditorViewModel
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.automation.actions_viewmodel import ActionsViewModel
 from sibench_ui.domains.automation.sequences import SequenceService
@@ -76,15 +77,16 @@ from sibench_ui.domains.sessions.viewmodel import SessionsViewModel
 from sibench_ui.domains.settings.hardware import HardwareConfigService
 from sibench_ui.domains.settings.transfer import SettingsTransfer
 from sibench_ui.domains.settings.viewmodels import HardwareConfigViewModel, SettingsViewModel
-from sibench_ui.domains.shell.command_palette import CommandPaletteViewModel
-from sibench_ui.domains.shell.dock import DockViewModel
+from sibench_ui.domains.shell.command_palette_viewmodel import CommandPaletteViewModel
+from sibench_ui.domains.shell.dock_viewmodel import DockViewModel
 from sibench_ui.domains.shell.viewmodels import ShellViewModel, StateViewModel, with_children
-from sibench_ui.domains.shell.windows import WindowsViewModel
+from sibench_ui.domains.shell.windows_viewmodel import WindowsViewModel
 from sibench_ui.domains.station_tests.service import StationTestService
 from sibench_ui.domains.station_tests.viewmodel import StationTestsViewModel
 from sibench_ui.gateway.activities import ActivityTracker
 from sibench_ui.gateway.port import StationGateway
-from sibench_ui.gateway.scheduler import Scheduler
+from bench_kit.scheduler import Scheduler
+from sibench_ui.models.registers import PeripheralDef, RegisterDef
 from sibench_ui.models.settings import Preferences
 from sibench_ui.shared.dialogs import DialogsViewModel, QmlInteractions
 from sibench_ui.shared.error_presenter import ErrorPresenter
@@ -137,7 +139,10 @@ class ServiceContainer:
     """Builds every service and ViewModel for one station gateway and one home folder (see the module docstring)."""
 
     def __init__(self, gateway: StationGateway, home: Path, scheduler: Scheduler, backend_label: str = "",
-                 interactions: Optional[InteractionService] = None, dumps_dir: Optional[Path] = None) -> None:
+                 interactions: Optional[InteractionService] = None, dumps_dir: Optional[Path] = None,
+                 breadcrumb: Optional[Breadcrumb] = None) -> None:
+        """breadcrumb: given (TraceRecorder.record_ui), what the user does is recorded in the station trace
+        (app/breadcrumbs.py)."""
         self.gateway = gateway
         self.scheduler = scheduler
         self.home = Path(home)
@@ -151,14 +156,23 @@ class ServiceContainer:
         self.state.position_changed.connect(lambda position: self.prefs.update(last_position=position))
         self.state.position_changed.connect(self._position_changed)
         self.selection = SelectionState()
+        # What each DUT had open, by name, kept while a tree without it is shown (see _reselect). Per DUT, like a
+        # tab: switching to DUT 2 opens what was open on DUT 2, and switching back opens DUT 1's again.
+        self._selected_names: Dict[int, str] = {}
+        self._reselecting = False
         self.status = StatusLine()
 
         self.dialogs = DialogsViewModel(is_dark=lambda: self.prefs.value.dark_mode)
         self.interactions: InteractionService = interactions or QmlInteractions(self.dialogs)
+        if breadcrumb is not None:
+            self.interactions = BreadcrumbInteractions(self.interactions, breadcrumb)
         self.highlighters = HighlighterHost()
         self.services = self._build_services()
+        self.selection.changed.connect(self._selection_changed)   # needs the catalog: whose tree a selection is from
         self.shell = self._build_viewmodels()
         self.monitoring_guard = self._monitoring_guard()
+        if breadcrumb is not None:
+            follow_shell(self.shell, getattr(self.shell, "windows"), self.state, breadcrumb)
 
     def _build_services(self) -> Services:
         log = LogService()
@@ -166,6 +180,8 @@ class ServiceContainer:
         history = HistoryLog()
         errors = ErrorPresenter(self.interactions, log)
         catalog = RegisterCatalog(self.gateway, self.prefs)
+        # first, so the tree and detail see the new selection when they rebuild for the new catalog
+        catalog.loaded.connect(lambda: self._reselect(catalog))
         registers = RegisterService(self.gateway, self.state, self.prefs, self.status, history, self.interactions,
                                     errors, log)
         read_all = ReadAllService(registers, log)
@@ -175,13 +191,16 @@ class ServiceContainer:
         watch = WatchService(self.gateway, self.state, catalog, registers, self.stores.watch_list, errors)
         logger = DataLoggerService(self.gateway, self.state, catalog, annotations, self.stores.data_logger, errors,
                                    self.scheduler)
-        activities = ActivityTracker(self.gateway)
+        activities = ActivityTracker(self.gateway, self.scheduler)
+        self._activities = activities   # stop() cancels its timers
         actions = ActionService(self.stores.actions, self.gateway, self.state, activities, errors, log,
                                 self.stores.custom_functions)
         sequences = SequenceService(self.stores.sequences, actions, self.gateway, self.state, activities, errors, log)
         station_tests = StationTestService(self.gateway, self.state, activities, errors, log, self.scheduler)
         hardware = HardwareConfigService(self.stores.hardware_config, self.gateway, self.state, log)
-        transfer = SettingsTransfer(self.stores, self.reload_user_data)
+        connection.station_answered.connect(hardware.apply_timeout)   # req 32: the saved timeout holds from launch
+        connection.station_answered.connect(station_tests.retry_failed_load)   # a list asked for before it answered
+        transfer = SettingsTransfer(self.stores, self.reload_user_data, log)
         dumps = DumpService(self.dumps_dir, catalog, registers, log)
         phy = PhyService(connection, self.state, actions)
         prs = PrsService(self.gateway, self.state, history, actions, errors, log)
@@ -246,7 +265,7 @@ class ServiceContainer:
         return {
             "state": StateViewModel(st, self.prefs, self.status),
             "settings": SettingsViewModel(st, self.prefs, s.registers.clear_cache, s.transfer, ix),
-            "hardware": HardwareConfigViewModel(s.hardware),
+            "hardware": HardwareConfigViewModel(s.hardware, self.scheduler),
             "systemInfo": SystemInfoViewModel(s.connection, st, ix),
             "sessions": SessionsViewModel(s.sessions, ix),
             "dialogs": self.dialogs,
@@ -263,7 +282,8 @@ class ServiceContainer:
         s, st, ix = self.services, self.state, self.interactions
         formulas = FormulaEditorViewModel(s.annotations, ix)
         return {
-            "tree": PeripheralTreeViewModel(st, self.selection, self.prefs, s.catalog, s.registers, s.read_all),
+            "tree": PeripheralTreeViewModel(st, self.selection, self.prefs, s.catalog, s.registers, s.read_all,
+                                            self.scheduler),
             "readAll": ReadAllViewModel(s.read_all, ix),
             "favorites": FavoritesViewModel(self.selection, s.catalog, s.favorites),
             "detail": RegisterDetailViewModel(st, self.selection, self.prefs, s.registers, s.favorites, s.annotations,
@@ -272,7 +292,7 @@ class ServiceContainer:
                                                             s.logger, s.actions, formulas, s.read_all, ix),
             "formulaEditor": formulas,
             "history": HistoryViewModel(s.history, s.catalog, s.registers, s.actions, ix),
-            "watch": WatchListViewModel(s.watch, s.logger, s.annotations, ix, self.prefs),
+            "watch": WatchListViewModel(s.watch, s.logger, s.annotations, ix, self.prefs, st),
             "logger": DataLoggerViewModel(s.logger, ix, self.home / ".sibench" / "exports"),
         }
 
@@ -338,10 +358,16 @@ class ServiceContainer:
                                        commands=commands)
 
     def stop(self) -> None:
-        """On exit: one last auto-save, so closing doesn't lose up to 5 minutes of history."""
+        """On exit: one last auto-save, so closing doesn't lose up to 5 minutes of history, then every repeating
+        timer stops. Inside another program's Qt event loop (launch_viewer from PyCharm) that loop keeps running
+        after the window closes, and a timer left going would poll the station and call into deleted objects."""
         self.services.sessions.stop_autosave()
         self.services.sessions.autosave()
         self.services.chamber.stop_polling()
+        self.services.watch.stop_all()    # also ends their watches on the station, so they don't run for nobody
+        self.services.logger.stop_all()
+        self.services.station_tests.stop_ticker()
+        self._activities.stop()
         close = getattr(self.gateway, "close", None)   # ApiStationGateway: end the link and its retries
         if callable(close):
             close()
@@ -355,6 +381,33 @@ class ServiceContainer:
             service.reload()
         self.report_settings_problems()
 
+    def _reselect(self, catalog: RegisterCatalog) -> None:
+        """The register tree was loaded or cleared (a DUT switch, connect or disconnect): what this DUT had open is
+        looked up again by name in the new tree, so nothing shows, reads or writes the previous chip's definition
+        (its address, fields, reset value or critical flag) on this DUT. One this chip doesn't have closes, and
+        opens again when a tree that has it comes back."""
+        name = self._selected_names.get(catalog.position, "") if catalog.position else ""
+        found = (catalog.register(name) or catalog.peripheral(name)) if name else None
+        if found is not self.selection.current:
+            self._reselecting = True
+            try:
+                self.selection.select(found, by_user=False)
+            finally:
+                self._reselecting = False
+
+    def _selection_changed(self, selection: object, *_: object) -> None:
+        """Remembers what the user opened, for the DUT whose tree it's from; closing it forgets it, but a tree
+        without it only hides it."""
+        position = self.services.catalog.position
+        if not position or self._reselecting:
+            return
+        if isinstance(selection, RegisterDef):
+            self._selected_names[position] = selection.full_name
+        elif isinstance(selection, PeripheralDef):
+            self._selected_names[position] = selection.name
+        else:
+            self._selected_names.pop(position, None)
+
     def _position_changed(self, position: int) -> None:
         """Switching DUT: whatever reads or streams from the old one stops and says why, and its cached values go,
         so nothing from one DUT is shown, logged or saved as the other's. The register tree is reloaded from the
@@ -362,11 +415,11 @@ class ServiceContainer:
         s = self.services
         reason = f"you switched to DUT {position}"
         stopped = []
-        if s.watch.live:
-            s.watch.stop()
+        # Each DUT keeps its own watch list and logger (like a tab); only the one on screen runs, so the old DUT's
+        # pause, with their values and samples kept for when you switch back.
+        if s.watch.stop_except(position):
             stopped.append("watch list paused")
-        if s.logger.recording:
-            s.logger.stop()
+        if s.logger.stop_except(position):
             stopped.append("data logger stopped")
         if s.dumps.running:
             s.dumps.stop(reason)

@@ -14,12 +14,15 @@ from sibench_ui.domains.monitoring.subscription import WATCH_MAX_S, WATCH_MIN_S
 from sibench_ui.domains.monitoring.watch import WatchService
 from sibench_ui.models.dialogs import PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
+from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
+from sibench_ui.state.station import StationState
 
-ROLES = ["name", "valueText", "enumName", "calcText", "changed", "changedText", "trend", "writable", "selected"]
+ROLES = ["name", "valueText", "enumName", "calcText", "changed", "changedText", "trend", "writable", "selected",
+         "available"]
+UNAVAILABLE = "Not on this chip"   # a saved name the DUT's chip doesn't have: kept for a board that has it
 
 
 def _ago(ts: Optional[float], now: float) -> str:
@@ -39,9 +42,11 @@ class WatchListViewModel(BaseViewModel):
     changed = pyqtSignal()
 
     def __init__(self, watch: WatchService, logger: DataLoggerService, annotations: AnnotationService,
-                 interactions: InteractionService, prefs: PreferencesState, parent: Optional[QObject] = None) -> None:
+                 interactions: InteractionService, prefs: PreferencesState, state: StationState,
+                 parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._prefs = prefs
+        self._state = state
         self._watch = watch
         self._logger = logger
         self._annotations = annotations
@@ -50,6 +55,7 @@ class WatchListViewModel(BaseViewModel):
         self._selection = RowSelection()
         self._live = False
         self._interval_text = "1.0"
+        self._widest_value = ""
         watch.updated.connect(self._rebuild)
         annotations.changed.connect(self._rebuild)
         prefs.changed.connect(lambda _: self._rebuild())  # req 18: format follows main window
@@ -57,6 +63,7 @@ class WatchListViewModel(BaseViewModel):
 
     live = qprop(bool, "_live", changed)
     intervalText = qprop(str, "_interval_text", changed)
+    widestValue = qprop(str, "_widest_value", changed)
 
     @pyqtProperty(bool, notify=changed)
     def large(self) -> bool:
@@ -79,26 +86,34 @@ class WatchListViewModel(BaseViewModel):
     def _rebuild(self) -> None:
         now = time.time()
         fmt = self._prefs.value.format
-        self._selection.keep_only(i.name for i in self._watch.items)
+        missing = self._watch.missing
+        self._selection.keep_only([i.name for i in self._watch.items] + missing)
         rows = []
+        widest = ""
         for item in self._watch.items:
             enum = item.field.enum_for(item.value) if (item.field and item.value is not None) else None
             access = item.field.access if item.field else item.register.access
             width = item.field.width if item.field else item.register.width
             value_text = format_value(item.value, fmt, width) if item.value is not None else "—"
+            if len(value_text) > len(widest):
+                widest = value_text
             rows.append({
                 "name": item.name,
                 "valueText": value_text,
                 "enumName": enum.name if enum else "", "changed": item.changed,
                 "calcText": self._annotations.format_calculated(item.name, item.value),
                 "changedText": _ago(item.changed_at, now), "trend": list(item.trend),
-                "writable": access.writable, "selected": item.name in self._selection,
+                "writable": access.writable, "selected": item.name in self._selection, "available": True,
             })
+        for name in missing:   # after the live rows; only removing them does anything
+            rows.append({"name": name, "valueText": UNAVAILABLE, "enumName": "", "changed": False, "calcText": "",
+                         "changedText": "", "trend": [], "writable": False, "selected": name in self._selection,
+                         "available": False})
         self._model.set_items(rows)
-        self._update(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}")
-        self.changed.emit()
+        self._update_always(live=self._watch.live, interval_text=f"{self._watch.interval_s:.1f}", widest_value=widest)
 
     def _selected_names(self) -> List[str]:
+        """The selected rows this chip has (what can be sent to the logger)."""
         return [i.name for i in self._watch.items if i.name in self._selection]
 
     # ---- refresh -------------------------------------------------------------------------------
@@ -143,13 +158,23 @@ class WatchListViewModel(BaseViewModel):
         name = item.get("name")
         if not name:
             return
+        if not item.get("available"):
+            self._interactions.toast("error", f"{name} isn't on this DUT's chip")
+            return
         if not item.get("writable"):
             self._interactions.toast("error", f"{name} is read-only")
             return
         fmt = self._prefs.value.format
+        # The write goes to the DUT (and connection) the prompt was opened for, or nowhere: writes go to the
+        # selected DUT, so a switch in the top bar while typing sent it to the other one
+        position, session = self._state.position, self._state.session
 
         def answered(values: Optional[Dict[str, Any]]) -> None:
             if not values:
+                return
+            if self._state.position != position or session is None or not session.active:
+                self._interactions.toast("error", f"DUT {position} isn't the one shown any more, or it was "
+                                                  f"reconnected; {name} wasn't written")
                 return
             try:
                 value = parse_value(values.get("value", ""), fmt)
@@ -171,7 +196,7 @@ class WatchListViewModel(BaseViewModel):
 
     @pyqtSlot()
     def removeSelected(self) -> None:  # noqa: N802
-        names = self._selected_names()
+        names = [r["name"] for r in self._model.items if r["name"] in self._selection]   # unavailable ones too
         if not names:
             self._interactions.toast("error", "Select the rows to delete")
             return

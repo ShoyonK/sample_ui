@@ -38,15 +38,19 @@ def test_saved_names_are_kept_until_the_catalog_loads():
     assert saved.names == ["A.R1", "GONE.X", "A.R2"]       # so saving keeps the file's names
 
 
-def test_loading_builds_the_items_and_drops_unknown_names():
+def test_loading_builds_the_items_and_keeps_names_the_chip_lacks():
+    """A name the chip doesn't have may be another board's: it's kept (and saved), shown as missing."""
     catalog = StubCatalog()
     saved = make(catalog)
     catalog.loaded = True
     assert saved.resolve()
     assert [i.name for i in saved.items] == ["A.R1", "A.R2"]
+    assert saved.missing == ["GONE.X"]
     assert saved.add("A.R1") is False                      # already there
     saved.remove("A.R1")
-    assert saved.names == ["A.R2"]
+    assert saved.names == ["GONE.X", "A.R2"]
+    saved.remove("GONE.X")                                 # a missing name can be removed too
+    assert saved.names == ["A.R2"] and saved.missing == []
 
 
 def test_a_disconnect_keeps_the_list_and_a_reconnect_rebuilds_it():
@@ -55,6 +59,6 @@ def test_a_disconnect_keeps_the_list_and_a_reconnect_rebuilds_it():
     catalog.loaded = True
     saved.resolve()
     catalog.loaded = False                                 # disconnect clears the catalog
-    assert not saved.resolve() and saved.names == ["A.R1", "A.R2"]
+    assert not saved.resolve() and saved.names == ["A.R1", "GONE.X", "A.R2"]
     catalog.loaded = True
     assert saved.resolve() and [i.name for i in saved.items] == ["A.R1", "A.R2"]

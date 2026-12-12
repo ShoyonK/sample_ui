@@ -11,8 +11,8 @@ from sibench_ui.domains.instruments.chamber import ChamberService
 from sibench_ui.core.instruments import parse_float as number
 from sibench_ui.domains.instruments.instrument_viewmodel import InstrumentViewModel, instrument_properties
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import qprop
 from sibench_ui.state.station import StationState
 
 FIELDS = ("target", "interval", "tolerance", "hold")
@@ -34,7 +34,7 @@ def problems(target: str, interval: str, tolerance: str, hold: str) -> Dict[str,
 
 
 class ChamberViewModel(InstrumentViewModel):
-    """The chamber card. Polls only while the page shows it (setActive)."""
+    """The chamber card. Polls only while a card is on screen (setShowing)."""
 
     KIND = ChamberService.KIND
     changed = pyqtSignal()
@@ -49,7 +49,7 @@ class ChamberViewModel(InstrumentViewModel):
         self._interval = f"{service.interval_s:g}"
         self._tolerance = "0.5"
         self._hold = "60"
-        self._active = False
+        self._showing = 0   # cards on screen: docked and popped out ones overlap while switching
         service.changed.connect(self.changed.emit)
         self._errors = problems(self._target, self._interval, self._tolerance, self._hold)
 
@@ -64,7 +64,7 @@ class ChamberViewModel(InstrumentViewModel):
 
     @pyqtProperty(bool, notify=changed)
     def waiting(self) -> bool:
-        return bool(self._service.wait_activity)
+        return self._service.waiting
 
     @pyqtProperty(str, notify=changed)
     def waitText(self) -> str:  # noqa: N802
@@ -109,7 +109,7 @@ class ChamberViewModel(InstrumentViewModel):
 
     @pyqtProperty(bool, notify=changed)
     def canWait(self) -> bool:  # noqa: N802
-        return (not {"tolerance", "hold"} & set(self._errors) and not self._service.wait_activity
+        return (not {"tolerance", "hold"} & set(self._errors) and not self._service.waiting
                 and self._service.can("instruments.chamber.wait_stable"))
 
     @pyqtSlot(str, str)
@@ -117,16 +117,19 @@ class ChamberViewModel(InstrumentViewModel):
         if name not in FIELDS:
             return
         self._set_field(name, value, lambda: problems(self._target, self._interval, self._tolerance, self._hold))
-        if name == "interval" and "interval" not in self._errors and self._active:
+        if name == "interval" and "interval" not in self._errors and self._showing:
             self._service.start_polling(number(value))
 
     @pyqtSlot(bool)
-    def setActive(self, active: bool) -> None:  # noqa: N802
-        """The page is showing: poll the chamber at the chosen interval; hidden: stop."""
-        self._active = active
-        if active:
+    def setShowing(self, showing: bool) -> None:  # noqa: N802
+        """One card came on screen (True) or left it (False). Polls while any card shows: a card popping out or
+        docking again is created before the one it replaces is destroyed, so a single flag would be turned off
+        by the old card."""
+        before = self._showing
+        self._showing = max(0, before + (1 if showing else -1))
+        if before == 0 and self._showing:
             self._service.start_polling(number(self._interval) if "interval" not in self._errors else None)
-        else:
+        elif before and not self._showing:
             self._service.stop_polling()
 
     @pyqtSlot()

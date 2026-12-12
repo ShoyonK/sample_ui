@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 28 RF Switch Control: switch status, path and DUT position, Connect path, Disconnect, Add to Actions.
 Card {
@@ -37,8 +37,8 @@ Card {
                 Layout.fillWidth: true
                 Text { text: "Path"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
                 Text { text: "DUT position"; font.pixelSize: Theme.fontXs; color: Theme.textMuted }
-                AppComboBox { id: pathCombo; objectName: "rfPathCombo"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
-                AppComboBox { id: positionCombo; objectName: "rfPositionCombo"; implicitHeight: 28; Layout.preferredWidth: 90 }
+                AppComboBox { id: pathCombo; objectName: "rfPathCombo"; accessibleName: "Path"; implicitHeight: 28; Layout.fillWidth: true; Layout.minimumWidth: 180 }
+                AppComboBox { id: positionCombo; objectName: "rfPositionCombo"; accessibleName: "DUT position"; implicitHeight: 28; Layout.preferredWidth: 90 }
             }
             RowLayout {
                 spacing: 6

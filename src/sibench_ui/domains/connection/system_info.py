@@ -32,7 +32,7 @@ def sections(info: DutInfo) -> List[Section]:
             ("Device Name", _get(hw, "DEVINFO_NAME")),
             ("Flash Size", _get(hw, "MEMINFO_FLASHSIZE", " KB")),
             ("RAM Size", _get(hw, "MEMINFO_RAMSIZE", " KB")),
-            ("Unique ID", f"0x{int(uid):016X}" if uid is not None else "—"),
+            ("Unique ID", _unique_id(uid)),
         ]),
         (rpc_title, [
             ("Host", _get(rta, "host")),
@@ -58,3 +58,15 @@ def copy_text(info: DutInfo, now: Optional[dt.datetime] = None) -> str:
         lines.append(f"--- {title} ---")
         lines.extend(f"{key}: {value}" for key, value in rows)
     return "\n".join(lines) + "\n"
+
+
+def _unique_id(uid: Any) -> str:
+    """The 64-bit unique ID in hex. hw{} is free-form, so a station may send it as a hex string (or anything):
+    shown as given then, rather than raising before the page could show the rest."""
+    if uid is None or uid == "":
+        return "—"
+    try:
+        value = int(uid, 0) if isinstance(uid, str) else int(uid)
+    except (TypeError, ValueError):
+        return str(uid)
+    return f"0x{value:016X}"

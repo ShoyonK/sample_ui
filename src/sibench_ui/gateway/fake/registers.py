@@ -11,10 +11,10 @@ import itertools
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.fake.board import FakeBoard
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.facts import PositionFacts
 from sibench_ui.models.registers import PeripheralDef
 from sibench_ui.models.station import ReadManyItem, WatchValues, WriteResult

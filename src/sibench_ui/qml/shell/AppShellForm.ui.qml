@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
+import BenchKit.Theme 1.0
 
 // Window layout: top bar, nav rail, page area over the bottom dock, status bar.
 Item {
@@ -9,6 +9,7 @@ Item {
     width: 1600
     height: 950
 
+    property alias menuBar: menuBar
     property alias topBar: topBar
     property alias navRail: navRail
     property alias pageHost: pageHost
@@ -19,6 +20,11 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        MenuBarStrip {
+            id: menuBar
+            Layout.fillWidth: true
+        }
 
         TopBar {
             id: topBar

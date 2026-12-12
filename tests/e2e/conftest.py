@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from PyQt5.QtCore import QtMsgType
 
+from pages import FIRST_FRAME_MS
 from support import Harness
 from sibench_ui.app.application import Application
 
@@ -16,10 +17,14 @@ class RunningApp:
 
 def _launch(qapp, qtbot, harness: Harness) -> RunningApp:
     app = Application(qapp, harness.container, owns_qt_app=False)
-    app.load()
-    app.window.resize(1600, 950)
-    qtbot.waitExposed(app.window)
-    qtbot.wait(50)
+    try:   # a window that fails to load or show is still shut down, so it can't leak into the next test
+        app.load()
+        app.window.resize(1600, 950)
+        qtbot.waitExposed(app.window)
+        qtbot.wait(FIRST_FRAME_MS)
+    except BaseException:
+        app.shutdown()
+        raise
     return RunningApp(harness, app)
 
 

@@ -12,8 +12,8 @@ from sibench_ui.domains.monitoring.watch_viewmodel import WatchListViewModel
 from sibench_ui.domains.registers.detail_viewmodel import RegisterDetailViewModel
 from sibench_ui.domains.registers.tree_viewmodels import PeripheralTreeViewModel
 from sibench_ui.domains.sessions.viewmodel import SessionsViewModel
-from sibench_ui.domains.shell.command_palette import Command
-from sibench_ui.domains.shell.dock import DockViewModel
+from sibench_ui.domains.shell.command_palette_viewmodel import Command
+from sibench_ui.domains.shell.dock_viewmodel import DockViewModel
 from sibench_ui.domains.shell.viewmodels import StateViewModel
 
 Go = Callable[..., Callable[[], None]]   # go(page, then=...) -> a command that navigates, then runs `then`
@@ -30,6 +30,9 @@ def palette_commands(go: Go, connection: ConnectionViewModel, state: StateViewMo
     return [
         Command("connect", "Connect to DUT…", "Open the connection sheet", connection.openSheet),
         Command("dark", "Toggle dark mode", "Switch between light and dark", state.toggleDarkMode),
+        Command("text_larger", "Zoom in", "Increase text size by 10%", state.zoomIn, "Ctrl+="),
+        Command("text_smaller", "Zoom out", "Decrease text size by 10%", state.zoomOut, "Ctrl+-"),
+        Command("text_reset", "Reset zoom (100%)", "Return text size to 100%", state.resetZoom, "Ctrl+0"),
         Command("read", "Read the selected register", "Same as the Read button", detail.read, "F5"),
         Command("run_checked", "Run checked actions", "Same as Run checked", actions.runSelected, "Ctrl+R"),
         Command("toggle_live", "Start or pause the watch list", "Live refresh on the Watch page",

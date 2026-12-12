@@ -250,3 +250,28 @@ def test_code_for_a_sequence_names_actions_that_are_gone_or_loop(harness):
     assert "# loop: already part of this sequence, skipped" in code
     assert "# gone: not found, skipped" in code
     assert "dut.rm.writeByName('BUFC.LPMODE'" in code
+
+
+def test_an_edited_value_stays_in_its_row_when_scrolled_away_and_back(harness):
+    """Rows scrolled out of view are made again from the model, which still had the old value."""
+    select_action(harness, "ble_1m_rx_setup")
+    harness.shell.actions.editCurrent()
+    editor = harness.shell.actionEditor
+    editor.setEditValue(3, "0x1")
+    assert next(r for r in editor.editRows.items if r["index"] == 3)["valueText"] == "0x1"
+
+
+def test_saving_an_action_that_changed_while_it_was_edited_saves_nothing(harness):
+    """An import or session load shortened it while the dialog was open: Save crashed with an IndexError."""
+    from sibench_ui.core.actions import actions_to_json
+    select_action(harness, "ble_1m_rx_setup")
+    harness.shell.actions.editCurrent()
+    editor = harness.shell.actionEditor
+    editor.setEditValue(3, "0x1")
+    actions = harness.services.actions
+    raw = actions_to_json(actions.actions)
+    raw["ble_1m_rx_setup"] = {"operations": [{"register": "BUFC.LPMODE", "value": 1}], "enabled": True}
+    actions.replace(raw)
+    editor.saveEdit()
+    assert editor.editOpen is False and "changed while you edited it" in harness.ix.toasts[-1][1]
+    assert actions.get("ble_1m_rx_setup").operations == [{"register": "BUFC.LPMODE", "value": 1}]

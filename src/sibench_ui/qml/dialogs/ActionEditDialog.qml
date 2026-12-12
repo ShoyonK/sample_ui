@@ -1,8 +1,9 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Req 13 Edit dialog: values of register/field operations are editable; others are shown as info.
 ModalDialog {
@@ -47,7 +48,7 @@ ModalDialog {
                     }
                     Chip {
                         text: model.kind.replace(/_/g, " ")
-                        accent: model.editable ? "transparent" : Theme.kindColor(model.kind)
+                        accent: model.editable ? "transparent" : SiTheme.kindColor(model.kind)
                         tone: "ok"
                         Layout.preferredWidth: 130
                     }

@@ -1,7 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One logged field: name, latest value, and its plot (req 17: one plot per field, min 150 px).
 Column {
@@ -23,18 +24,20 @@ Column {
             text: model.name + (model.unit ? " · " + model.unit : "")
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
-            color: Theme.textPrimary
+            color: model.available ? Theme.textPrimary : Theme.textMuted
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
         Text {
             text: model.lastText
-            font.family: Theme.fontMono
+            font.family: model.available ? Theme.fontMono : Theme.fontUi
+            font.italic: !model.available
             font.pixelSize: Theme.fontXs
-            color: Theme.infoFg
+            color: model.available ? Theme.infoFg : Theme.textMuted
         }
         IconButton {
             objectName: "seriesPopOut_" + model.name
+            visible: model.available   // nothing to plot for a field this chip lacks
             iconName: "export"
             iconSize: 11
             implicitWidth: 20
@@ -62,7 +65,7 @@ Column {
     }
     TimePlot {
         objectName: "plot_" + model.name
-        visible: !row.poppedOut
+        visible: !row.poppedOut && model.available
         width: parent.width
         height: 170
         samples: model.samples

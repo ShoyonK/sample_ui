@@ -1,16 +1,17 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
+import BenchKit.Theme 1.0
 
 Rectangle {
     id: root
-    implicitHeight: 26
+    implicitHeight: Math.max(26, Theme.px(26))
     color: Theme.surface
 
     property alias messageLabel: messageLabel
     property alias backendLabel: backendLabel
     property alias releaseLabel: releaseLabel
     property alias activityLabel: activityLabel
+    property alias zoomLabel: zoomLabel
 
     Rectangle {
         anchors.left: parent.left
@@ -54,6 +55,14 @@ Rectangle {
             id: activityLabel
             text: "Activity idle"
             font.family: Theme.fontUi
+            font.pixelSize: Theme.fontXs
+            color: Theme.textMuted
+        }
+        Text {
+            id: zoomLabel
+            objectName: "statusZoom"
+            text: "100%"
+            font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
         }

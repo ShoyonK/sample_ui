@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker, Done, Progress
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.port import InstrumentsPort
 from sibench_ui.models.facts import InstrumentFacts
 from sibench_ui.shared.error_presenter import ErrorPresenter
@@ -59,8 +59,8 @@ class InstrumentBench:
 
     # ---- activities ------------------------------------------------------------------------------------
 
-    def follow(self, activity_id: str, on_progress: Progress, on_done: Done) -> None:
-        self._activities.follow(activity_id, on_progress, on_done)
+    def follow(self, activity_id: str, instrument_id: str, on_progress: Progress, on_done: Done) -> None:
+        self._activities.follow(activity_id, on_progress, on_done, instrument_id=instrument_id)
 
     def abort(self, activity_id: str) -> Call[Any]:
         return self._gateway.abort_activity(activity_id)

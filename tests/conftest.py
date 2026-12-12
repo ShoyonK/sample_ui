@@ -13,18 +13,22 @@ if sys.platform == "win32":
 import pytest  # noqa: E402
 
 from sibench_ui.gateway.fake import FakeStationGateway  # noqa: E402
-from sibench_ui.gateway.scheduler import ManualScheduler  # noqa: E402
+from bench_kit.scheduler import ManualScheduler  # noqa: E402
 from support import Harness  # noqa: E402
 
 
 @pytest.fixture
-def harness(qapp, tmp_path) -> Harness:
-    return Harness(tmp_path)
+def harness(qapp, tmp_path):
+    h = Harness(tmp_path)
+    yield h
+    h.close()
 
 
 @pytest.fixture
-def disconnected(qapp, tmp_path) -> Harness:
-    return Harness(tmp_path, connect=False)
+def disconnected(qapp, tmp_path):
+    h = Harness(tmp_path, connect=False)
+    yield h
+    h.close()
 
 
 @pytest.fixture
@@ -35,6 +39,8 @@ def fake() -> FakeStationGateway:
 
 
 def pytest_addoption(parser):
+    parser.addoption("--record-cassettes", action="store_true", default=False,
+                     help="record tests/cassettes again from the fake station over TCP (test_replay_cassettes.py)")
     group = parser.getgroup("chaos", "the seeded chaos runner (docs/CHAOS_TESTING.md)")
     group.addoption("--chaos-seed", type=int, default=None, help="replay one seed")
     group.addoption("--chaos-seeds", type=int, default=25, help="how many seeds to run, from 0")

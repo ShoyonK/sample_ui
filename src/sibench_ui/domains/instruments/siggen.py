@@ -8,12 +8,12 @@ from __future__ import annotations
 from typing import List, Optional
 
 from sibench_ui.core.instruments import siggen_action_name, siggen_op
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import DEFAULT_SIGGEN
 from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.domains.instruments.bench import InstrumentBench, InstrumentService
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.port import InstrumentsPort
 from sibench_ui.models.actions import Action
 from sibench_ui.models.instruments import SiggenSettings

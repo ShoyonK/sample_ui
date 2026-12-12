@@ -1,5 +1,5 @@
 import QtQuick 2.15
-import "../../theme"
+import BenchKit.Theme 1.0
 
 PrsCardForm {
     id: card

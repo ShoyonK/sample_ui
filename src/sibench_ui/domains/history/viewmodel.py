@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core import codegen
 from sibench_ui.domains.automation.recorder import ActionRecorder
-from sibench_ui.domains.history.service import READ, WRITE, HistoryEntry, HistoryLog
+from sibench_ui.domains.history.service import READ, WRITE, HistoryEntry, HistoryLog, code_ops, export_json
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.registers.service import RegisterService
+from bench_kit.call import Call
 from sibench_ui.models.dialogs import PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService, save_text
-from sibench_ui.shared.qt import pyqtProperty
+from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
 
 
 class HistoryViewModel(BaseViewModel):
@@ -95,16 +95,38 @@ class HistoryViewModel(BaseViewModel):
 
     @pyqtSlot()
     def runSelected(self) -> None:  # noqa: N802
+        """Runs the entries oldest first, each once the one before has finished, and stops at one that fails or is
+        cancelled. Started all at once, later writes went out before an earlier critical write's confirmation was
+        answered (or after it was refused), so the order the user recorded wasn't the order the chip saw."""
+        steps: List[Callable[[], Call]] = []
+        skipped: List[str] = []
         for entry in self._selected_entries():
             reg = self._catalog.register(entry.register)
             if reg is None:
+                skipped.append(f"{entry.register} isn't on it")
                 continue
             if entry.operation == READ:
-                self._registers.read(reg)
-            elif entry.field and (fdef := reg.field(entry.field)) is not None:
-                self._registers.write_field(reg, fdef, entry.value)
+                steps.append(lambda reg=reg: self._registers.read(reg))
+            elif entry.field:
+                fdef = reg.field(entry.field)
+                if fdef is None:   # never fall back to writing the field's value over the whole register
+                    skipped.append(f"{entry.register} has no field {entry.field}")
+                    continue
+                steps.append(lambda reg=reg, fdef=fdef, value=entry.value: self._registers.write_field(reg, fdef, value))
             else:
-                self._registers.write(reg, entry.value)
+                steps.append(lambda reg=reg, value=entry.value: self._registers.write(reg, value))
+        if skipped:   # said, not silently left out
+            self._interactions.toast("error", f"Skipped, this chip differs: {'; '.join(skipped)}")
+
+        def run(index: int) -> None:
+            if index < len(steps):
+                steps[index]().then(lambda _: run(index + 1), lambda _: stopped(index))
+
+        def stopped(index: int) -> None:
+            if index + 1 < len(steps):
+                self._interactions.toast("error", f"Stopped at entry {index + 1} of {len(steps)}; the rest weren't run")
+
+        run(0)
 
     @pyqtSlot()
     def createAction(self) -> None:  # noqa: N802
@@ -130,14 +152,8 @@ class HistoryViewModel(BaseViewModel):
         if not entries:
             self._interactions.toast("error", "Select the history entries to save")
             return
-        records = []
-        for e in entries:
-            record: Dict[str, Any] = {"register": e.register, "operation": e.operation.lower(), "value": e.value}
-            if e.operation == WRITE:
-                record["field"] = e.field
-            records.append(record)
         save_text(self._interactions, "Save history", "sibench_history.json", "JSON files (*.json)",
-                  lambda: json.dumps(records, indent=2), lambda path: f"Saved {len(records)} entries to {path}")
+                  lambda: export_json(entries), lambda path: f"Saved {len(entries)} entries to {path}")
 
     @pyqtSlot()
     def generateCode(self) -> None:  # noqa: N802
@@ -146,9 +162,7 @@ class HistoryViewModel(BaseViewModel):
         if not entries:
             self._interactions.toast("error", "History is empty")
             return
-        ops = [e.as_op() if e.operation == WRITE else {"type": "register_read", "register": e.register}
-               for e in entries]
-        self._interactions.show_code("Code from history", codegen.generate_from_ops(ops))
+        self._interactions.show_code("Code from history", codegen.generate_from_ops(code_ops(entries)))
 
     @pyqtSlot()
     def copyAll(self) -> None:  # noqa: N802

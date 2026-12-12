@@ -1,5 +1,8 @@
 """The whole app over the real wire: `sibench --backend fake-tcp` (docs/JSONRPC_MIGRATION.md section 5)."""
 
+import threading
+import time
+
 from pages import RegistersPage
 from sibench_ui.app.launch import build_app
 from sibench_ui.gateway.api.client import ApiStationGateway
@@ -21,5 +24,12 @@ def test_the_app_connects_and_reads_a_register_over_tcp(qapp, qtbot, tmp_path):
         page.wait_for(lambda: page.value_text().startswith("0x"))
         assert "over TCP" in app.container.state.backend_label
     finally:
-        app.shutdown()
-        gateway.close()
+        app.shutdown()   # closes the gateway, then stops the in-process station
+    deadline = time.monotonic() + 3   # its socket threads end once their sockets close
+    while _station_threads() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert _station_threads() == [], "the in-process station kept running after shutdown"
+
+
+def _station_threads():
+    return [t.name for t in threading.enumerate() if t.name.startswith("fake-station")]

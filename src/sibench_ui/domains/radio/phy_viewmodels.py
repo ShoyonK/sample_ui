@@ -20,8 +20,8 @@ from sibench_ui.gateway.errors import ApiError
 from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.models.station import LoadPhyResult
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.station import StationState
 
 PHY_FILE_FILTER = "PHY files (*.cfg *.json *.py);;All files (*)"
@@ -235,7 +235,8 @@ class WifiPhyViewModel(BaseViewModel):
 
     @pyqtProperty(str, notify=changed)
     def problems(self) -> str:
-        return " · ".join(list(self._input_errors.values()) + self._s.problems())
+        typed = list(self._input_errors.values()) if self._s.mode == "TX" else []   # both are TX fields
+        return " · ".join(typed + self._s.problems())
 
     @pyqtProperty(bool, notify=changed)
     def canApply(self) -> bool:  # noqa: N802

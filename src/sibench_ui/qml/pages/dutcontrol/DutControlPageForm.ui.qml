@@ -1,8 +1,9 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // The DUT control page, req 22 DUT Control API Explorer: the API tree with a filter on the left; the method's signature and
 // docstring, its parameter form (Execute, Add to Actions) and the results on the right.

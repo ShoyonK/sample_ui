@@ -64,6 +64,16 @@ def write_problem(address_text: str, value_text: str, size: int) -> str:
     return ""
 
 
+def write_problem_field(address_text: str, value_text: str, size: int) -> str:
+    """Which field write_problem() is about: "address" (bad, or the write crosses a word), "value", or ""."""
+    if not write_problem(address_text, value_text, size):
+        return ""
+    if address_problem(address_text):
+        return "address"
+    value = parse_number(value_text)
+    return "value" if value is None or value >= 1 << (8 * size) else "address"
+
+
 def aligned_range(address: int, size: int) -> Tuple[int, int]:
     """(start, length) of what the station actually reads."""
     start = address & ~3

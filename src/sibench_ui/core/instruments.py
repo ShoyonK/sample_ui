@@ -6,6 +6,8 @@ The generated scripts import from `packet_generator`, the station's packet gener
 
 from __future__ import annotations
 
+import math
+
 from typing import Any, Dict, Optional, Tuple
 
 from sibench_ui.core.ops import DEFAULT_SIGGEN
@@ -18,11 +20,13 @@ POWER_RANGE_DBM = (-150.0, 30.0)
 
 
 def parse_float(text: str) -> Optional[float]:
-    """The text as a float, or None when it isn't a number."""
+    """The text as a float, or None when it isn't a number. inf and nan aren't: JSON has no such numbers, so an
+    override such as MODE=INF was written to the settings file and sent as invalid JSON."""
     try:
-        return float(text.strip())
+        value = float(text.strip())
     except ValueError:
         return None
+    return value if math.isfinite(value) else None
 
 
 def _coerce(value: str) -> Any:
@@ -79,7 +83,7 @@ def siggen_problems(sg_type: str, frequency: str, power: str, overrides: str) ->
 def siggen_code(s: SiggenSettings, instrument_id: str = DEFAULT_SIGGEN) -> str:
     """Req 25 "Includes generated code for reproduction"."""
     return "\n".join([
-        f"sg_role = dut.instruments['{instrument_id}']  # the bench's signal generator role",
+        f"sg_role = dut.instruments[{instrument_id!r}]  # the bench's signal generator role",
         "config = {",
         f"    'Type': {s.sg_type!r},",
         f"    'InputConfigName': {s.input_config_name!r},",
@@ -107,7 +111,8 @@ def siggen_action_name(s: SiggenSettings) -> str:
 BLE_DEFAULTS = {"access_address": "0x8E89BED6", "crc_init": "0x555555", "whitening_init": 37, "preamble": "0xAA"}
 
 
-def _hex(text: str, bits: int) -> Optional[int]:
+def parse_hex(text: str, bits: int) -> Optional[int]:
+    """Hex text (0x optional) that fits in `bits`, or None."""
     t = text.strip().lower()
     t = t[2:] if t.startswith("0x") else t
     if not t or any(c not in "0123456789abcdef" for c in t):
@@ -119,16 +124,16 @@ def _hex(text: str, bits: int) -> Optional[int]:
 def ble_problems(access_address: str, crc_init: str, whitening: str, preamble: str) -> Dict[str, str]:
     """Validates the BLE packet form. Returns QML field name -> message for every invalid field."""
     errors: Dict[str, str] = {}
-    if _hex(access_address, 32) is None:
+    if parse_hex(access_address, 32) is None:
         errors["accessAddress"] = "A 32-bit hex value, like 0x8E89BED6"
-    if _hex(crc_init, 24) is None:
+    if parse_hex(crc_init, 24) is None:
         errors["crcInit"] = "A 24-bit hex value, like 0x555555"
     try:
         if not 0 <= int(whitening.strip()) <= 127:
             raise ValueError
     except ValueError:
         errors["whitening"] = "A whole number from 0 to 127"
-    if _hex(preamble, 8) is None:
+    if parse_hex(preamble, 8) is None:
         errors["preamble"] = "An 8-bit hex value, like 0xAA"
     return errors
 
@@ -137,7 +142,7 @@ def parse_ble(access_address: str, crc_init: str, whitening: str, preamble: str)
     """The packet the form describes, or None while any field is invalid."""
     if ble_problems(access_address, crc_init, whitening, preamble):
         return None
-    aa, crc, pre = _hex(access_address, 32), _hex(crc_init, 24), _hex(preamble, 8)
+    aa, crc, pre = parse_hex(access_address, 32), parse_hex(crc_init, 24), parse_hex(preamble, 8)
     assert aa is not None and crc is not None and pre is not None
     return BlePacket(aa, crc, int(whitening.strip()), pre)
 
@@ -207,7 +212,7 @@ def gfsk_code(g: GfskPacket, instrument_id: str = DEFAULT_SIGGEN) -> str:
         f"    bt={g.bt:g},",
         ")",
         "iq = modulator.modulate(payload)",
-        f"sg_role = dut.instruments['{instrument_id}']",
+        f"sg_role = dut.instruments[{instrument_id!r}]",
         f"sg_role.PlayIq(iq, frequency_hz={g.frequency_mhz * 1e6:.0f}, power_dbm={g.power_dbm:g})",
     ])
 

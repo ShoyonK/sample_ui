@@ -2,7 +2,7 @@
 
 The nav rail, the page host, pop-out windows and Ctrl+K page entries all read it. `source` is relative to
 qml/shell/, where the page loaders live. `window` is the page's own window size when the requirements give one
-(otherwise windows.py's default). A page's parts that open in their own window are in tools.py.
+(otherwise windows_viewmodel.py's default). A page's parts that open in their own window are in tools.py.
 """
 
 from __future__ import annotations

@@ -12,8 +12,8 @@ from sibench_ui.models.dialogs import Alert
 from sibench_ui.models.radio import Signal
 from sibench_ui.models.station import PrsRoute
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.station import StationState
 
 

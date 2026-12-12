@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 25 Signal Generator: role status, type / waveform / frequency / power / overrides, Apply configuration,
 // Load from instrument, Reload waveforms, Infinite and Single trigger, RF on/off, Add to Actions, code.
@@ -54,7 +54,7 @@ Card {
                 Text { text: "Waveform"; font.pixelSize: Theme.fontSm; color: Theme.textMuted }
                 RowLayout {
                     spacing: 6
-                    AppComboBox { id: waveformCombo; objectName: "sgWaveformCombo"; implicitHeight: 28; Layout.preferredWidth: 200 }
+                    AppComboBox { id: waveformCombo; objectName: "sgWaveformCombo"; accessibleName: "Waveform"; implicitHeight: 28; Layout.preferredWidth: 200 }
                     IconButton { id: reloadButton; objectName: "sgReloadButton"; iconName: "refresh"; tip: "Reload waveforms (rescan the instrument's files)" }
                     Text { id: waveformHint; text: ""; font.pixelSize: Theme.fontXs; color: Theme.warnFg; elide: Text.ElideRight; Layout.fillWidth: true }
                 }

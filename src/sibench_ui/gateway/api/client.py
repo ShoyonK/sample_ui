@@ -23,13 +23,14 @@ from typing import Any, Dict, List, Optional, Set
 from station_client.link import (CLOSED, CONNECTING, HEARTBEAT_S, HEARTBEAT_TIMEOUT_MS, IDLE, LOST, OPEN,
                                  RETRY_FIRST_S, RETRY_MAX_S, UNREACHABLE, WAITING, Link, LinkChange)
 from station_client.timers import Post
+from station_client.trace import WireTracer
 from station_protocol import jsonrpc
 from station_protocol.method import unwrap
-from sibench_ui.core.observable import Event
-from sibench_ui.gateway.call import Call
+from bench_kit.observable import Event
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import CLIENT, PROTOCOL
-from sibench_ui.gateway.scheduler import Scheduler
+from bench_kit.scheduler import Scheduler
 from sibench_ui.gateway.wire.bindings import BY_ATTR, Binding
 from sibench_ui.gateway.wire.codec import CodecError, decode, encode
 from sibench_ui.gateway.wire.events import decode_event
@@ -38,10 +39,11 @@ from sibench_ui.models.registers import PeripheralDef
 from sibench_ui.models.station import (ApiTree, CallLate, CapturePage, CaptureSpec, ChamberReading, ConnectResult,
                                      DutDisconnected, DutInfo, EcaSources, ExecResult, InvokeRes, LoadPhyResult,
                                      LogLine, MemoryBlock, MemoryWriteRes, NameInfo, PhySpec, ProbeResult, PrsRoute,
-                                     PrsSignalCatalog, ReadManyItem, RpcAddress, SiggenConfig, StationStatus,
-                                     StationTest, StatusChanged, WriteResult)
+                                     PrsSignalCatalog, ReadManyItem, RpcAddress, SiggenConfig, StationReconnected,
+                                     StationStatus, StationTest, StatusChanged, WriteResult)
 
 DEFAULT_TIMEOUT_S = 5.0
+PROBE_MARGIN_S = 2.0   # on top of a probe's own timeout: the station's time to answer once the DUT has
 
 __all__ = ["ApiStationGateway", "IDLE", "CONNECTING", "OPEN", "WAITING", "CLOSED"]
 
@@ -51,7 +53,9 @@ class ApiStationGateway:
 
     def __init__(self, host: str, port: int, scheduler: Scheduler, post: Post, clock: Any = time.time,
                  heartbeat_s: float = HEARTBEAT_S, heartbeat_timeout_ms: int = HEARTBEAT_TIMEOUT_MS,
-                 retry_first_s: float = RETRY_FIRST_S, retry_max_s: float = RETRY_MAX_S) -> None:
+                 retry_first_s: float = RETRY_FIRST_S, retry_max_s: float = RETRY_MAX_S,
+                 tracer: Optional[WireTracer] = None) -> None:
+        """tracer: records what crosses the wire (station_client/trace.py); close() closes it."""
         self.events = Event()
         self.timeout_s = DEFAULT_TIMEOUT_S
         self._clock = clock
@@ -59,7 +63,7 @@ class ApiStationGateway:
         self._connected: Set[int] = set()            # DUT positions the last status showed connected
         self._link = Link(host, port, scheduler, post, CLIENT, self._on_notification, self._on_change,
                           protocol=PROTOCOL, heartbeat_s=heartbeat_s, heartbeat_timeout_ms=heartbeat_timeout_ms,
-                          retry_first_s=retry_first_s, retry_max_s=retry_max_s)
+                          retry_first_s=retry_first_s, retry_max_s=retry_max_s, tracer=tracer)
 
     @property
     def host(self) -> str:
@@ -110,6 +114,10 @@ class ApiStationGateway:
             self._timed_out.clear()   # request ids start again on a new connection
             if change.reconnect:
                 self._log("success", f"Reconnected to the station at {self.address}")
+                self.events.emit(StationReconnected())
+            elif change.resync:
+                self._log("success", f"Connected to the station at {self.address}")
+            if change.resync:   # also a first open after the startup's status call failed while it was unreachable
                 self._refetch_status()
 
     def _log(self, level: str, text: str) -> None:
@@ -120,9 +128,14 @@ class ApiStationGateway:
 
     # ---- requests ----------------------------------------------------------------------------------------
 
-    def _call(self, attr: str, *args: Any) -> Call:
+    def _call(self, attr: str, *args: Any, timeout_s: Optional[float] = None) -> Call:
+        """timeout_s: for a call that says itself how long it may take (dut.probe); otherwise self.timeout_s."""
         method = BY_ATTR[attr]
-        params = {p.wire: encode(a) for p, a in zip(method.method.params, args)}
+        timeout_ms = int((self.timeout_s if timeout_s is None else max(self.timeout_s, timeout_s)) * 1000)
+        try:
+            params = {p.wire: encode(a) for p, a in zip(method.method.params, args)}
+        except CodecError as exc:   # a value with no JSON form: a failed call, not an exception in the caller
+            return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, f"Can't send {method.method.wire}: {exc}"))
         call: Call = Call()
 
         def done(raw: Any, error: Optional[ApiError]) -> None:
@@ -132,9 +145,9 @@ class ApiStationGateway:
                 self._note_timeout(method, error)
                 call.reject(error)
         if attr == "subscribe":
-            self._link.subscribe(params["topics"], int(self.timeout_s * 1000), done)
+            self._link.subscribe(params["topics"], timeout_ms, done)
         else:
-            self._link.request(method.method.wire, params, int(self.timeout_s * 1000), done)
+            self._link.request(method.method.wire, params, timeout_ms, done)
         return call.map(lambda raw: self._decode_result(method, raw))
 
     @staticmethod
@@ -210,7 +223,8 @@ class ApiStationGateway:
         return self._call("disconnect_dut", position)
 
     def probe(self, position: int, rpc: Optional[RpcAddress], timeout_s: float) -> Call[ProbeResult]:
-        return self._call("probe", position, rpc, timeout_s)
+        # the probe waits up to timeout_s for the DUT (up to 300 s): give the station that, plus time to answer
+        return self._call("probe", position, rpc, timeout_s, timeout_s=timeout_s + PROBE_MARGIN_S)
 
     def load_phy(self, position: int, phy: PhySpec) -> Call[LoadPhyResult]:
         return self._call("load_phy", position, phy)

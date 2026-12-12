@@ -300,6 +300,20 @@ def test_bad_input_blocks_read_and_write(harness):
     mem.setField("writeAddress", "0x20000002")
     mem.setField("writeValue", "0x1")
     assert not mem.canWrite and "inside one 4-byte word" in mem.errors["write"]   # DWord at offset 2
+    assert mem.errors["writeField"] == "address"            # the address to change, not the value
+
+
+def test_a_bad_write_value_marks_the_value_and_a_bad_address_the_address(harness):
+    """Found in review: the value field turned red for a bad write address too."""
+    mem = harness.shell.memory
+    mem.setField("writeAddress", "nope")
+    mem.setField("writeValue", "0x1")
+    assert mem.errors["writeField"] == "address"
+    mem.setField("writeAddress", "0x20000000")
+    mem.setField("writeValue", "zz")
+    assert mem.errors["writeField"] == "value"
+    mem.setField("writeValue", "0x1")
+    assert "writeField" not in mem.errors
 
 
 def test_flash_writes_are_refused_by_the_station(harness):
@@ -309,3 +323,50 @@ def test_flash_writes_are_refused_by_the_station(harness):
     harness.ix.answer_next(True)
     mem.write()
     assert "Flash can't be written" in harness.ix.toasts[-1][1]
+
+
+def test_a_late_session_ended_answer_from_the_old_dut_keeps_the_new_duts_session(harness):
+    """Found in review #5: a DUT 1 call that came back "no such session" after a switch dropped DUT 2's session,
+    which then leaked on the station and lost its variables."""
+    from bench_kit.call import Call
+    from sibench_ui.gateway.errors import ApiError, ErrorCode
+    from sibench_ui.gateway.fake.chip import build_chip
+    harness.fake.replace_dut(2, peripherals=build_chip())
+    harness.services.connection.connect(2)
+    harness.scheduler.run_pending()
+    session = harness.services.session
+    pending: Call = Call()
+    out = session.with_session(lambda sid: pending)          # on DUT 1
+    harness.scheduler.run_pending()
+    old = session.session_id
+    harness.state.set_position(2)
+    harness.scheduler.run_pending()
+    session.ensure()
+    harness.scheduler.run_pending()
+    new = session.session_id
+    assert new and new != old
+    errors = []
+    out.then(None, errors.append)
+    pending.reject(ApiError(ErrorCode.NOT_FOUND, "No such session", {"session_id": old}))
+    assert session.session_id == new
+    assert "Switched away from DUT 1" in errors[0].message
+
+
+def test_a_late_session_ended_answer_doesnt_run_the_code_on_a_board_connected_since(harness):
+    """Found in review #6: the retry opened a session on the new board in the same position and ran it there."""
+    from bench_kit.call import Call
+    from sibench_ui.gateway.errors import ApiError, ErrorCode
+    session = harness.services.session
+    pending: Call = Call()
+    out = session.with_session(lambda sid: pending)
+    harness.scheduler.run_pending()
+    old = session.session_id
+    harness.services.connection.connect(1)             # connected again: another board, maybe
+    harness.scheduler.run_pending()
+    opened = len(harness.fake.calls_to("advanced.console.open"))
+    errors = []
+    out.then(None, errors.append)
+    pending.reject(ApiError(ErrorCode.NOT_FOUND, "No such session", {"session_id": old}))
+    harness.scheduler.run_pending()
+    assert "connected again" in errors[0].message
+    assert len(harness.fake.calls_to("advanced.console.open")) == opened

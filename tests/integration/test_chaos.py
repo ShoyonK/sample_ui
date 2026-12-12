@@ -23,12 +23,6 @@ def log_texts(h):
     return [line.text for line in h.services.log.lines]
 
 
-def with_dut_2(h):
-    h.fake.connect_dut(2)
-    h.scheduler.run_pending()
-    return h
-
-
 # ---- the DUT drops mid-operation ------------------------------------------------------------------
 
 def test_dut_drop_mid_action_run(harness):
@@ -109,7 +103,7 @@ def test_dut_drop_mid_logger_recording(harness):
 # ---- switching DUT position mid-operation ---------------------------------------------------------
 
 def test_switching_dut_stops_the_watch_list_and_the_logger(harness):
-    with_dut_2(harness)
+    harness.connect_also(2)
     harness.shell.navigate("watch")
     harness.shell.watch.toggleLive()
     harness.shell.logger.toggleRecording()
@@ -121,7 +115,7 @@ def test_switching_dut_stops_the_watch_list_and_the_logger(harness):
 
 
 def test_switching_dut_stops_a_dump_instead_of_mixing_two_duts(harness):
-    with_dut_2(harness)
+    harness.connect_also(2)
     harness.fake.set_latency("registers.read", 50)
     harness.shell.dumps.dumpPeripheral("BUFC")
     harness.shell.dumpPicker.startPicked()
@@ -134,7 +128,7 @@ def test_switching_dut_stops_a_dump_instead_of_mixing_two_duts(harness):
 
 
 def test_switching_dut_stops_read_all(harness):
-    with_dut_2(harness)
+    harness.connect_also(2)
     harness.fake.set_latency("registers.read", 50)
     harness.services.read_all.start(harness.services.catalog.peripheral("BUFC"))
     harness.scheduler.advance(120)
@@ -145,7 +139,7 @@ def test_switching_dut_stops_read_all(harness):
 
 
 def test_a_read_that_returns_after_switching_dut_is_not_shown_as_the_new_duts(harness):
-    with_dut_2(harness)
+    harness.connect_also(2)
     reg = harness.register("BUFC.LPMODE")
     harness.services.registers.clear_cache()
     harness.fake.auto_resolve = False
@@ -157,7 +151,7 @@ def test_a_read_that_returns_after_switching_dut_is_not_shown_as_the_new_duts(ha
 
 
 def test_a_sequence_keeps_running_on_its_own_dut_after_switching(harness):
-    with_dut_2(harness)
+    harness.connect_also(2)
     seqs = harness.shell.sequences
     seqs.run()
     harness.scheduler.advance(500)
@@ -258,19 +252,21 @@ def test_events_for_an_unknown_activity_are_ignored(harness):
 
 
 def test_a_drop_on_the_dut_you_are_not_viewing_opens_its_recovery(harness):
-    with_dut_2(harness)
+    harness.connect_also(2)
     harness.fake.drop_dut(2)
     harness.scheduler.run_pending()
     assert harness.state.connected                         # still fine on DUT 1
     assert harness.shell.recovery.visible and harness.shell.recovery.position == 2
 
 
-@pytest.mark.xfail(strict=True, reason="open question 1 in docs/CHAOS_TESTING.md: no watchdog yet")
 def test_a_lost_finished_event_does_not_leave_the_page_running(harness):
+    """The station shows the DUT idle again, so the run is over: once the finish has had time to arrive and
+    hasn't, the page stops running and says the result was lost."""
     harness.fake.swallow_next(ActivityFinished)
     harness.shell.sequences.run()
-    harness.scheduler.run_pending()
+    harness.scheduler.run_pending()   # runs the grace timer too (the timing is in tests/unit/gateway/test_activities.py)
     assert not harness.shell.sequences.running
+    assert any("result never arrived" in text for text in log_texts(harness))
 
 
 # ---- closing the app ------------------------------------------------------------------------------

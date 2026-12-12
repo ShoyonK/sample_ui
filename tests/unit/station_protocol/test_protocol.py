@@ -156,3 +156,14 @@ def test_results_are_objects_and_empty_is_an_empty_object():
     with pytest.raises(ValidationFailed):
         read_result(BY_WIRE["registers.read"], 3)   # a bare value isn't a result
 
+
+
+@pytest.mark.parametrize("bad_id", [{}, [], True, 1.5])
+def test_a_reply_with_an_id_that_is_not_an_int_or_string_is_a_protocol_error(bad_id):
+    with pytest.raises(jsonrpc.ProtocolError):
+        jsonrpc.read_incoming({"jsonrpc": "2.0", "id": bad_id, "result": 1})
+
+
+def test_an_error_object_keeps_its_reason_even_if_data_has_one():
+    error = ApiError(ErrorCode.BUSY, "busy", {"reason": "not_found"})
+    assert jsonrpc.error_object(error)["data"]["reason"] == "busy"

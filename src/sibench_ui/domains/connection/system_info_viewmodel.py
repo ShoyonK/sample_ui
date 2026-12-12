@@ -11,8 +11,8 @@ from sibench_ui.domains.connection.system_info import SECTION_TITLES, copy_text,
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.models.station import DutInfo
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, copy_to_clipboard, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, copy_to_clipboard, qprop
 from sibench_ui.state.station import StationState
 
 
@@ -35,7 +35,7 @@ class SystemInfoViewModel(BaseViewModel):
         self._tab = 0
         self._status = ""
         self._busy = False
-        self._was_connected = state.connected
+        self._shown = state.session if state.connected else None   # the connection shown
         state.changed.connect(self._on_state)
         self.refresh()  # shows the "not connected" message when there's no DUT yet
 
@@ -53,13 +53,20 @@ class SystemInfoViewModel(BaseViewModel):
         return self._sections[self._tab]["rows"] if 0 <= self._tab < len(self._sections) else []
 
     def _on_state(self) -> None:
-        """Req 31: refresh whenever a DUT connects."""
-        connected = self._state.connected
-        if connected and not self._was_connected:
+        """Req 31: refresh whenever a DUT connects, or the user switches to another connected one. Keyed on the
+        connection, not the position: connecting again (another board in the same position) refreshes too."""
+        shown = self._state.session if self._state.connected else None
+        if shown is self._shown:
+            return
+        self._shown = shown
+        # The previous DUT's tables go first: they stayed on screen (and in Copy All) under the new DUT, and a
+        # read still out for it kept the page busy for good, since its answer is dropped as another DUT's
+        self._info = None
+        self._update(sections=[], busy=False)
+        if shown:
             self.refresh()
-        elif not connected and self._was_connected:
+        else:
             self._update(status=NOT_CONNECTED)
-        self._was_connected = connected
 
     @pyqtSlot()
     def refresh(self) -> None:
@@ -67,15 +74,24 @@ class SystemInfoViewModel(BaseViewModel):
             self._update(status=NOT_CONNECTED)
             return
         self._update(busy=True, status="Reading DUT information…")
+        position, session = self._state.position, self._state.session
+
+        def current() -> bool:
+            # Another DUT's, or a connection that has ended since (disconnected, or connected again): the tables
+            # came back over "not connected", or the previous board's over the new one's
+            return position == self._state.position and session is not None and session.active
 
         def ok(info: DutInfo) -> None:
+            if not current():   # its own refresh, if any, is on the way
+                return
             self._info = info
             data = [{"title": title, "rows": [{"key": k, "value": v} for k, v in rows]}
                     for title, rows in sections(info)]
-            self._update(sections=data, busy=False, status=f"DUT {self._state.position} · {info.chip} rev{info.revision}")
-            self.changed.emit()
+            self._update_always(sections=data, busy=False, status=f"DUT {self._state.position} · {info.chip} rev{info.revision}")
 
         def failed(error: ApiError) -> None:
+            if not current():
+                return
             self._update(busy=False, status=f"Couldn't read DUT information: {error.message}")
 
         self._connection.dut_info().then(ok, failed)

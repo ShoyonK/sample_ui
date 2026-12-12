@@ -52,7 +52,7 @@ Fault switches the fake has: `fail_next`, `time_out_next`, `set_latency`, `drop_
 | ✅ | **Saving can fail** (full disk, denied permission, file locked). | Fixed: `JsonStore.save` reports to the app, which shows "Couldn't save <file>: <reason>" and logs it; the change stays on screen and the next save tries again. Exports: every one already said "Couldn't…" except ECA Save CSV, fixed in phase 2. |
 | ✅ | **DUT drops mid-operation**: action runs, dumps, the radio diff, Read all registers, custom functions, memory reads, the data logger. | Tested: each stops, says why, and saves nothing partial (a dump says "Dump stopped … Nothing was saved"). No app changes were needed. |
 | ✅ | **An instrument drops mid-activity**: a chamber wait or an ECA capture. | Tested: both end with "… disconnected" (the ECA test already existed). |
-| 🟠 | **No watchdog.** If `activity.finished` never arrives, nothing notices. | The page shows Running forever; only Stop gets out. Waiting on open question 1; `test_a_lost_finished_event_does_not_leave_the_page_running` is marked as an expected failure until then. |
+| 🟡 | **A lost `activity.finished`.** | Fixed where the station says the run is over: once its status shows the DUT or instrument idle and the finish hasn't come 2 s later, the app ends the activity as interrupted and says its result never arrived (`gateway/activities.py`; this also covers a link drop, after which the status is fetched again). A run the station still shows running but that never reports again is open question 1. |
 
 ### 2. Timing and ordering
 
@@ -60,7 +60,7 @@ Fault switches the fake has: `fail_next`, `time_out_next`, `set_latency`, `drop_
 |---|---|
 | ✅ | **Switching DUT position mid-operation.** Found and fixed: a dump and Read all carried on reading from the new DUT and saved a mix of both; the watch list kept showing DUT 1's values. Now switching stops the watch list and logger (with a toast), stops a dump, radio diff or Read all ("stopped: you switched to DUT 2", nothing saved), clears cached values, ignores a read that returns from the old DUT, and loads the new DUT's register tree (each DUT can be a different chip; in the fake each position has its own registers). Sequences and test runs carry on on their own DUT. |
 | 🟡 | **Late replies**: after switching DUT and after leaving the page are tested. After a pop-out closed and after a reconnect are not yet. |
-| ✅ | **Odd events**: a duplicated `activity.finished` finishes once; events for an unknown activity are ignored; a drop on a DUT you aren't viewing opens its recovery dialog. A lost `activity.finished` is the watchdog gap above. |
+| ✅ | **Odd events**: a duplicated `activity.finished` finishes once; events for an unknown activity are ignored; a drop on a DUT you aren't viewing opens its recovery dialog. A lost `activity.finished` is covered above. |
 | ✅ | **Double clicks.** Found and fixed: a second Run on a sequence started a second run that the station refused, and the page lost track of the first; a second Run on an action failed with an error. Run is now ignored while a run is going. |
 
 ### 3. The station service itself
@@ -146,7 +146,8 @@ calls, timeouts, slow calls, duplicated events). Everything comes from one seed,
 - **Two variants**: against the ViewModels (fast: 500 seeds of 300 steps take about 2.5 minutes), and against the
   real window (`test_chaos_with_the_real_window`), where any QML warning fails it. The real-window variant skips
   the radio diff, because it opens Windows' own file dialog.
-- **Left out**: losing an `activity.finished` (the watchdog, open question 1).
+- **Faults** include losing an `activity.finished`; a run that never ends on the station is left out (open
+  question 1).
 - **How to run** (marked `chaos`, so the normal run leaves it out; a 60-step smoke run stays in the normal suite):
 
   ```
@@ -171,7 +172,7 @@ out, the settled checks alone missed it; with the every-step check it failed on 
 
 ## Open questions
 
-1. What should the app do with an activity that never finishes: a timeout per activity type, or only a visible
-   "no news for N seconds" hint?
+1. What should the app do with an activity the station still shows running but that never reports again: a timeout
+   per activity type, or only a visible "no news for N seconds" hint? (One the station shows idle is ended.)
 2. On closing the app mid-run, should it abort the activity, ask first, or leave it running on the station?
 3. Should two SiBench copies on one PC be prevented (a lock file), or allowed with a warning?

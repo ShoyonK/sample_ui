@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional, Union
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.models.registers import PeripheralDef, RegisterDef
 
 Selection = Union[RegisterDef, PeripheralDef, None]

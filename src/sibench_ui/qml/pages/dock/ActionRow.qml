@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
-import "../../components/selection.js" as Selection
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // One action: checkbox (enabled), type color bar, name, type chip, operation summary (req 13).
 Rectangle {
@@ -15,7 +15,7 @@ Rectangle {
 
     objectName: "actionRow_" + model.name
     width: ListView.view ? ListView.view.width : 600
-    height: 36
+    height: Math.max(36, Theme.px(36))
     color: model.selected ? Theme.infoBg : (hover.hovered ? Theme.surface2 : "transparent")
     Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -41,7 +41,7 @@ Rectangle {
         anchors.leftMargin: Theme.s1
         anchors.verticalCenter: parent.verticalCenter
         radius: 2
-        color: Theme.kindColor(model.kind)
+        color: SiTheme.kindColor(model.kind)
         visible: !row.registerOnly
     }
 
@@ -69,7 +69,7 @@ Rectangle {
         Chip {
             visible: !row.registerOnly
             text: model.kind.replace(/_/g, " ")
-            accent: Theme.kindColor(model.kind)
+            accent: SiTheme.kindColor(model.kind)
         }
         Text {
             text: model.opsText.split(" · ")[0]

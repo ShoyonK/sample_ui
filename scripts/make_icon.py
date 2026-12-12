@@ -21,14 +21,14 @@ def draw(size: int) -> QImage:
     path = QPainterPath()
     path.addRoundedRect(QRectF(0, 0, size, size), size * 0.22, size * 0.22)
     p.fillPath(path, QColor("#111111"))
-    # four "bit" cells along the bottom, the last two set, like the bit grid
+    # four "bit" cells along the bottom, all highlighted in SiBench red, like set bits in the bit grid
     cell, gap = size * 0.13, size * 0.05
     x0 = (size - (4 * cell + 3 * gap)) / 2
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#C92A2A"))
     for i in range(4):
         rect = QRectF(x0 + i * (cell + gap), size * 0.68, cell, cell)
-        p.setPen(QColor("#FFFFFF") if i < 2 else Qt.NoPen)
-        p.setBrush(QColor("#FFFFFF") if i >= 2 else Qt.NoBrush)
-        p.drawRoundedRect(rect, cell * 0.2, cell * 0.2)
+        p.drawRoundedRect(rect, cell * 0.22, cell * 0.22)
     font = QFont("Segoe UI", -1, QFont.Bold)
     font.setPixelSize(int(size * 0.48))
     p.setFont(font)
@@ -42,10 +42,12 @@ def main() -> None:
     app = QGuiApplication([])  # noqa: F841 (fonts need an application)
     png = ROOT / "src" / "sibench_ui" / "qml" / "assets" / "sibench.png"
     png.parent.mkdir(parents=True, exist_ok=True)
-    draw(256).save(str(png))
+    if not draw(256).save(str(png)):
+        raise SystemExit(f"failed to write {png}")
     ico = ROOT / "packaging" / "sibench.ico"
     ico.parent.mkdir(parents=True, exist_ok=True)
-    draw(256).scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation).save(str(ico), "ICO")
+    if not draw(256).scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation).save(str(ico), "ICO"):
+        raise SystemExit(f"failed to write {ico}")
     print("wrote", png, "and", ico)
 
 

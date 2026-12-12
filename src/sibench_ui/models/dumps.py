@@ -41,10 +41,18 @@ class RegisterDump:
     def from_dict(cls, data: Dict[str, Any]) -> "RegisterDump":
         """Reads to_dict()'s format (sessions). Raises ValueError/TypeError for a malformed record."""
         return cls(str(data.get("name") or "dump"),
-                            dt.datetime.fromisoformat(str(data.get("timestamp"))),
+                            parse_iso(str(data.get("timestamp"))),
                             str(data.get("description") or ""),
                             {k: _int(v) for k, v in (data.get("values") or {}).items()},
                             {k: _int(v) for k, v in (data.get("addresses") or {}).items()})
+
+
+def parse_iso(text: str) -> dt.datetime:
+    """datetime.fromisoformat, also taking a trailing "Z" (UTC), which Python 3.10's doesn't: a session whose
+    file came through a tool writing "Z" lost its dumps. Raises ValueError."""
+    if text[-1:] in ("Z", "z"):
+        text = text[:-1] + "+00:00"
+    return dt.datetime.fromisoformat(text)
 
 
 def _int(value: Any) -> int:

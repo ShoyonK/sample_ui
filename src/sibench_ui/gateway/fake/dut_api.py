@@ -101,9 +101,9 @@ class CommonSystem(_Module):
 class HostGpio(_Module):
     """GPIO on the host board."""
 
-    def SetPin(self, dut: Any, port: str, pin: int, value: bool) -> None:  # noqa: N802
+    def SetPin(self, port: str, pin: int, value: bool) -> None:  # noqa: N802
         """Drive a GPIO pin high or low. port is A to D."""
-        if port.upper() not in "ABCD" or not 0 <= pin <= 15:
+        if len(port) != 1 or port.upper() not in "ABCD" or not 0 <= pin <= 15:
             raise ValueError(f"No pin P{port}{pin}")
         self._dut.pins[f"P{port.upper()}{pin}"] = bool(value)
 

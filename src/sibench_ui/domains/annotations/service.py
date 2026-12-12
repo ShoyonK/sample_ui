@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 
 from sibench_ui.core import formula
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.stores.formats import read_favorites, read_formulas, write_favorites, write_formulas
 from sibench_ui.stores.json_store import JsonStore
 

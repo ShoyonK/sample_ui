@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Protocol
 
 from station_protocol import PROTOCOL_VERSION
-from sibench_ui.core.observable import Event
-from sibench_ui.gateway.call import Call
+from bench_kit.observable import Event
+from bench_kit.call import Call
 from sibench_ui.models.facts import InstrumentFacts
 from sibench_ui.models.registers import PeripheralDef
 from sibench_ui.models.station import (ApiTree, CapturePage, CaptureSpec, ChamberReading, ConnectResult, DutInfo,

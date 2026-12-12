@@ -11,6 +11,7 @@ to <name>.bak first, so the next save can't lose what was skipped.
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import json
 import logging
 import os
@@ -60,7 +61,9 @@ class JsonStore:
         if not self.path.exists():
             return copy.deepcopy(self._default)
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            # utf-8-sig, not utf-8: Notepad and PowerShell's Set-Content save UTF-8 with a byte-order mark, which
+            # plain utf-8 keeps as a character json can't read. A hand-edited file then loaded as all defaults.
+            raw = json.loads(self.path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
             self.problems = [Problem(self.path.name, "", f"couldn't read the file ({exc}); using defaults")]
             self._backup()
@@ -78,10 +81,16 @@ class JsonStore:
         return clean
 
     def _backup(self) -> None:
-        """Keeps the file as it was before anything skipped from it can be overwritten by a save."""
+        """Keeps the file as it was before anything skipped from it can be overwritten by a save.
+
+        An existing <name>.bak with other contents is never overwritten: it may hold what an earlier load skipped,
+        saved over since. This copy then gets the time in its name (<name>.<YYYYmmdd_HHMMSS>.bak)."""
         backup = self.path.with_name(self.path.name + ".bak")
         try:
-            backup.write_bytes(self.path.read_bytes())
+            data = self.path.read_bytes()
+            if backup.exists() and backup.read_bytes() != data:
+                backup = self.path.with_name(f"{self.path.name}.{dt.datetime.now():%Y%m%d_%H%M%S}.bak")
+            backup.write_bytes(data)
         except OSError as exc:
             log.warning("Couldn't back up %s (%s)", self.path, exc)
 

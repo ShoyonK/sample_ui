@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 from typing import List, Optional, Set, Tuple
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.station_tests.service import StationTestService, TestResult, TestRun
-from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, DictListModel, clock_text, qprop
+from sibench_ui.shared.interactions import InteractionService, save_file
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, clock_text, qprop
+from sibench_ui.shared.console_model import ConsoleModel
 from sibench_ui.state.station import StationState
 
 
@@ -47,6 +47,7 @@ class StationTestsViewModel(BaseViewModel):
         self._can_run = False
         self._output_title = "Output"
         self._empty_text = ""
+        self._load_failed = False
         tests.changed.connect(self._rebuild)
         tests.progress.connect(self._rebuild)
         state.changed.connect(self._rebuild)
@@ -64,6 +65,7 @@ class StationTestsViewModel(BaseViewModel):
     selectedResult = qprop(int, "_selected_result", changed)
     outputTitle = qprop(str, "_output_title", changed)
     emptyText = qprop(str, "_empty_text", changed)
+    loadFailed = qprop(bool, "_load_failed", changed)    # offers Retry
 
     @pyqtProperty(QObject, constant=True)
     def catalogue(self) -> DictListModel:
@@ -79,9 +81,13 @@ class StationTestsViewModel(BaseViewModel):
 
     @pyqtSlot()
     def ensureLoaded(self) -> None:  # noqa: N802
-        """The page calls this when it first shows."""
+        """The page calls this when it shows: lists the tests unless they're listed already."""
         if not self._tests.loaded:
             self._tests.load()
+
+    @pyqtSlot()
+    def reload(self) -> None:
+        self._tests.load()
 
     @pyqtSlot(int)
     def toggle(self, row: int) -> None:
@@ -111,17 +117,9 @@ class StationTestsViewModel(BaseViewModel):
         if run is None:
             return
 
-        def chosen(path: Optional[str]) -> None:
-            if not path:
-                return
-            try:
-                self._tests.export(Path(path))
-                self._interactions.toast("success", f"Saved results to {path}")
-            except OSError as exc:
-                self._interactions.toast("error", f"Couldn't save: {exc}")
-
         suggested = time.strftime("sibench_tests_%Y%m%d_%H%M%S.json", time.localtime(run.started))
-        self._interactions.choose_save_file("Export test results", suggested, "JSON files (*.json)").then(chosen)
+        save_file(self._interactions, "Export test results", suggested, "JSON files (*.json)", self._tests.export,
+                  lambda path: f"Saved results to {path}")
 
     def _rebuild(self) -> None:
         self._catalogue.set_items([{"id": t.id, "name": t.name, "checked": t.id in self._checked}
@@ -142,7 +140,8 @@ class StationTestsViewModel(BaseViewModel):
                      elapsed_text=_minutes(self._tests.elapsed_s()) if run is not None else "",
                      checked_count=len(self._checked),
                      can_run=bool(self._checked) and not running and self._state.can("tests.run"),
-                     empty_text=self._empty_message())
+                     empty_text=self._empty_message(),
+                     load_failed=bool(self._tests.load_error) and not self._tests.loading)
 
         shown = results[self._selected_result] if self._selected_result >= 0 else None
         self._update(output_title=f"Output · {shown.test.name}" if shown else "Output")
@@ -164,8 +163,10 @@ class StationTestsViewModel(BaseViewModel):
 
     def _empty_message(self) -> str:
         """Why the test list is empty, if it is."""
-        if not self._tests.loaded:
-            return ""
+        if self._tests.loading:
+            return "Listing the tests…" if not self._tests.tests else ""
         if self._tests.load_error:
             return f"Couldn't list the tests: {self._tests.load_error}"
+        if not self._tests.loaded:
+            return ""
         return "" if self._tests.tests else "No tests to run"

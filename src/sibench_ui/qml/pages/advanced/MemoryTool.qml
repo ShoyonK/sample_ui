@@ -31,9 +31,10 @@ MemoryToolForm {
     emptyState.body: vm.emptyText
     writeAddressField.text: vm.writeAddress
     writeAddressField.onTextEdited: vm.setField("writeAddress", writeAddressField.text)
+    writeAddressField.invalid: vm.errors.writeField === "address"   // bad, or the write crosses a word
     writeValueField.text: vm.writeValue
     writeValueField.onTextEdited: vm.setField("writeValue", writeValueField.text)
-    writeValueField.invalid: !!vm.errors.write
+    writeValueField.invalid: vm.errors.writeField === "value"
     writeSizeControl.model: vm.writeSizes
     writeSizeControl.currentIndex: vm.writeSizeIndex
     writeSizeControl.onActivated: vm.setWriteSize(index)

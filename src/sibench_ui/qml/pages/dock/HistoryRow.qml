@@ -1,9 +1,9 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
-import "../../components/selection.js" as Selection
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // Click selects; Ctrl+click toggles; Shift+click selects a range (req 9). Right-click: Save selected.
 Rectangle {
@@ -13,7 +13,7 @@ Rectangle {
 
     objectName: "historyRow_" + index
     width: ListView.view ? ListView.view.width : 600
-    height: 34
+    height: Math.max(34, Theme.px(34))
     color: Theme.rowColor(model.selected, area.containsMouse)
 
     MouseArea {
@@ -50,13 +50,13 @@ Rectangle {
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
-            Layout.preferredWidth: 64
+            Layout.minimumWidth: Math.max(64, Theme.px(66))
         }
         // req 9 colors: READ blue, register WRITE green, field WRITE yellow
         Chip {
             text: model.operation
             tone: model.kind === "field_write" ? "warn" : model.kind === "write" ? "ok" : "info"
-            Layout.preferredWidth: 54
+            Layout.minimumWidth: Math.max(54, Theme.px(54))
         }
         Text {
             text: model.target

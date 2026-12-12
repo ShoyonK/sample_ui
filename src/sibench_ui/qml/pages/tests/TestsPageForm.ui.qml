@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 33 Test Execution: test selection on the left; progress, results, output and the Run / Stop /
 // Export Results buttons on the right.
@@ -14,6 +14,7 @@ RowLayout {
 
     property alias testList: testList
     property alias listMessage: listMessage
+    property alias retryButton: retryButton
     property alias statusChip: statusChip
     property alias runButton: runButton
     property alias stopButton: stopButton
@@ -49,16 +50,28 @@ RowLayout {
                     ScrollBar.vertical: AppScrollBar {}
                     delegate: TestListRow {}
                 }
-                Text {
-                    id: listMessage
-                    objectName: "testListMessage"
+                Column {
                     anchors.centerIn: parent
                     width: parent.width - 2 * Theme.s4
-                    text: "No tests to run"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: Theme.fontSm
-                    color: Theme.textMuted
+                    spacing: Theme.s3
+                    Text {
+                        id: listMessage
+                        objectName: "testListMessage"
+                        width: parent.width
+                        text: "No tests to run"
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: Theme.fontSm
+                        color: Theme.textMuted
+                    }
+                    AppButton {
+                        id: retryButton
+                        objectName: "retryTestListButton"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Retry"
+                        iconName: "refresh"
+                        small: true
+                    }
                 }
             }
         }

@@ -10,7 +10,7 @@ harness is another. They all speak this one API.
 | `src/station_protocol/` | The contract as code: framing, envelope, error codes, validation, and one module per method group (parameters with ranges, result, `requires`, types, events) | Normative; the two files below are generated from it |
 | [STATION_API_REFERENCE.md](STATION_API_REFERENCE.md) | Every method's exact parameters, result and real example JSON; events; types | Normative, generated from code |
 | [station_api.schema.json](station_api.schema.json) | The same shapes as JSON Schema 2020-12 | Normative, generated from code |
-| `src/station_client/` | A client any tool can use: the connection, reconnecting, the heartbeat | Reference client |
+| `src/station_client/` | A client any tool can use: the connection, reconnecting, the heartbeat; `SyncClient` for scripts with blocking calls | Reference client |
 | `tests/contract/` | The conformance suite: drives a station through `station_client` and checks every reply and event against `station_protocol` | Conformance |
 | `src/sibench_ui/gateway/fake/` | The fake station: a working implementation of this spec, in memory | Reference behaviour, except what it doesn't model (below) |
 | [API_DESIGN.md](API_DESIGN.md) | Revision 2 of the design, with the reasoning behind it | Background; this file wins |
@@ -468,3 +468,44 @@ Where this spec departs from [API_DESIGN.md](API_DESIGN.md) revision 2, and why.
    not SiBench's `dut.connect`, and SiBench doesn't call it. Its methods are to be designed with that tool.
 8. **`tests` and the debug harness:** SiBench's `tests.list` / `tests.run` and the harness's test discovery and
    runs should become one set of methods in `tests`. Settle together with item 2.
+
+   Items 2, 7 and 8 have a proposal under review: [HARNESS_API.md](HARNESS_API.md), the one API for every harness UI
+   (Debug Harness, characterization harness, SiBench's Tests page), as protocol 3.
+9. **Wait or `busy`.** Section 6 says a call that can't get its lock fails with `busy` at once and doesn't wait.
+   One proposal has the service wait instead: short calls on a position or instrument would run in arrival order,
+   and only an activity would make them fail. Waiting means fewer `busy` errors for the GUI's own overlapping calls
+   (a watch poll and a write). But a call the user has given up on can still run later, and the proposal must
+   say whether time spent waiting counts against `_meta.timeout_ms` and what `call.late` reports for a call
+   that never started. The same proposal also answers calls made during an activity with `busy` and
+   `data.activity_id`. Section 7's rule stays: those calls get `wrong_state` from the `activity` fact.
+   Changing either one is a contract change.
+10. **The locks of a run whose ops drive instruments.** An `automation.seq.run` belongs to its position
+    (section 7), but three of its ops (section 11) drive bench instruments: `rf_switch` sets the RF switch,
+    `signal_generator` sets the generator named by its `instrument_id`, and `gfsk_packet` runs generated Python
+    that drives the signal generator but names no instrument. Still to settle:
+    - Does the run hold those instruments' locks? For the whole run, taken in a fixed order (by name) before it
+      starts, so two runs can't deadlock? Or only during each op?
+    - How does the service know which generator a `gfsk_packet` op drives (a new `instrument_id` field)?
+    - What does another client's call to that instrument get meanwhile (`busy` with which id)?
+    - Does an instrument's `activity` show the run?
+11. **Calls that never wait for hardware.** Section 4 keeps `sys.hello` lock-free (it is the heartbeat).
+    `activity.abort` needs the same rule, because its whole purpose is to reach a running activity. It must
+    never take the position's or the instrument's lock, and never wait behind a hardware call. The service may
+    have to answer it while that position's hardware is busy. State that here, and say whether `sys.status` and
+    `sys.subscribe` are lock-free too.
+12. **Other tools' own methods and standalone servers.** Today a tool's group is one more module in
+    `station_protocol` (top of this file), and the contract changes only there. A coworker's proposal goes further:
+    - A tool could run its own small server with only some groups (its own and, say, `dut`), and the full station
+      would load groups that other repositories install, found at start-up.
+    - `sys.hello` would list the groups served, as a new result field (clients ignore unknown fields, so this
+      doesn't break them).
+    - The basics every tool needs (framing, the envelope, error codes, validation) would be a package of their
+      own, apart from the station's groups.
+
+    The cost is that methods defined outside `station_protocol` aren't in the generated reference, the JSON
+    Schema or the conformance suite. Two tools could also pick the same method name. To decide with the station
+    owner:
+    - whether groups may live outside `station_protocol`, and if so, how they are documented and tested and how
+      names are kept apart;
+    - how their calls share the position and instrument locks;
+    - whether that split of the basics is worth it.

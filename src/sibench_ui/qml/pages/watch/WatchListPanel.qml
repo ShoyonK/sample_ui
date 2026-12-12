@@ -4,12 +4,14 @@ WatchListPanelForm {
     id: panel
     readonly property var vm: app.watch
     property bool inWindow: false
+    widestValue: vm.widestValue
+    largeDensity: vm.large
 
-    intervalField.text: vm.intervalText
+    intervalField.value: vm.intervalText   // `value`, not `text`: each poll would reset what's being typed
     // Applies on Enter or when focus leaves; a rejected value snaps back to the current rate.
     intervalField.onEditingFinished: {
         vm.setIntervalText(intervalField.text)
-        intervalField.text = Qt.binding(function () { return vm.intervalText })
+        intervalField.takeValue()
     }
     // one control for one state: the lit segment is the current state, clicking the other switches
     liveToggle.currentIndex: vm.live ? 0 : 1
@@ -28,7 +30,8 @@ WatchListPanelForm {
     emptyState.visible: list.count === 0
     list.model: vm.model
     list.delegate: WatchRow {
-        columns: panel.columns
+        columnWidths: panel.columnWidths
+        rowWidth: panel.rowWidth
         large: vm.large
         onRemoveRequested: vm.remove(index)
         onClicked: vm.select(index, mode)

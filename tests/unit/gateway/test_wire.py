@@ -172,15 +172,28 @@ def _protocol_types():
 
 
 APP_MODULES = (app_station, facts, radio, app_registers)
+# Protocol types the app reads straight into something else, so has no model of the same name. Listed rather than
+# skipped, so a protocol type added without its app model fails here instead of passing unchecked.
+PROTOCOL_ONLY: frozenset = frozenset()
+
+
+def _app_model(name: str):
+    return next((getattr(m, name) for m in APP_MODULES if isinstance(getattr(m, name, None), type)), None)
+
+
+def test_every_protocol_type_has_an_app_model_or_is_listed_as_protocol_only():
+    missing = {name for name, _ in _protocol_types() if _app_model(name) is None}
+    assert missing == set(PROTOCOL_ONLY)
 
 
 @pytest.mark.parametrize("name, wire", list(_protocol_types()), ids=lambda v: v if isinstance(v, str) else "")
 def test_every_app_model_of_a_protocol_type_has_its_fields_and_defaults(name, wire):
     """The app decodes station data into its own dataclasses (models/); one with a protocol type's name must have
     exactly its fields (and defaults, and enum values), or replies would be read wrong."""
-    app = next((getattr(m, name) for m in APP_MODULES if isinstance(getattr(m, name, None), type)), None)
-    if app is None:
-        pytest.skip(f"the app has no model called {name}")
+    if name in PROTOCOL_ONLY:
+        return
+    app = _app_model(name)
+    assert app is not None, f"the app has no model called {name}; add one, or list it in PROTOCOL_ONLY"
     if issubclass(wire, enum.Enum):
         assert {e.value for e in app} == {e.value for e in wire}
         return

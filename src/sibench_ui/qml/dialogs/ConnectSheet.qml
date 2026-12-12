@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import "../theme"
+import BenchKit.Theme 1.0
 
 Drawer {
     id: sheet
@@ -9,11 +9,17 @@ Drawer {
 
     edge: Qt.RightEdge
     width: 420
-    height: parent ? parent.height - 74 : 800
-    y: 48
+    y: Math.max(28, Theme.px(28)) + Math.max(48, Theme.px(48))
+    height: parent ? parent.height - y - Math.max(26, Theme.px(26)) : 800
     modal: false
     interactive: false
-    visible: vm.sheetOpen
+    // Non-modal so the app stays usable beside it: a click elsewhere doesn't close it, Escape does. However it
+    // closes, the ViewModel hears of it, or the next Connection click would find it "already open".
+    closePolicy: Popup.CloseOnEscape
+    readonly property bool shown: vm.sheetOpen
+    onShownChanged: shown ? open() : close()
+    Component.onCompleted: if (shown) open()
+    onClosed: if (vm.sheetOpen) vm.closeSheet()
     background: Item {}
 
     contentItem: ConnectSheetForm {

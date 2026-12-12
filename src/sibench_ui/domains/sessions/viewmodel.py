@@ -8,16 +8,17 @@ from typing import Any, Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.naming import count
-from sibench_ui.domains.sessions.service import SessionService
+from sibench_ui.domains.sessions.service import SessionInfo, SessionService, size
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
+from sibench_ui.models.dumps import parse_iso
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 
 
 def _when(iso: str) -> str:
     try:
-        return dt.datetime.fromisoformat(iso).strftime("%Y-%m-%d %H:%M")
+        return parse_iso(iso).strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return iso or "—"
 
@@ -44,7 +45,9 @@ class SessionsViewModel(BaseViewModel):
         self._selected = ""
         self._preview: List[Dict[str, str]] = []
         self._autosave_text = ""
-        service.changed.connect(self._rebuild)
+        self._sessions: List[SessionInfo] = []
+        self._seen_autosave = service.last_autosave
+        service.changed.connect(self._on_saved)
         self._rebuild()
 
     browserOpen = qprop(bool, "_browser_open", changed)
@@ -56,34 +59,45 @@ class SessionsViewModel(BaseViewModel):
     def model(self) -> DictListModel:
         return self._model
 
+    def _on_saved(self) -> None:
+        """A save, delete or autosave. The autosave file isn't one of the listed sessions, so an autosave only
+        changes the "Auto-saved at" text: the session files aren't read again every 5 minutes for it."""
+        autosaved = self._service.last_autosave != self._seen_autosave
+        self._seen_autosave = self._service.last_autosave
+        self._show() if autosaved else self._rebuild()
+
     def _rebuild(self) -> None:
-        sessions = self._service.list()
+        """Reads the session files again (each one is parsed) and shows them."""
+        self._sessions = self._service.list()
+        self._show()
+
+    def _show(self) -> None:
+        sessions = self._sessions
         names = [s.name for s in sessions]
         if self._selected not in names:
             self._selected = names[0] if names else ""
         self._model.set_items([{"name": s.name, "modified": _when(s.modified), "summary": s.summary,
                                 "selected": s.name == self._selected} for s in sessions])
         last = self._service.last_autosave
-        self._update(autosave_text=f"Auto-saved at {last:%H:%M}" if last else "Auto-saves every 5 minutes",
+        self._update_always(autosave_text=f"Auto-saved at {last:%H:%M}" if last else "Auto-saves every 5 minutes",
                      preview=self._preview_rows(self._selected))
-        self.changed.emit()
 
     def _preview_rows(self, name: str) -> List[Dict[str, str]]:
         if not name:
             return []
         data: Dict[str, Any] = self._service.preview(name)
-        favorites = data.get("favorites") or []
-        actions = list((data.get("actions") or {}).keys())
+        favorites = [str(f) for f in data.get("favorites") or []] if isinstance(data.get("favorites"), list) else []
+        actions = list(data["actions"]) if isinstance(data.get("actions"), dict) else []
         return [
             {"key": "Name", "value": str(data.get("session_name", name))},
             {"key": "Created", "value": _when(str(data.get("created", "")))},
             {"key": "Modified", "value": _when(str(data.get("modified", "")))},
             {"key": "Actions", "value": _listing(actions)},
             {"key": "Favorites", "value": _listing(favorites)},
-            {"key": "Notes", "value": str(len(data.get("field_notes") or {}))},
-            {"key": "Formulas", "value": str(len(data.get("formulas") or []))},
-            {"key": "History", "value": count(len(data.get("history") or []), "entry", "entries")},
-            {"key": "Dumps", "value": str(len(data.get("dumps") or []))},
+            {"key": "Notes", "value": str(size(data.get("field_notes")))},
+            {"key": "Formulas", "value": str(size(data.get("formulas")))},
+            {"key": "History", "value": count(size(data.get("history")), "entry", "entries")},
+            {"key": "Dumps", "value": str(size(data.get("dumps")))},
         ]
 
     # ---- Save Session ----------------------------------------------------------------------------
@@ -136,7 +150,7 @@ class SessionsViewModel(BaseViewModel):
         name = self._model.get(row).get("name")
         if name:
             self._selected = name
-            self._rebuild()
+            self._show()   # only the selection moved: no need to read every session again
 
     @pyqtSlot()
     def loadSelected(self) -> None:  # noqa: N802
@@ -155,6 +169,9 @@ class SessionsViewModel(BaseViewModel):
             except ValueError as exc:
                 self._interactions.toast("error", str(exc))
                 return
+            except OSError as exc:   # a settings file it writes back is locked or read-only
+                self._interactions.toast("error", f"Couldn't load session {name}: {exc}")
+                return
             self._update(browser_open=False)
             skipped = self._service.last_problems
             if skipped:
@@ -172,4 +189,12 @@ class SessionsViewModel(BaseViewModel):
             return
         request = ConfirmRequest(f"Delete session {name}?", "The session file is removed. You can't undo it.",
                                  confirm_text="Delete", tone="danger")
-        self._interactions.confirm(request).then(lambda a: self._service.delete(name) if a.accepted else None)
+        def answered(answer: ConfirmAnswer) -> None:
+            if not answer.accepted:
+                return
+            try:
+                self._service.delete(name)
+            except OSError as exc:   # open in another program, or read-only
+                self._interactions.toast("error", f"Couldn't delete session {name}: {exc}")
+
+        self._interactions.confirm(request).then(answered)

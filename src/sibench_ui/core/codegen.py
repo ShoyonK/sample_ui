@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set
 
-from sibench_ui.core.ops import code_lines, op_kind
+from sibench_ui.core.ops import code_lines, comment_text, op_kind
 from sibench_ui.models.actions import Action
 
 Lookup = Callable[[str], Optional[Action]]   # action name -> the action, for expanding sequences
@@ -64,17 +64,17 @@ def _action_lines(action: Action, functions: Mapping[str, str], lookup: Optional
 
 def _sequence_lines(op: Dict[str, Any], functions: Mapping[str, str], lookup: Lookup, seen: Set[str]) -> List[str]:
     """The same actions a run of this sequence sends, skipped ones as comments."""
-    lines = [f"# Sequence: {op.get('sequence_name', '')}"]
+    lines = [f"# Sequence: {comment_text(op.get('sequence_name', ''))}"]
     for name in op.get("action_names") or []:
         inner = lookup(name)
         if inner is None:
-            lines.append(f"# {name}: not found, skipped")
+            lines.append(f"# {comment_text(name)}: not found, skipped")
         elif not inner.enabled:
-            lines.append(f"# {name}: disabled, skipped")
+            lines.append(f"# {comment_text(name)}: disabled, skipped")
         elif name in seen:
-            lines.append(f"# {name}: already part of this sequence, skipped")
+            lines.append(f"# {comment_text(name)}: already part of this sequence, skipped")
         else:
-            lines.append(f"# Action: {name}")
+            lines.append(f"# Action: {comment_text(name)}")
             lines.extend(_action_lines(inner, functions, lookup, seen))
     return lines
 
@@ -94,14 +94,14 @@ def generate(actions: Iterable[Action], custom_functions: Optional[Mapping[str, 
         The whole script as text.
     """
     functions = custom_functions or {}
-    blocks = [[f"# Action: {action.name}"] + _action_lines(action, functions, lookup, set()) for action in actions]
+    blocks = [[f"# Action: {comment_text(action.name)}"] + _action_lines(action, functions, lookup, set()) for action in actions]
     return _script(blocks, "Actions", now)
 
 
 def generate_from_ops(ops: Iterable[Dict[str, Any]], title: str = "Operation history",
                       now: Optional[dt.datetime] = None) -> str:
     """Req 16: "generate Python code from action history"."""
-    lines = [f"# {title}"]
+    lines = [f"# {comment_text(title)}"]
     for op in ops:
         lines.extend(code_lines(op, {}))
     return _script([lines], "History", now)

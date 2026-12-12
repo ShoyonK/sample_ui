@@ -10,8 +10,8 @@ from sibench_ui.core import formula
 from sibench_ui.domains.annotations.service import AnnotationService
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 
 TEST_X = 100
 EXAMPLES = [

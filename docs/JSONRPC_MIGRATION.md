@@ -224,7 +224,7 @@ recovery it shows for a dropped DUT. Reconnecting to the station is left for a l
 
 ## 9. Keeping the link up
 
-What the client and the fake server do so the link survives real use. Tests: `tests/contract/test_link.py`.
+What the client and the fake server do so the link survives real use. Tests: `tests/unit/station_client/test_link.py` (first written as `tests/contract/test_link.py`).
 
 **Client (`ApiStationGateway`)**
 

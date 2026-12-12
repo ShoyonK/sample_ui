@@ -14,12 +14,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sibench_ui.core.actions import main_kind, summarize_ops
 from sibench_ui.core.naming import unique_name
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import WireError
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import AutomationPort
 from sibench_ui.models.station import ActivityFinished, ActivityProgress
@@ -60,6 +60,7 @@ class SequenceRun:
     running: bool = False
     message: str = ""
     ok: Optional[bool] = None
+    abort_requested: bool = False   # Abort pressed before the start reply gave the run its activity id
 
 
 class SequenceService:
@@ -118,11 +119,13 @@ class SequenceService:
         new = new.strip()
         if old not in self.sequences or not new or new == old:
             return old
+        self._refuse_while_running(old, "renamed")
         if new in self.sequences:
             raise ValueError(f"A sequence named {new} already exists")
         self.sequences = OrderedDict((new if n == old else n, steps) for n, steps in self.sequences.items())
         if old in self._records:
             self._records[new] = self._records.pop(old)
+        self._edited(old)
         self._save()
         return new
 
@@ -130,6 +133,7 @@ class SequenceService:
         """Appends actions to a sequence (req 14: from the Actions panel or the Add action picker)."""
         if name in self.sequences:
             self.sequences[name].extend(action_names)
+            self._edited(name)
             self._save()
 
     def to_action(self, name: str) -> str:
@@ -138,7 +142,10 @@ class SequenceService:
         return self._actions.add(name, [op]).name
 
     def delete(self, name: str) -> None:
+        """Raises ValueError while that sequence is running."""
+        self._refuse_while_running(name, "deleted")
         self.sequences.pop(name, None)
+        self._edited(name)
         self._save()
 
     def move_step(self, name: str, index: int, delta: int) -> None:
@@ -147,12 +154,14 @@ class SequenceService:
             return
         j = max(0, min(len(steps) - 1, index + delta))
         steps[index], steps[j] = steps[j], steps[index]
+        self._edited(name)
         self._save()
 
     def remove_step(self, name: str, index: int) -> None:
         steps = self.sequences.get(name)
         if steps and 0 <= index < len(steps):
             steps.pop(index)
+            self._edited(name)
             self._save()
 
     # ---- running ---------------------------------------------------------------------------------
@@ -206,11 +215,14 @@ class SequenceService:
 
         self.current = SequenceRun(name, steps, running=True, message="Starting…")
         self.progress.emit()
+        position = self._state.position
 
         def started(activity_id: str) -> None:
             if self.current:
                 self.current.activity_id = activity_id
-                self._activities.follow(activity_id, self._progress, self._finished)
+                self._activities.follow(activity_id, self._progress, self._finished, position=position)
+                if self.current.abort_requested:   # the user pressed Abort while this reply was on its way
+                    self._gateway.abort_activity(activity_id)
 
         def failed(error: ApiError) -> None:
             if self.current:
@@ -219,13 +231,20 @@ class SequenceService:
             self._errors.present(error, f"Run {name}")
             self.progress.emit()
 
-        return self._gateway.run_sequence(self._state.position, ops, True).then(started, failed)
+        return self._gateway.run_sequence(position, ops, True).then(started, failed)
 
     def abort(self) -> None:
-        if self.current and self.current.activity_id and self.current.running:
-            self.current.message = "Aborting…"
-            self._gateway.abort_activity(self.current.activity_id)
-            self.progress.emit()
+        """Aborts the running sequence. Before the station has given it an id, the abort is remembered and sent as
+        soon as it does (it was dropped before)."""
+        run = self.current
+        if run is None or not run.running:
+            return
+        run.message = "Aborting…"
+        if run.activity_id:
+            self._gateway.abort_activity(run.activity_id)
+        else:
+            run.abort_requested = True
+        self.progress.emit()
 
     def generate_code(self, name: str) -> str:
         enabled = [n for n in self.sequences.get(name, []) if (a := self._actions.get(n)) and a.enabled]
@@ -263,8 +282,12 @@ class SequenceService:
             run.message = event.error.message
             self.console.emit("error", f"✗ {run.name}: {event.error.message}")
             self._errors.present(event.error, f"Sequence {run.name}")
+        elif not event.ok:   # failed without saying why
+            run.message = "Failed"
+            self.console.emit("error", f"✗ {run.name} failed · {summary}")
+            self._log.error(f"Sequence {run.name} failed · {summary}")
         else:
-            run.message = f"Finished · {summary}" if event.ok else "Failed"
+            run.message = f"Finished · {summary}"
             self.console.emit("success", f"✓ {run.name} finished · {summary}")
             self._log.success(f"Sequence {run.name} finished · {summary}")
         self.progress.emit()
@@ -274,6 +297,17 @@ class SequenceService:
         ran = sum(1 for s in run.steps if s.state == "done")
         skipped = sum(1 for s in run.steps if s.state in ("skipped", "missing"))
         return f"{ran} action(s) done" + (f", {skipped} skipped" if skipped else "")
+
+    def _refuse_while_running(self, name: str, done: str) -> None:
+        """The page finds a run's progress and its Abort button by the sequence's name, so renaming or deleting
+        the running sequence hid both while it went on running on the DUT."""
+        if self.current is not None and self.current.running and self.current.name == name:
+            raise ValueError(f"Sequence {name} is running; it can be {done} once it has finished or been aborted")
+
+    def _edited(self, name: str) -> None:
+        """A finished run of this sequence no longer matches its steps: show the edited steps instead."""
+        if self.current is not None and self.current.name == name and not self.current.running:
+            self.current = None
 
     def _save(self) -> None:
         self._records = OrderedDict(

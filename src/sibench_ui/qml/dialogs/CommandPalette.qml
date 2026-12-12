@@ -1,8 +1,9 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQml 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Ctrl+K: type to find a register (or field), page, action, sequence or command. Up/Down, Enter, Esc.
 Popup {
@@ -12,8 +13,32 @@ Popup {
     readonly property var kindTones: ({ register: "ok", page: "info", action: "warn", sequence: "split" })
     readonly property var monoKinds: ["register", "action", "sequence"]   // names shown in the code font
 
-    parent: Overlay.overlay
+    // Ctrl+K works in every window (an application shortcut): open in the one in use, like the dialogs
+    Binding on parent {
+        when: !palette.visible
+        value: ActiveOverlay.current || palette.Overlay.overlay
+        restoreMode: Binding.RestoreNone
+    }
     visible: vm.isOpen
+    // Counted as a modal like ModalDialog: F5, Ctrl+R and the page shortcuts acted behind it while it was open
+    property bool counted: false
+    function count(open) {
+        if (open !== counted) {
+            counted = open
+            ActiveOverlay.modalsOpen += open ? 1 : -1
+        }
+    }
+    onAboutToShow: count(true)
+    onAboutToHide: count(false)
+    Component.onDestruction: count(false)
+    // Opened in a pop-out that then closed: close it rather than leave it open on a window that's gone
+    Connections {
+        target: ActiveOverlay
+        function onOverlayClosed(overlay) {
+            if (palette.visible && palette.parent === overlay)
+                palette.vm.close()
+        }
+    }
     modal: true
     dim: true
     focus: true

@@ -14,9 +14,9 @@ import itertools
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Protocol
 
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
-from sibench_ui.gateway.scheduler import Scheduler
+from bench_kit.scheduler import Scheduler
 from sibench_ui.models.facts import PositionFacts
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, StationTest
 

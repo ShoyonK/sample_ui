@@ -13,20 +13,21 @@ from typing import Any, Callable, Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.naming import count
-from sibench_ui.core.radio_config import parse_config, RadioComparison
+from sibench_ui.core.radio_config import RadioComparison
 from sibench_ui.domains.dumps.comparison_viewmodel import ComparisonViewModel
 from sibench_ui.domains.dumps.picker_viewmodel import PeripheralPickerViewModel
 from sibench_ui.domains.dumps.progress_viewmodel import DumpProgressViewModel
 from sibench_ui.domains.dumps.service import DumpFile, DumpJob, DumpService, readable
 from sibench_ui.domains.registers.catalog import RegisterCatalog
-from sibench_ui.models.dialogs import Alert, ConfirmRequest, PromptField, PromptRequest
+from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.models.dumps import Comparison
 from sibench_ui.models.radio import RadioConfig
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.station import StationState
+from sibench_ui.stores.radio_config_file import read_radio_config
 
 CSV_FILTER = "Register dumps (*.csv)"
 CFG_FILTER = "Radio Calculator config (*.cfg)"
@@ -86,7 +87,11 @@ class DumpsViewModel(BaseViewModel):
 
     @pyqtSlot()
     def refresh(self) -> None:
+        """Reads the dump files again (each one is parsed) and shows them."""
         self._files = self._service.files()
+        self._show_files()
+
+    def _show_files(self) -> None:
         if self._selected_path and not any(str(f.path) == self._selected_path for f in self._files):
             self._update(selected_path="")
         self._files_model.set_items([
@@ -100,7 +105,7 @@ class DumpsViewModel(BaseViewModel):
     def select(self, row: int) -> None:
         if 0 <= row < len(self._files):
             self._update(selected_path=str(self._files[row].path))
-            self.refresh()
+            self._show_files()   # only the highlight moved: no need to read every file again
 
     def _selected(self) -> Optional[DumpFile]:
         return next((f for f in self._files if str(f.path) == self._selected_path), None)
@@ -112,8 +117,16 @@ class DumpsViewModel(BaseViewModel):
             return
         request = ConfirmRequest(f"Delete dump {chosen.name}?", f"{chosen.path.name} is removed. You can't undo it.",
                                  confirm_text="Delete", tone="danger")
-        self._interactions.confirm(request).then(
-            lambda a: self._service.delete(chosen.path) if a.accepted else None)
+
+        def answered(answer: ConfirmAnswer) -> None:
+            if not answer.accepted:
+                return
+            try:
+                self._service.delete(chosen.path)
+            except OSError as exc:   # e.g. the CSV is open in Excel, which locks it on Windows
+                self._interactions.toast("error", f"Couldn't delete dump {chosen.name}: {exc}")
+
+        self._interactions.confirm(request).then(answered)
 
     # ---- Take a dump --------------------------------------------------------------------------------
 
@@ -152,6 +165,10 @@ class DumpsViewModel(BaseViewModel):
         if job.stopped_reason:
             self._interactions.alert(Alert("Dump stopped", f"The dump stopped: {job.stopped_reason}. Nothing was saved.",
                                            "error"))
+            return
+        if not job.values:   # e.g. the DUT went while the picker was open: nothing to save, not an empty dump
+            self._interactions.alert(Alert("Nothing was read", "No register could be read (is the DUT still "
+                                           "connected?). Nothing was saved.", "error"))
             return
         message = f"Read {count(len(job.values), 'register')}"
         if job.failed:
@@ -252,7 +269,7 @@ class DumpsViewModel(BaseViewModel):
             if not path:
                 return
             try:
-                config = parse_config(Path(path).read_text(encoding="utf-8-sig"), Path(path).name)
+                config = read_radio_config(Path(path))
             except (OSError, UnicodeDecodeError) as exc:
                 self._interactions.alert(Alert("Couldn't read the config", str(exc), "error"))
                 return

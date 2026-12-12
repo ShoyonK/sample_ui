@@ -1,7 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
+import SiBench.Widgets 1.0
 
 // A changed register (req 12). Rows stay neutral, like the Radio diff: the After value is in red and the
 // Change cell carries the marker, so Before stays readable.
@@ -19,7 +20,7 @@ Rectangle {
         spacing: Theme.s3
         Text { text: model.register; font.family: Theme.fontMono; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; color: Theme.textPrimary; elide: Text.ElideRight; Layout.preferredWidth: columns.register }
         Text { text: model.before; font.family: Theme.fontMono; font.pixelSize: Theme.fontSm; color: Theme.textMuted; Layout.preferredWidth: columns.before }
-        Text { text: model.after; font.family: Theme.fontMono; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; color: Theme.bitOnText; Layout.preferredWidth: columns.after }
+        Text { text: model.after; font.family: Theme.fontMono; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; color: SiTheme.bitOnText; Layout.preferredWidth: columns.after }
         RowLayout {
             spacing: 6
             Layout.fillWidth: true

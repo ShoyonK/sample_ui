@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
+import BenchKit.Theme 1.0
 
 // Req 23 live packet visualizer: the PPDU's fields left to right. Legacy preamble in blue, the standard's own
 // fields in purple, data in green; the data block takes the remaining width.

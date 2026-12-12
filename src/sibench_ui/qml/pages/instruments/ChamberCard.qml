@@ -36,8 +36,16 @@ ChamberCardForm {
     waitLabel.text: vm.waitText
     errorLabel.text: vm.errorText
 
-    // Poll the chamber only while the card is on screen (the page stays loaded when you leave it).
-    onVisibleChanged: vm.setActive(visible)
-    Component.onCompleted: vm.setActive(visible)
-    Component.onDestruction: vm.setActive(false)
+    // Poll the chamber only while a card is on screen (the page stays loaded when you leave it). Each card
+    // reports itself once, so the docked and the popped-out card don't undo each other while switching.
+    property bool counted: false
+    function report(showing) {
+        if (showing !== counted) {
+            counted = showing
+            vm.setShowing(showing)
+        }
+    }
+    onVisibleChanged: report(visible)
+    Component.onCompleted: report(visible)
+    Component.onDestruction: report(false)
 }

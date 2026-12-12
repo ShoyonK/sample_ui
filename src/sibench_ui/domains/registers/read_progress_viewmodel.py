@@ -11,7 +11,7 @@ from typing import Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.registers.sequential import RegisterReadJob
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 
 
 class ReadProgressViewModel(BaseViewModel):

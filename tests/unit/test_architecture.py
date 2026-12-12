@@ -4,18 +4,18 @@ import ast
 import re
 from pathlib import Path
 
+import arch_rules
+
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "sibench_ui"
-FORBIDDEN_EVERYWHERE = ("pandas", "nidaqmx", "pyvisa", "BenchUtils", "SwitchUtils", "dut_control")
+FORBIDDEN_EVERYWHERE = arch_rules.FORBIDDEN_EVERYWHERE
 
 
-def _imports(path: Path):
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield alias.name
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            yield node.module
+_imports = arch_rules.imports
+
+
+def _viewmodel_files():
+    """ViewModels live in *viewmodel.py / *viewmodels.py files; test_only_viewmodels_use_qt keeps it that way."""
+    return sorted(PACKAGE.rglob("*viewmodel*.py"))
 
 
 def _py_files(sub: str):
@@ -25,9 +25,7 @@ def _py_files(sub: str):
 SRC = PACKAGE.parent
 
 
-def _top_level(path: Path):
-    """The top-level packages a file imports (relative imports aren't used)."""
-    return {m.split(".")[0] for m in _imports(path)}
+_top_level = arch_rules.top_level
 
 
 def test_the_protocol_imports_nothing_of_any_application():
@@ -41,7 +39,7 @@ def test_the_protocol_imports_nothing_of_any_application():
 
 def test_the_station_client_uses_only_the_protocol():
     """station_client is any tool's client (the debug harness's too): no GUI, no Qt."""
-    allowed = {"station_client", "station_protocol", "typing_extensions", "__future__"}
+    allowed = {"station_client", "station_protocol", "typing_extensions", "orjson", "__future__"}   # orjson: trace.py
     offenders = [(p.name, m) for p in sorted((SRC / "station_client").rglob("*.py")) for m in _top_level(p)
                  if m not in allowed and not _is_stdlib(m)]
     assert offenders == []
@@ -66,9 +64,7 @@ def test_the_conformance_suite_uses_only_the_shared_packages():
     assert offenders == []
 
 
-def _is_stdlib(name: str) -> bool:
-    import sys
-    return name in sys.stdlib_module_names
+_is_stdlib = arch_rules.is_stdlib
 
 
 def test_core_has_no_qt():
@@ -76,7 +72,16 @@ def test_core_has_no_qt():
     assert offenders == []
 
 
-MODEL_DEPENDENCIES = ("sibench_ui.models", "sibench_ui.core.bits", "sibench_ui.core.formatting", "sibench_ui.gateway.errors")
+def test_core_never_touches_the_disk():
+    """core/ is pure functions: files are read and written in stores/ (or by the services)."""
+    calls = re.compile(r"\.(read_text|write_text|read_bytes|write_bytes|mkdir|unlink|stat|glob|rglob)\(|open\(")
+    offenders = [f"{p.name}:{n}" for p in _py_files("core")
+                 for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if calls.search(line)]
+    assert offenders == []
+
+
+MODEL_DEPENDENCIES = ("sibench_ui.models", "sibench_ui.core.bits", "sibench_ui.core.formatting", "sibench_ui.gateway.errors",
+                      "bench_kit.zoom")
 
 
 def test_models_import_only_the_standard_library_and_each_other():
@@ -89,7 +94,7 @@ def test_models_import_only_the_standard_library_and_each_other():
                 yield from (f"{node.module}.{a.name}" for a in node.names)
 
     offenders = [(p.name, m) for p in _py_files("models") for m in imported(p)
-                 if m.startswith(("sibench_ui", "PyQt5", "pydantic")) and not m.startswith(MODEL_DEPENDENCIES)]
+                 if m.startswith(("sibench_ui", "bench_kit", "PyQt5", "pydantic")) and not m.startswith(MODEL_DEPENDENCIES)]
     assert offenders == []
 
 
@@ -102,26 +107,24 @@ def test_only_the_composition_root_and_backends_see_the_whole_station():
 
 
 def test_one_way_to_declare_a_qt_property():
-    """qprop(...) for a stored value, @pyqtProperty for a computed one; no lambda properties."""
-    helper = PACKAGE / "shared" / "viewmodel.py"   # qprop itself
-    offenders = [f"{p.relative_to(PACKAGE).as_posix()}:{n}" for p in PACKAGE.rglob("*.py") if p != helper
-                 for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
-                 if re.search(r"pyqtProperty\(.*\blambda\s+self", line)]
-    assert offenders == []
+    """qprop(...) for a stored value (bench_kit.qt.viewmodel), @pyqtProperty for a computed one."""
+    assert arch_rules.lambda_properties(PACKAGE.rglob("*.py"), PACKAGE) == []
 
 
 def test_viewmodels_reach_the_station_only_through_services():
     """Errors have one owner: services make station calls and report unexpected failures (ErrorPresenter);
     ViewModels show results inline or toast input and file problems, and never call the gateway."""
-    offenders = [(p.name, m) for p in PACKAGE.rglob("*viewmodel*.py") for m in _imports(p)
+    offenders = [(p.name, m) for p in _viewmodel_files() for m in _imports(p)
                  if m.startswith(("sibench_ui.gateway.port", "sibench_ui.shared.error_presenter"))]
     assert offenders == []
 
 
-def test_services_state_stores_and_gateway_have_no_qt():
+def test_only_viewmodels_use_qt():
+    """Services, state, stores and the gateway are plain Python. In domains/, Qt means a ViewModel, and a
+    ViewModel's file is named for it, so the ViewModel rules above see every one."""
     files = _py_files("state") + _py_files("stores") + _py_files("gateway") + [
-        p for p in _py_files("domains") if p.name in ("service.py", "catalog.py")]
-    offenders = [(p.name, m) for p in files for m in _imports(p) if m.startswith("PyQt5")]
+        p for p in _py_files("domains") if "viewmodel" not in p.name]
+    offenders = [(p.relative_to(PACKAGE).as_posix(), m) for p in files for m in _imports(p) if m.startswith("PyQt5")]
     assert offenders == []
 
 
@@ -132,22 +135,25 @@ def test_frontend_never_imports_hardware_or_test_libraries():
     assert offenders == []
 
 
+def test_sibench_never_imports_the_harness():
+    """Two tools on one kit: what both need moves to bench_kit, never across."""
+    offenders = [(p.name, m) for p in PACKAGE.rglob("*.py") for m in _imports(p) if m.startswith("debug_harness")]
+    assert offenders == []
+
+
 def test_viewmodels_never_touch_the_gateway_directly():
-    vm_files = [p for p in PACKAGE.rglob("*viewmodel*.py")]
-    offenders = [(p.name, m) for p in vm_files for m in _imports(p) if m.startswith("sibench_ui.gateway.fake")]
+    offenders = [(p.name, m) for p in _viewmodel_files() for m in _imports(p)
+                 if m.startswith("sibench_ui.gateway.fake")]
     assert offenders == []
 
 
 def test_no_python_file_is_huge():
-    sizes = {p.relative_to(PACKAGE).as_posix(): len(p.read_text(encoding="utf-8").splitlines())
-             for p in PACKAGE.rglob("*.py")}
-    assert {k: v for k, v in sizes.items() if v > 900} == {}   # aim for about 600; 900 is the hard limit
+    assert arch_rules.huge_files(PACKAGE.rglob("*.py"), PACKAGE) == {}   # aim for about 600; 900 is the hard limit
 
 
 # ---- Design Studio rules for .ui.qml forms (docs/FRONTEND_PLAN.md section 5) ---------------
 
 UI_FILES = sorted((PACKAGE / "qml").rglob("*.ui.qml"))
-INTERACTIVE = ("AppButton", "IconButton", "AppTextField", "SegmentedControl", "AppCheckBox", "AppComboBox")
 
 
 def test_there_are_forms_to_check():
@@ -155,44 +161,21 @@ def test_there_are_forms_to_check():
 
 
 def test_forms_have_no_logic():
-    problems = []
-    for path in UI_FILES:
-        text = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
-        for pattern, why in ((r"\bfunction\b", "function"), (r"\bon[A-Z]\w*\s*:", "signal handler"),
-                             (r"\bConnections\b", "Connections"), (r"\bapp\.", "ViewModel reference"),
-                             (r"\bvm\.", "ViewModel reference"), (r"=>", "arrow function")):
-            if re.search(pattern, text):
-                problems.append(f"{path.name}: {why}")
-    assert problems == []
+    assert arch_rules.form_logic(UI_FILES) == []
 
 
 def test_interactive_elements_in_forms_have_object_names():
-    problems = []
-    for path in UI_FILES:
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"\b(%s)\s*\{" % "|".join(INTERACTIVE), text):
-            depth, i = 1, match.end()
-            while depth and i < len(text):
-                depth += {"{": 1, "}": -1}.get(text[i], 0)
-                i += 1
-            if "objectName" not in text[match.end():i]:
-                line = text[: match.start()].count("\n") + 1
-                problems.append(f"{path.name}:{line} {match.group(1)}")
-    assert problems == []
+    assert arch_rules.unnamed_interactive(UI_FILES) == []
 
 
 def test_every_form_has_a_wrapper():
-    missing = [p.name for p in UI_FILES if not p.with_name(p.name.replace("Form.ui.qml", ".qml")).exists()]
-    assert missing == []
+    assert arch_rules.forms_without_wrapper(UI_FILES) == []
 
 
 def test_font_sizes_come_from_the_theme():
-    """All text sizes go through Theme tokens so Theme.fontScale controls them in one place."""
-    offenders = []
-    for path in (PACKAGE / "qml").rglob("*.qml"):
-        if path.parent.name == "theme":
-            continue
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if re.search(r"pixelSize:\s*\d", line):
-                offenders.append(f"{path.name}:{number}")
-    assert offenders == []
+    """All text sizes go through Theme tokens (the shared kit's Theme.qml) so Theme.fontScale controls them."""
+    assert arch_rules.literal_font_sizes((PACKAGE / "qml").rglob("*.qml")) == []
+
+
+def test_every_button_in_a_form_is_wired_in_its_wrapper():
+    assert arch_rules.unwired_buttons(UI_FILES) == []

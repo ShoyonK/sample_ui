@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from typing import Dict
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import DutPort
 from sibench_ui.models.settings import HardwareConfig
@@ -56,8 +56,14 @@ class HardwareConfigService:
         self.config_changed = Event()
 
     def reload(self) -> None:
+        """After a settings import or clear. A new timeout is sent to the station, as Save does: otherwise the file
+        said one timeout while the station used the old one until the next Save or launch."""
+        before = self.config.rpc_timeout
         self.config = HardwareConfig.from_json(self._store.load())
         self.config_changed.emit()
+        if self.config.rpc_timeout != before:
+            self.apply_timeout().then(None, lambda e: self._log.warning(
+                f"Couldn't apply the imported RPC timeout ({e.message}); it applies when the station answers"))
 
     def save(self, config: HardwareConfig) -> Call:
         """Writes the file, applies the timeout to the station and selects the DUT position."""
@@ -69,6 +75,11 @@ class HardwareConfigService:
             self._log.info(f"Hardware configuration saved ({where}, {config.rpc_timeout} s, DUT {config.dut_position})")
         self.config_changed.emit()
         return self._gateway.set_rpc_timeout(config.rpc_timeout)
+
+    def apply_timeout(self) -> Call:
+        """Sends the saved RPC timeout to the station: once it's up, so the saved value holds from the start and
+        not only after the next Save."""
+        return self._gateway.set_rpc_timeout(self.config.rpc_timeout)
 
     def test_connection(self, config: HardwareConfig) -> Call:
         """Req 32: can the DUT's RPC server be reached? dut.probe never connects or drops a connection, so testing

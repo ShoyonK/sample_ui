@@ -16,7 +16,8 @@ class FrameError(Exception):
 
 def encode_frame(message: Any) -> bytes:
     """One message as a frame. Raises FrameError when the body is over MAX_FRAME."""
-    body = json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    # allow_nan=False: NaN and Infinity aren't JSON, so they're refused here (a ValueError), not sent to the station
+    body = json.dumps(message, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(body) > MAX_FRAME:
         raise FrameError(f"Message is {len(body)} bytes; the limit is {MAX_FRAME}")
     return _HEADER.pack(len(body)) + body
@@ -33,15 +34,19 @@ class FrameReader:
         oversized frame (before reading its body)."""
         self._buffer += data
         bodies: List[bytes] = []
-        while len(self._buffer) >= _HEADER.size:
-            (length,) = _HEADER.unpack_from(self._buffer)
-            if length > MAX_FRAME:
-                raise FrameError(f"Frame of {length} bytes is over the {MAX_FRAME}-byte limit")
-            end = _HEADER.size + length
-            if len(self._buffer) < end:
-                break
-            bodies.append(bytes(self._buffer[_HEADER.size:end]))
-            del self._buffer[:end]
+        start = 0   # frames are read at an offset and the buffer trimmed once, not shifted once per frame
+        try:
+            while len(self._buffer) - start >= _HEADER.size:
+                (length,) = _HEADER.unpack_from(self._buffer, start)
+                if length > MAX_FRAME:
+                    raise FrameError(f"Frame of {length} bytes is over the {MAX_FRAME}-byte limit")
+                end = start + _HEADER.size + length
+                if len(self._buffer) < end:
+                    break
+                bodies.append(bytes(self._buffer[start + _HEADER.size:end]))
+                start = end
+        finally:
+            del self._buffer[:start]
         return bodies
 
 

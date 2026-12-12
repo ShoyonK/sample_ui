@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Callable
 
 from sibench_ui.core.instruments import ble_from_json, gfsk_op
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import DEFAULT_SIGGEN
 from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.models.actions import Action

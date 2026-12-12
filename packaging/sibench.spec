@@ -31,7 +31,8 @@ def wanted(entry):
 a = Analysis(
     [str(ROOT / "packaging" / "sibench_entry.py")],
     pathex=[str(SRC)],
-    datas=[(str(SRC / "sibench_ui" / "qml"), "sibench_ui/qml"), (str(ROOT / "docs" / "samples"), "samples")],
+    datas=[(str(SRC / "sibench_ui" / "qml"), "sibench_ui/qml"), (str(SRC / "bench_kit" / "qml"), "bench_kit/qml"),
+           (str(ROOT / "docs" / "samples"), "samples")],
     # QML files import these at runtime; PyInstaller can't see that from Python imports alone.
     hiddenimports=["PyQt5.QtQuick", "PyQt5.QtQml", "PyQt5.sip"],
     excludes=["tkinter", "pandas", "numpy", "unittest", "pydoc", "pytest", "hypothesis", "ssl", "asyncio",

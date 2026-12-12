@@ -50,3 +50,19 @@ def test_disconnecting_a_dut_that_is_not_selected_keeps_the_tree(harness):
     harness.services.connection.disconnect(2)
     harness.scheduler.run_pending()
     assert names(harness) == full
+
+
+def test_while_the_new_dut_tree_is_on_its_way_nothing_of_the_old_dut_tree_is_used(harness):
+    """The previous DUT's definitions stayed in the catalog and the open register until the tree arrived, and for
+    good if it failed, while reads and writes already went to the new DUT."""
+    from sibench_ui.gateway.errors import ErrorCode
+    second_dut(harness)
+    harness.state.set_position(1)
+    harness.scheduler.run_pending()
+    harness.select("BUFC.LPMODE")
+    harness.fake.fail_next("registers.tree", ErrorCode.INTERNAL, "tree failed")
+    harness.state.set_position(2)
+    harness.scheduler.run_pending()
+    assert names(harness) == []
+    assert harness.services.catalog.register("BUFC.LPMODE") is None
+    assert harness.selection.current is None

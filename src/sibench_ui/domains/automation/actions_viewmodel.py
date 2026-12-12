@@ -7,14 +7,15 @@ from typing import Any, Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.actions import main_kind, summarize_ops
-from sibench_ui.domains.automation.action_editor import ActionEditorViewModel
+from sibench_ui.domains.automation.action_editor_viewmodel import ActionEditorViewModel
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.automation.sequences import SequenceService
 from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
+from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
+from sibench_ui.shared.console_model import ConsoleModel
 from sibench_ui.state.station import StationState
 
 NEW_SEQUENCE = "New sequence…"
@@ -68,9 +69,8 @@ class ActionsViewModel(BaseViewModel):
         self._model.set_items([{"name": a.name, "enabled": a.enabled, "opsText": summarize_ops(a.operations),
                                "kind": main_kind(a.operations), "selected": a.name in self._selection}
                                for a in self._actions.actions.values()])
-        self._update(checked_count=len(self._checked()), total=len(self._actions.actions),
+        self._update_always(checked_count=len(self._checked()), total=len(self._actions.actions),
                      selected_count=len(selected))
-        self.changed.emit()
 
     def _name(self, row: int) -> Optional[str]:
         return self._model.get(row).get("name")
