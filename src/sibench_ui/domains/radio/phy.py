@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.domains.connection.service import ConnectionService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.actions import Action
 from sibench_ui.models.radio import WifiPhyConfig
 from sibench_ui.models.registers import ChipInfo

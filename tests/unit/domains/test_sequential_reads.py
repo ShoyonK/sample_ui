@@ -3,7 +3,7 @@
 import sys
 
 from sibench_ui.domains.registers.sequential import RegisterReadJob, read_one_by_one
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.registers import RegisterDef
 
 

@@ -11,8 +11,8 @@ from sibench_ui.core.memory import (FORMATS, MAX_READ, WRITE_SIZES, address_prob
 from sibench_ui.domains.advanced.memory import MemoryService
 from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
 from sibench_ui.state.station import StationState
 
 # QML field names; setField stores them as _<name>, which is why _writeAddress/_writeValue are camelCase

@@ -10,8 +10,8 @@ from sibench_ui.domains.shell.pages import PAGES, page_source
 from sibench_ui.domains.shell.tools import tool
 from sibench_ui.models.settings import (DEFAULT_FONT_SCALE, MAX_FONT_SCALE, MIN_FONT_SCALE, step_font_scale,
                                         zoom_percent)
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.station import StationState
 from sibench_ui.state.status import StatusLine

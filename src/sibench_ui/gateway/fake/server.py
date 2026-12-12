@@ -22,7 +22,7 @@ from station_protocol import jsonrpc
 from station_protocol.catalog import BY_EVENT, TOPICS
 from station_protocol.framing import FrameError, FrameReader, decode_body, encode_frame
 from station_protocol.method import check_params, wrap_result
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.fake.fake_station import FakeStationGateway
 from sibench_ui.gateway.fake.scenarios import Scenario, apply_scenario

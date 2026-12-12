@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+from bench_kit import qml_import_dir
 from sibench_ui.core.ops import KINDS, WireError, code_lines, describe_op, to_wire
 
 PACKAGE = Path(__file__).resolve().parents[3] / "src" / "sibench_ui"
@@ -16,7 +17,7 @@ def test_every_saved_kind_has_a_file_schema():
 
 
 def test_every_kind_has_a_color_in_the_theme():
-    theme = (PACKAGE / "qml" / "theme" / "Theme.qml").read_text(encoding="utf-8")
+    theme = (qml_import_dir() / "BenchKit" / "Theme" / "Theme.qml").read_text(encoding="utf-8")
     colored = set(re.findall(r"(\w+): \"#", theme)) | set(re.findall(r"(\w+): \"(?:ok|info|warn|split)\"", theme))
     assert SAVED_KINDS - colored == set()
 

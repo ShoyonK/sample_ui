@@ -2,8 +2,8 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import QtQuick.Window 2.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 MenuBarStripForm {
     id: bar

@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.fake import dut_api, python_runner
 from sibench_ui.gateway.fake.dut_api import FakeDut, RailAssert, RpcTimeout, RpcTransportError

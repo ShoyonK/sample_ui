@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 19 Memory Viewer: address, size and format, Read; the hex dump (bytes with ASCII, words, dwords);
 // a byte/word/dword write that is always confirmed.

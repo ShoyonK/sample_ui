@@ -14,9 +14,9 @@ from sibench_ui.domains.monitoring.subscription import WATCH_MAX_S, WATCH_MIN_S
 from sibench_ui.domains.monitoring.watch import WatchService
 from sibench_ui.models.dialogs import PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
+from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.station import StationState
 

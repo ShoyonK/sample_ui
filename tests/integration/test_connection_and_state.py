@@ -160,7 +160,7 @@ def test_a_reconnect_to_the_station_says_hello_and_sets_the_timeout_again(harnes
 
 
 def test_a_station_on_another_protocol_is_said_up_front(harness, monkeypatch):
-    from sibench_ui.gateway.call import Call
+    from bench_kit.call import Call
     from sibench_ui.models.station import StationReconnected
     monkeypatch.setattr(harness.fake, "hello", lambda *a, **k: Call.succeeded({"release_id": "x", "protocol": 3}))
     harness.fake.events.emit(StationReconnected())
@@ -198,7 +198,7 @@ def test_system_information_follows_a_board_connected_again_in_the_same_position
 
 def test_system_information_answered_after_a_disconnect_isnt_shown(harness):
     """Found in review #6: the late answer filled the tables back in over "not connected"."""
-    from sibench_ui.gateway.call import Call
+    from bench_kit.call import Call
     from sibench_ui.models.station import DutInfo
     vm = harness.shell.systemInfo
     reply: Call = Call()
@@ -218,7 +218,7 @@ def test_a_failed_connect_the_station_says_connected_still_loads_chip_and_tree(d
 
     def connected_but_timed_out(position, *args, **kwargs):
         original(position, *args, **kwargs)
-        from sibench_ui.gateway.call import Call
+        from bench_kit.call import Call
         from sibench_ui.gateway.errors import ApiError
         return Call.failed(ApiError(ErrorCode.TIMEOUT, "No answer in time"))
     h.fake.connect_dut = connected_but_timed_out

@@ -12,9 +12,9 @@ from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.automation.sequences import SequenceService
 from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
+from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, ConsoleModel, DictListModel, qprop
 from sibench_ui.state.station import StationState
 
 NEW_SEQUENCE = "New sequence…"

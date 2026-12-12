@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Progress for register reads that take a while (req 4 Read all, req 12/21 dumps): modal, cancelable,
 // "Reading PERIPHERAL.REGISTER...", X of Y. `vm` is a ReadProgressViewModel; `name` prefixes the objectNames.

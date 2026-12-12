@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // The window's title bar: the app icon, the File, View and Window menus, the title, and the caption buttons.
 // The main window is frameless, so this strip is where it is dragged from.

@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // One captured channel: its name and a time plot sharing the X range and markers with the other channels.
 ColumnLayout {

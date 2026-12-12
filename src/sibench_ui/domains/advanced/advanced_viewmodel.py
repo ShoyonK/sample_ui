@@ -7,8 +7,8 @@ from typing import List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.advanced.output import OutputLog
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, copy_to_clipboard, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, copy_to_clipboard, qprop
 
 TABS = ["Console", "Custom functions", "Memory"]
 

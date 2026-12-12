@@ -15,8 +15,8 @@ from sibench_ui.domains.instruments.instrument_viewmodel import InstrumentViewMo
 from sibench_ui.models.instruments import Capture
 from sibench_ui.models.station import CaptureSpec, EDGES
 from sibench_ui.shared.interactions import InteractionService, save_file
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import DictListModel, qprop
 from sibench_ui.state.station import StationState
 
 FIELDS = ("rate", "duration", "pretrigger", "markerA", "markerB")

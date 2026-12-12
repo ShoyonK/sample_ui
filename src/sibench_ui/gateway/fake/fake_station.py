@@ -18,11 +18,11 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, DefaultDict, Deque, Dict, List, Optional, Set, Tuple
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import op_kind
 from sibench_ui.core.prs import DISABLE, FALLBACK_SIGNALS, channel_problem
 from sibench_ui.core.requires import check_requires
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.fake.advanced import AdvancedMethods, FakeAdvanced
 from sibench_ui.gateway.fake.board import FakeBoard
@@ -32,7 +32,7 @@ from sibench_ui.gateway.fake.registers import FakeRegisters, RegisterMethods
 from sibench_ui.gateway.fake.sequencer import FakeActivity, FakeSequencer
 from sibench_ui.gateway.port import CLIENT, PROTOCOL
 from sibench_ui.gateway.fake.station_tests import FakeStationTests, StationTestMethods
-from sibench_ui.gateway.scheduler import ManualScheduler, Scheduler
+from bench_kit.scheduler import ManualScheduler, Scheduler
 from sibench_ui.models.facts import Fault, InstrumentFacts, PositionFacts
 from sibench_ui.models.registers import ChipInfo, PeripheralDef
 from sibench_ui.models.radio import WifiPhyConfig

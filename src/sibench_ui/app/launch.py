@@ -17,8 +17,8 @@ from sibench_ui.app.application import Application, ensure_qt_app
 from sibench_ui.app.container import ServiceContainer
 from sibench_ui.app.logging_setup import setup_logging
 from sibench_ui.app.paths import daily_log_dir, default_home, dumps_dir, session_log_dir, traces_dir
-from sibench_ui.app.qt_post import QtPoster
-from sibench_ui.app.qt_scheduler import QtScheduler
+from bench_kit.qt.post import QtPoster
+from bench_kit.qt.scheduler import QtScheduler
 from sibench_ui.gateway.api.client import ApiStationGateway
 from sibench_ui.gateway.fake.chip import build_chip
 from sibench_ui.gateway.fake.fake_station import FakeStationGateway

@@ -328,7 +328,7 @@ def test_flash_writes_are_refused_by_the_station(harness):
 def test_a_late_session_ended_answer_from_the_old_dut_keeps_the_new_duts_session(harness):
     """Found in review #5: a DUT 1 call that came back "no such session" after a switch dropped DUT 2's session,
     which then leaked on the station and lost its variables."""
-    from sibench_ui.gateway.call import Call
+    from bench_kit.call import Call
     from sibench_ui.gateway.errors import ApiError, ErrorCode
     from sibench_ui.gateway.fake.chip import build_chip
     harness.fake.replace_dut(2, peripherals=build_chip())
@@ -354,7 +354,7 @@ def test_a_late_session_ended_answer_from_the_old_dut_keeps_the_new_duts_session
 
 def test_a_late_session_ended_answer_doesnt_run_the_code_on_a_board_connected_since(harness):
     """Found in review #6: the retry opened a session on the new board in the same position and ran it there."""
-    from sibench_ui.gateway.call import Call
+    from bench_kit.call import Call
     from sibench_ui.gateway.errors import ApiError, ErrorCode
     session = harness.services.session
     pending: Call = Call()

@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 
 from sibench_ui.core import search as search_mod
-from sibench_ui.core.observable import Event
-from sibench_ui.gateway.call import Call
+from bench_kit.observable import Event
+from bench_kit.call import Call
 from sibench_ui.gateway.port import RegistersPort
 from sibench_ui.models.registers import FieldDef, PeripheralDef, RegisterDef, SearchResult
 from sibench_ui.state.preferences import PreferencesState

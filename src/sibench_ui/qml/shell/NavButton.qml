@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import "../theme"
-import "../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // A nav rail tab. Right-click: open the page in its own window, show that window, or bring it back; then the
 // same for each of the page's parts (domains/shell/tools.py), such as the data logger on Watch.

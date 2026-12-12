@@ -9,7 +9,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional, Protocol, Tuple
 
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, PromptRequest
 
 

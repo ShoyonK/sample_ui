@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.instruments.bench import InstrumentBench, InstrumentService
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import InstrumentsPort
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, ChamberReading
 from sibench_ui.shared.error_presenter import ErrorPresenter
 from sibench_ui.state.station import StationState

@@ -15,8 +15,8 @@ from sibench_ui.domains.automation.sequences import SequenceService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.shell.pages import PAGES
 from sibench_ui.domains.shell.palette_search import Entry, search
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.selection import SelectionState
 
 @dataclass

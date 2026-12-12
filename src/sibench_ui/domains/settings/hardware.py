@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from typing import Dict
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import DutPort
 from sibench_ui.models.settings import HardwareConfig

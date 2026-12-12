@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
+import BenchKit.Theme 1.0
 
 // Window layout: top bar, nav rail, page area over the bottom dock, status bar.
 Item {

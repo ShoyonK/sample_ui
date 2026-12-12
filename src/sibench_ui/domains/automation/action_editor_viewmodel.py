@@ -19,8 +19,8 @@ from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.stores.schemas.common import MAX_REGISTER_VALUE
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 
 EDIT_ROLES = ["index", "kind", "description", "editable", "valueText", "info"]

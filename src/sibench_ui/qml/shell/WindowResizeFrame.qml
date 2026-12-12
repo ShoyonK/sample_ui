@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
-import "../theme"
+import BenchKit.Theme 1.0
 
 // The edges of a frameless window: a thin border, and handles along each side and corner that let Windows
 // resize it. Neither shows while the window is maximised.

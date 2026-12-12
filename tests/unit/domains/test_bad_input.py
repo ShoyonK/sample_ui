@@ -110,7 +110,7 @@ def test_a_unique_id_in_any_form_shows(uid, shown):
 
 def test_capture_data_that_isnt_base64_ends_the_download(harness):
     """The download raised, leaving the ECA card busy until restart."""
-    from sibench_ui.gateway.call import Call
+    from bench_kit.call import Call
     from sibench_ui.models.station import CaptureMeta, CapturePage, CaptureSpec
     meta = CaptureMeta(CaptureSpec(("ch1",), "immediate"), 0.0, 4)
     harness.fake.eca_result = lambda *_: Call.succeeded(CapturePage(meta, 0, 4, {"ch1": "abc"}, False))

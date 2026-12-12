@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from sibench_ui.core.dut_control import action_name, call_text, hint_for, method_op
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.advanced.output import OutputLog
 from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.gateway.errors import ApiError, ErrorCode

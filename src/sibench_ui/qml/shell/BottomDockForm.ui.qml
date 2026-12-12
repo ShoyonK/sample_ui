@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../theme"
+import BenchKit.Theme 1.0
 import "../pages/dock"
 
 // History | Actions | Log under every page (req 2). Hidden, it collapses to the one-line strip.

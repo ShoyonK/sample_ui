@@ -18,8 +18,18 @@ Project {
         filter: "qmldir"
         directory: "../src/sibench_ui/qml"
     }
+    QmlFiles {
+        directory: "../src/bench_kit/qml"
+    }
+    JavaScriptFiles {
+        directory: "../src/bench_kit/qml"
+    }
+    Files {
+        filter: "qmldir"
+        directory: "../src/bench_kit/qml"
+    }
 
-    importPaths: [ "../src/sibench_ui/qml" ]
+    importPaths: [ "../src/sibench_ui/qml", "../src/bench_kit/qml" ]
 
     // PyQt5 is Qt 5.15: keep the project in Qt 5 mode and use versioned imports.
     qt6Project: false

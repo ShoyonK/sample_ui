@@ -10,8 +10,8 @@ from sibench_ui.core.instruments import ble_code, ble_problems, gfsk_code, gfsk_
 from sibench_ui.domains.instruments.packets import PacketService
 from sibench_ui.models.instruments import BlePacket, GfskPacket
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 
 BLE_FIELDS = ("accessAddress", "crcInit", "whitening", "preamble")
 GFSK_FIELDS = ("rate", "deviation", "bt", "frequency", "power", "length")

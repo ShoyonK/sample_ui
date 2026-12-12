@@ -1,9 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
-import "../../components/selection.js" as Selection
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Click selects; Ctrl+click toggles; Shift+click selects a range (req 9). Right-click: Save selected.
 Rectangle {

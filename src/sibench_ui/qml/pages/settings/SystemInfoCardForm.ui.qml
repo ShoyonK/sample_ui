@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 import "../../dialogs"
 
 // Req 31 System Information: four tabs of key/value details, Refresh, Copy All.

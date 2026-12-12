@@ -4,7 +4,7 @@ from unittest import mock
 
 from station_protocol.framing import FrameReader, decode_body, encode_frame
 
-from sibench_ui.shared.viewmodel import DictListModel
+from bench_kit.qt.viewmodel import DictListModel
 
 
 def recorder(model):

@@ -18,15 +18,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.annotations.service import AnnotationService
 from sibench_ui.domains.monitoring.saved_list import SavedList
 from sibench_ui.domains.monitoring.subscription import WATCH_MAX_S, WATCH_MIN_S, WatchSubscription
 from sibench_ui.domains.registers.catalog import RegisterCatalog
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.port import RegistersPort
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.registers import FieldDef, RegisterDef
 from sibench_ui.models.station import ReadManyItem, WatchValues
 from sibench_ui.shared.error_presenter import ErrorPresenter

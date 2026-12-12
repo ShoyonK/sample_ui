@@ -13,7 +13,7 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.history.service import HistoryLog
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 
 COLLAPSED_BY_DEFAULT = {"watch", "sequences"}
 

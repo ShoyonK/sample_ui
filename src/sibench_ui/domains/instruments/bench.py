@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker, Done, Progress
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.port import InstrumentsPort
 from sibench_ui.models.facts import InstrumentFacts
 from sibench_ui.shared.error_presenter import ErrorPresenter

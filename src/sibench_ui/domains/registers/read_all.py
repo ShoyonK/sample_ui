@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.domains.registers.sequential import RegisterReadJob, read_one_by_one
 from sibench_ui.domains.registers.service import RegisterService

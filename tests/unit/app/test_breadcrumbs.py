@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Tuple
 
 from sibench_ui.app.container import ServiceContainer
 from sibench_ui.gateway.fake import FakeStationGateway
-from sibench_ui.gateway.scheduler import ManualScheduler
+from bench_kit.scheduler import ManualScheduler
 from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.shared.interactions import ScriptedInteractions
 

@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debug Harness — wireframes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+/* SiBench's tokens, with a light theme of white panels on a grey background.
+   Principles (after Refactoring UI and Practical UI):
+   - depth from colour and a soft shadow, not outlines: white panels on grey, few divider lines;
+   - hierarchy from weight and colour, not size: dark values, grey labels, one heading weight;
+   - one spacing scale (4, 8, 12, 16, 24) and more room inside panels;
+   - one primary action per screen; the rest outlined or plain text;
+   - numbers right-aligned in tables; status never shown by colour alone. */
+:root{
+  --canvas:#ECEBE7; --surface:#FFFFFF; --surface-2:#F7F6F3; --border:#E6E4DF; --border-strong:#CFCCC6;
+  --field:#FFFFFF; --text:#1C1C1C; --muted:#5F5E59; --accent:#111111; --on-accent:#FFFFFF;
+  --info-bg:#EEF3FF; --info-fg:#3B5BDB; --ok-bg:#EAF7EE; --ok-fg:#237535;
+  --warn-bg:#FFF4E5; --warn-fg:#9A5100; --danger-bg:#FDECEC; --danger-fg:#C92A2A;
+  --split-bg:#F1EEFF; --split-fg:#6741D9; --changed:#FFF6BF; --select:#F1F0EC;
+  --shadow:0 1px 2px rgba(28,28,20,.06),0 2px 6px rgba(28,28,20,.05);
+  --console:#141414; --console-text:#D8D8D8;
+  --ui:"Inter","Segoe UI",sans-serif; --mono:"JetBrains Mono","Cascadia Mono",monospace;
+}
+[data-theme="dark"]{
+  --canvas:#111214; --surface:#1A1B1E; --surface-2:#1F2023; --border:#2A2C30; --border-strong:#3A3C41;
+  --text:#ECECEC; --muted:#9A9A9A; --accent:#FFFFFF; --on-accent:#111111;
+  --info-bg:#1C2540; --info-fg:#8EA6F5; --ok-bg:#16301F; --ok-fg:#6FCF8A;
+  --warn-bg:#3A2A12; --warn-fg:#F2B262; --danger-bg:#3A1A1A; --danger-fg:#F28B8B;
+  --split-bg:#272040; --split-fg:#B4A2F5; --changed:#3D3814; --select:#26272B; --field:#1F2023;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--canvas);color:var(--text);font:13px/1.4 var(--ui)}
+.app{display:grid;grid-template-rows:48px 1fr 26px;height:100vh;min-width:1280px}
+.top{display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--surface);box-shadow:var(--shadow);position:relative;z-index:2}
+.brand{font-weight:600;font-size:15px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.body{display:grid;grid-template-columns:56px 1fr;min-height:0}
+.rail{background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:2px}
+.rail button{width:40px;height:40px;border:0;background:none;border-radius:8px;color:var(--muted);font-size:20px;cursor:pointer;display:grid;place-items:center;position:relative}
+.rail button:hover,.rail button.on{background:var(--select);color:var(--text)}
+.rail button .badge{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--warn-fg)}
+.rail .sp{flex:1}
+.main{display:grid;grid-template-rows:1fr 12px var(--dock,180px);min-height:0;padding:16px}
+.page{display:none;min-height:0;gap:16px}
+.page.on{display:grid}
+.page>*{min-width:0}
+#setup{align-content:start}
+#setup>.card{min-height:auto}
+#setup .card-b{overflow:visible}
+.handle{cursor:row-resize;display:grid;place-items:center}
+.handle::after{content:"";width:36px;height:3px;border-radius:2px;background:var(--border-strong)}
+.card{background:var(--surface);border-radius:10px;box-shadow:var(--shadow);min-height:0;display:flex;flex-direction:column}
+.card-h{display:flex;align-items:center;gap:8px;padding:12px 16px 8px;min-height:44px}
+.card-h h3{margin:0;font-size:13.5px;font-weight:600;letter-spacing:-.005em}
+.card-h i{color:var(--muted);font-size:16px}
+.card-b{padding:8px 16px 16px;overflow:auto;min-height:0}
+.meta{color:var(--muted);font-size:11.5px}
+.grow{flex:1}
+.btn{font:500 12.5px var(--ui);height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.run{background:#C92A2A;color:#fff;border-color:#C92A2A}
+.btn.ghost{border-color:transparent;background:none}
+.btn.danger{color:var(--danger-fg);border-color:transparent;background:none}
+.btn.sm{height:24px;font-size:11.5px;padding:0 8px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.ib{width:26px;height:26px;border:0;background:none;border-radius:6px;color:var(--muted);cursor:pointer;display:inline-grid;place-items:center;font-size:15px}
+.ib:hover{background:var(--select);color:var(--text)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font:500 11px var(--ui);white-space:nowrap}
+.c-info{background:var(--info-bg);color:var(--info-fg)} .c-ok{background:var(--ok-bg);color:var(--ok-fg)}
+.c-warn{background:var(--warn-bg);color:var(--warn-fg)} .c-danger{background:var(--danger-bg);color:var(--danger-fg)}
+.c-split{background:var(--split-bg);color:var(--split-fg)} .c-mute{background:var(--select);color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;border:1px solid var(--border);font-weight:500;font-size:12px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%}
+.mono{font-family:var(--mono);font-size:12px}
+input.f,select.f{height:28px;border:1px solid var(--border-strong);border-radius:6px;background:var(--field);color:var(--text);padding:0 9px;font:12.5px var(--ui);outline:none;min-width:0}
+input.f:focus{border-color:var(--text)}
+input.f.mono{font-family:var(--mono)}
+input.f.bad{border-color:var(--danger-fg)}
+input.f.changed{background:var(--changed)}
+.err{color:var(--danger-fg);font-size:11.5px;margin-top:3px}
+/* Labels above fields (Practical UI): one line to scan down; a label sits closer to its own field (4px)
+   than to the field above (16px). Field widths hint at the expected input. */
+.form{display:flex;flex-direction:column;align-items:flex-start}
+.form>span:empty{display:none}
+.form>label:not(.check){margin:16px 0 4px;font:500 12px var(--ui);color:var(--text)}
+.form>label:not(.check):first-child{margin-top:0}
+.form>label.check{margin-top:12px}
+.form>label.check+label.check{margin-top:8px}
+.form>select.f,.form>input.f:not([style*="width"]){width:min(100%,320px)}
+.form>div{width:100%}
+.check{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.check input{accent-color:var(--accent);width:15px;height:15px}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{position:sticky;top:0;background:var(--surface);text-align:left;font:500 11px var(--ui);color:var(--muted);padding:6px 8px 8px;border-bottom:1px solid var(--border-strong);white-space:nowrap}
+table.t th:first-child,table.t td:first-child{padding-left:16px}
+table.t th:last-child,table.t td:last-child{padding-right:16px}
+table.t .num{text-align:right;font-variant-numeric:tabular-nums}
+table.t td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.t tr.sel td{background:var(--select)}
+table.t tr:hover td{background:var(--surface-2)}
+table.t input.f{height:24px;width:90px}
+table.t td.num input.f{text-align:right}
+.tree{font-size:12.5px;user-select:none}
+.tree div{display:flex;align-items:center;gap:6px;height:26px;padding:0 6px;border-radius:5px;cursor:pointer;white-space:nowrap}
+.tree div:hover{background:var(--surface-2)}
+.tree div.sel{background:var(--select);font-weight:500}
+.tree i{color:var(--muted);font-size:15px}
+.tree .l1{padding-left:22px}.tree .l2{padding-left:40px}.tree .l3{padding-left:58px}
+.search{display:flex;align-items:center;gap:6px;height:28px;border:1px solid var(--border-strong);border-radius:6px;padding:0 8px;color:var(--muted)}
+.search input{border:0;outline:0;background:none;color:var(--text);font:12.5px var(--ui);flex:1}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);padding:0 12px}
+.tabs button{border:0;background:none;color:var(--muted);font:500 12.5px var(--ui);padding:9px 10px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--text);border-bottom-color:var(--text)}
+.code{font:12px/1.65 var(--mono);white-space:pre;padding:12px 16px;margin:0;overflow:auto;flex:1;background:var(--surface-2)}
+.code .ln{color:var(--muted);display:inline-block;width:28px;text-align:right;margin-right:12px;user-select:none}
+.k{color:var(--info-fg)} .a{color:var(--split-fg)} .v{color:var(--ok-fg)}
+.code .errline{background:var(--danger-bg)}
+.console{background:var(--console);color:var(--console-text);border-radius:10px;display:flex;flex-direction:column;min-height:0;box-shadow:var(--shadow)}
+.console .card-h{border-bottom:1px solid #262626;padding-bottom:10px}
+.console .card-h h3{color:#ECECEC}.console .meta{color:#9A9A9A}
+.console pre{margin:0;padding:8px 16px;font:12px/1.6 var(--mono);overflow:auto;flex:1}
+.t-time{color:#9A9A9A}.t-ok{color:#7EE29A}.t-err{color:#FF8A8A}.t-warn{color:#FFC66B}.t-info{color:#8EC7FF}
+.status{display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--surface);box-shadow:var(--shadow);font-size:11.5px;color:var(--muted)}
+.status b{color:var(--text);font-weight:500}
+.bar{height:6px;border-radius:3px;background:var(--select);overflow:hidden}
+.bar>span{display:block;height:100%;background:var(--info-fg)}
+.kv{display:grid;grid-template-columns:200px 1fr;font-size:12.5px}
+.kv div{padding:6px 16px;border-bottom:1px solid var(--border)}
+.kv .h{grid-column:1/-1;font:600 11px var(--ui);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:12px}
+.kv div:nth-child(odd):not(.h){color:var(--muted)}
+.note{font-size:11.5px;color:var(--muted);padding:8px 16px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center}
+.annot{position:fixed;right:14px;bottom:36px;width:320px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);font-size:12px;z-index:5}
+.annot .card-h{min-height:36px}
+.annot ul{margin:0;padding:8px 12px 10px 26px}
+.annot li{margin:3px 0}
+.menu{position:absolute;top:44px;right:52px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px;display:none;z-index:6;min-width:210px}
+.menu.on{display:block}
+.menu div{padding:7px 10px;border-radius:5px;display:flex;gap:8px;align-items:center;cursor:pointer}
+.menu div:hover{background:var(--select)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+.cond{display:grid;grid-template-columns:repeat(4,auto) 1fr;gap:4px;align-items:center}
+.tpane{flex:1}
+.stepstate{display:inline-flex;width:18px;justify-content:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top bar: identity, state, session, profile, theme, menu -->
+  <header class="top">
+    <div class="brand"><i class="ti ti-bug" style="font-size:19px"></i>Debug Harness</div>
+    <span class="meta" style="margin-left:6px">Station <b style="color:var(--text);font-weight:500">LAB0021264</b> · Pos 2 · EFX</span>
+    <span class="pill" id="statePill"><span class="dot" style="background:var(--ok-fg)"></span><span id="stateText">Initialized</span></span>
+    <span class="chip c-mute">Session</span>
+    <div class="grow"></div>
+    <button class="btn" id="sessionBtn" title="Closes the session: cleanup releases only what it set up"><i class="ti ti-plug-connected-x"></i>Close session</button>
+    <button class="btn">Save Profile…</button><button class="btn">Load Profile…</button>
+    <button class="ib" id="themeBtn" title="Light / dark (also in Settings)"><i class="ti ti-moon"></i></button>
+    <button class="ib" id="menuBtn" title="More"><i class="ti ti-dots"></i></button>
+    <div class="menu" id="menu">
+      <div><i class="ti ti-external-link"></i>Open in SiBench <span class="meta">(was Launch SiRAT)</span></div>
+      <div><i class="ti ti-plug-x"></i>Disconnect DUT…</div>
+      <div title="Only while the position has a fault"><i class="ti ti-first-aid-kit"></i>Recover… <span class="meta">(only after a fault)</span></div>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail">
+      <button data-p="setup" title="Setup"><i class="ti ti-adjustments"></i></button>
+      <button data-p="tests" title="Tests" class="on"><i class="ti ti-flask"></i><span class="badge" title="1 unsaved instance"></span></button>
+      <button data-p="sequences" title="Sequences"><i class="ti ti-list-numbers"></i></button>
+      <button data-p="run" title="Run"><i class="ti ti-player-play"></i></button>
+      <button data-p="diag" title="Diagnostics"><i class="ti ti-info-circle"></i></button>
+      <div class="sp"></div>
+      <button data-p="settings" title="Settings"><i class="ti ti-settings"></i></button>
+    </nav>
+
+    <main class="main">
+      <!-- ===================== SETUP ===================== -->
+      <section class="page" id="setup" style="grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto;overflow:auto">
+        <div class="card">
+          <div class="card-h"><i class="ti ti-cpu"></i><h3>DUT</h3><span class="grow"></span><span class="chip c-ok">Connected by this session</span></div>
+          <div class="card-b form">
+            <label>Position</label><select class="f" style="width:80px"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+            <label>Kind</label><select class="f" style="width:140px"><option>efr32</option><option selected>efx</option></select>
+            <label>DUT config</label><div style="display:flex;gap:6px"><input class="f grow mono" placeholder="Station default (LAB0021767_DUTConfiguration_EFX.json)"><button class="btn sm">Browse…</button></div>
+            <span></span><label class="check"><input type="checkbox"> Use the DUT's real serial number</label>
+            <span></span><label class="check"><input type="checkbox" checked> Power up the DUT</label>
+            <span></span><label class="check"><input type="checkbox" checked> Use the power switch</label>
+          </div>
+        </div>
+        <div class="card" style="grid-row:span 2">
+          <div class="card-h"><i class="ti ti-bolt"></i><h3>Power</h3><span class="meta">Rails and supply channels from the DUT config for position 2</span></div>
+          <div class="card-b" style="padding:0">
+            <table class="t">
+              <tr><th>Rail</th><th>Supply channel</th><th class="num">Voltage (V)</th><th class="num">Current limit (A)</th><th>Enabled</th></tr>
+              <tr><td>VDD_DIG</td><td class="meta">V1</td><td class="num"><input class="f mono" value="3.000"></td><td class="num"><input class="f mono" value="0.150"></td><td><input type="checkbox" checked></td></tr>
+              <tr><td>VDD_FLASH</td><td class="meta">V6</td><td class="num"><input class="f mono" value="0.000"></td><td class="num"><input class="f mono changed" value="0.040" title="Changed from the profile"></td><td><input type="checkbox" checked></td></tr>
+              <tr><td>VDD_IO</td><td class="meta">V0</td><td class="num"><input class="f mono" value="3.000"></td><td class="num"><input class="f mono" value="0.150"></td><td><input type="checkbox" checked></td></tr>
+              <tr><td>VDD_ANA</td><td class="meta">V2</td><td class="num"><input class="f mono" value="3.000"></td><td class="num"><input class="f mono" value="0.150"></td><td><input type="checkbox" checked></td></tr>
+              <tr><td>VDD_DEC</td><td class="meta">V3</td><td class="num"><input class="f mono bad" value="4.2"><div class="err">Above this rail's limit (3.8 V)</div></td><td class="num"><input class="f mono" value="0.150"></td><td><input type="checkbox" checked></td></tr>
+              <tr><td>VDD_RF</td><td class="meta">V4</td><td class="num"><input class="f mono" value="3.000"></td><td class="num"><input class="f mono" value="0.150"></td><td><input type="checkbox" checked></td></tr>
+              <tr><td>VDD_PA</td><td class="meta">V5</td><td class="num"><input class="f mono" value="3.000"></td><td class="num"><input class="f mono" value="0.150"></td><td><input type="checkbox" checked></td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-wave-sine"></i><h3>Instruments</h3></div>
+          <div class="card-b form">
+            <label>Roles</label><input class="f" placeholder="All roles">
+            <span></span><label class="check"><input type="checkbox" checked> Reset instruments when the session opens</label>
+            <span></span><label class="check"><input type="checkbox" checked> Use calibration</label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-snowflake"></i><h3>Chamber</h3></div>
+          <div class="card-b form">
+            <span></span><label class="check"><input type="checkbox"> Simulated (no physical temperature change)</label>
+            <label>Temperature (°C)</label><input class="f mono" value="-20" style="width:90px" title="One temperature for every run">
+            <label>Soak (min)</label><input class="f mono" value="10" style="width:90px">
+            <label>Tolerance (°C)</label><input class="f mono" value="1.00" style="width:90px">
+            <label>Timeout (min)</label><input class="f mono" value="2" style="width:90px">
+            <span></span><label class="check"><input type="checkbox"> Return to room temperature at the end (25 °C)</label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-antenna"></i><h3>Hardware</h3></div>
+          <div class="card-b form">
+            <label>RF port</label><select class="f"><option>RF_AUTO_DETECT</option></select>
+            <label>HFXO mode</label><select class="f"><option>HFXO_XO</option></select>
+            <label>HFXO frequency (MHz)</label><input class="f mono" value="40" style="width:90px">
+            <span></span><label class="check"><input type="checkbox"> Temperature compensation</label>
+            <label>DC-DC mode</label><select class="f"><option>DCDC_DISABLE</option></select>
+            <label>CTUNE code</label><input class="f mono" value="123" style="width:90px">
+            <span></span><label class="check"><input type="checkbox" checked> Set CTUNE from the hardware config</label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-database"></i><h3>Results and output</h3></div>
+          <div class="card-b form">
+            <span></span><label class="check"><input type="checkbox"> Send results to the database</label>
+            <label>Queue</label><input class="f" value="labate_k2" disabled>
+            <label>Credential</label><div style="display:flex;gap:6px"><select class="f grow" disabled><option>results-db (stored)</option></select><button class="btn sm" disabled>Replace…</button></div>
+            <label>Output folder</label><div style="display:flex;gap:6px"><input class="f grow mono" value="C:\temp\res_rf\{FAMILYNAME}"><button class="btn sm">Browse…</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TESTS ===================== -->
+      <section class="page on" id="tests" style="grid-template-columns:340px 1fr">
+        <div class="card">
+          <div class="card-h"><i class="ti ti-folders"></i><h3>Instances</h3><span class="grow"></span><button class="btn sm ghost">Collapse All</button></div>
+          <div class="card-b tree" style="padding-top:8px">
+            <div><i class="ti ti-chevron-right"></i><i class="ti ti-package"></i>channel_sounding_test_suite</div>
+            <div><i class="ti ti-chevron-down"></i><i class="ti ti-package"></i>gp_test_suite</div>
+            <div class="l1"><i class="ti ti-chevron-down"></i><i class="ti ti-folder"></i>GpPmonTest</div>
+            <div class="l2 sel"><i class="ti ti-file-code"></i>T.GpPmonTest.01.LPW.0001…</div>
+            <div><i class="ti ti-chevron-down"></i><i class="ti ti-package"></i>rx_block_test_suite</div>
+            <div class="l1"><i class="ti ti-chevron-down"></i><i class="ti ti-folder"></i>lpw</div>
+            <div class="l2"><i class="ti ti-chevron-right"></i><i class="ti ti-folder"></i>RxLpwAdcSnrTest</div>
+            <div class="l2"><i class="ti ti-chevron-down"></i><i class="ti ti-folder"></i>RxLpwAgcOptimizeTest</div>
+            <div class="l3"><i class="ti ti-file-code"></i>T.RxLpwAgcOptimizeTest.01…</div>
+            <div class="l2"><i class="ti ti-chevron-right"></i><i class="ti ti-folder"></i>RxLpwAgcSweepTest</div>
+            <div class="l2"><i class="ti ti-chevron-right"></i><i class="ti ti-folder"></i>RxLpwGroupDelayTest<span class="grow"></span><span class="chip c-danger" title="Instance file has problems">1</span></div>
+            <div><i class="ti ti-chevron-right"></i><i class="ti ti-package"></i>rx_test_suite</div>
+            <div><i class="ti ti-chevron-right"></i><i class="ti ti-package"></i>signaling_test_suite</div>
+            <div><i class="ti ti-chevron-right"></i><i class="ti ti-package"></i>tx_block_test_suite</div>
+            <div><i class="ti ti-chevron-right"></i><i class="ti ti-package"></i>tx_test_suite</div>
+          </div>
+          <div class="note"><span class="grow">Instance file outside the workspace</span><button class="btn sm">Browse…</button></div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <i class="ti ti-file-code"></i>
+            <div><h3 class="mono" style="font-weight:500">T.GpPmonTest.01.LPW.0001.0000.0000.0000</h3>
+              <div class="meta">GpPmonTest · DUT LPW · “GpPmon Test” · tests\series_six\gp_test_suite\GpPmonTest</div></div>
+            <span class="grow"></span>
+            <span class="chip c-danger">1 problem</span>
+          </div>
+<div class="tabs"><button class="on">Test Instance XML</button></div>
+          <pre class="code tpane" id="t-xml"><span class="ln">1</span><span class="k">&lt;?xml</span> <span class="a">version</span>=<span class="v">"1.0"</span> <span class="a">encoding</span>=<span class="v">"UTF-8"</span><span class="k">?&gt;</span>
+<span class="ln">2</span><span class="k">&lt;Root&gt;&lt;TESTS&gt;</span>
+<span class="ln">3</span>  <span class="k">&lt;TEST</span> <span class="a">test_name</span>=<span class="v">"T.GpPmonTest.01.LPW.0001.0000.0000.0000"</span> <span class="a">test_class</span>=<span class="v">"GpPmonTest"</span> …<span class="k">&gt;</span>
+<span class="ln">4</span>    <span class="k">&lt;MEAS_SETTINGS&gt;</span>
+<span class="ln">5</span>      <span class="k">&lt;prop</span> <span class="a">type</span>=<span class="v">"System.Boolean"</span> <span class="a">value</span>=<span class="v">"True"</span> <span class="a">name</span>=<span class="v">"DMM_AutoRange"</span> <span class="k">/&gt;</span>
+<span class="ln">6</span>      <span class="k">&lt;prop</span> <span class="a">type</span>=<span class="v">"System.Int32"</span> <span class="a">value</span>=<span class="v">"50"</span> <span class="a">name</span>=<span class="v">"DC_meas_AvgNum"</span> <span class="k">/&gt;</span>
+<span class="errline"><span class="ln">7</span>      <span class="k">&lt;prop</span> <span class="a">type</span>=<span class="v">"System.Int32"</span> <span class="a">value</span>=<span class="v">"1e3"</span> <span class="a">name</span>=<span class="v">"DC_meas_Delay_ms"</span> <span class="k">/&gt;</span>   ← not an Int32</span>
+<span class="ln">8</span>    <span class="k">&lt;/MEAS_SETTINGS&gt;</span>
+<span class="ln">9</span>    <span class="k">&lt;RADIO&gt;</span> …
+</pre>
+          <div class="card-h" style="border-top:1px solid var(--border);border-bottom:0">
+            <span class="meta"><i class="ti ti-info-circle"></i> Changes are saved automatically before execution.</span>
+            <span class="grow"></span>
+            <span class="meta">At −20 °C, soak 10 min (Setup)</span>
+            <button class="btn" title="Opens a session, runs, cleans up: for when no session is open">Run once</button>
+            <button class="btn run"><i class="ti ti-player-play"></i>Run Test</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== SEQUENCES ===================== -->
+      <section class="page" id="sequences" style="grid-template-columns:300px 1fr 340px;grid-template-rows:auto 1fr">
+        <div class="card" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px;padding:8px 12px">
+          <i class="ti ti-list-numbers" style="color:var(--muted)"></i>
+          <span class="meta">Saved sequence</span>
+          <select class="f" style="width:340px"><option>rx_agc_bringup</option></select>
+          <button class="btn sm">New…</button><button class="btn sm">Save As…</button><button class="btn sm danger">Delete</button>
+          <span class="grow"></span>
+          <span class="chip c-danger" title="Problems">1 problem</span>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-folders"></i><h3>Tests</h3></div>
+          <div class="card-b tree" style="padding-top:8px">
+            <div><i class="ti ti-chevron-down"></i><i class="ti ti-package"></i>rx_block_test_suite</div>
+            <div class="l1"><i class="ti ti-chevron-down"></i><i class="ti ti-folder"></i>RxLpwAgcOptimizeTest</div>
+            <div class="l2 sel"><input type="checkbox" checked>T.RxLpwAgcOptimizeTest.01…</div>
+            <div class="l2 sel"><input type="checkbox" checked>T.RxLpwAgcOptimizeTest.02…</div>
+            <div class="l1"><i class="ti ti-chevron-right"></i><i class="ti ti-folder"></i>RxLpwAgcSweepTest</div>
+            <div class="l1"><i class="ti ti-chevron-right"></i><i class="ti ti-folder"></i>RxLpwIfPeakDetTest</div>
+            <div><i class="ti ti-chevron-right"></i><i class="ti ti-package"></i>tx_test_suite</div>
+          </div>
+          <div class="note"><span class="grow">2 instances selected</span><button class="btn sm">Browse…</button><button class="btn sm"><i class="ti ti-plus"></i>Add Selected</button></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-list"></i><h3>Execution order</h3><span class="grow"></span>
+            <button class="btn sm">Remove</button><button class="btn sm">Move Up</button><button class="btn sm">Move Down</button><button class="btn sm ghost">Clear</button></div>
+          <div class="card-b" style="padding:0">
+            <table class="t">
+              <tr><th>#</th><th>Test</th><th>Instance</th><th>Description</th></tr>
+              <tr><td>1</td><td>RxLpwAgcOptimizeTest</td><td class="mono">T.RxLpwAgcOptimizeTest.01.LPW…</td><td class="meta">AGC optimize</td></tr>
+              <tr class="sel"><td>2</td><td>RxLpwAgcSweepTest</td><td class="mono">T.RxLpwAgcSweepTest.01.LPW…</td><td class="meta">AGC sweep</td></tr>
+              <tr><td>3</td><td>RxLpwGroupDelayTest</td><td class="mono">T.RxLpwGroupDelayTest.01.LPW…<span class="chip c-danger" style="margin-left:6px" title="Line 7: value is not an Int32">file has a problem</span></td><td class="meta">Group delay</td></tr>
+            </table>
+          </div>
+          <div class="card-h" style="border-top:1px solid var(--border);border-bottom:0"><i class="ti ti-temperature" style="color:var(--muted)"></i><span class="meta">Runs every instance at −20 °C (soak 10 min), the condition on Setup</span>
+            <a href="#" class="meta" onclick="show('setup');return false">Change…</a>
+            <span class="grow"></span><button class="btn run" title="Shows the plan first (Run page)"><i class="ti ti-player-play"></i>Run Sequence</button></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-file-code"></i><h3>Test Instance XML</h3><span class="meta">#2</span></div>
+          <pre class="code"><span class="ln">1</span><span class="k">&lt;Root&gt;&lt;TESTS&gt;</span>
+<span class="ln">2</span>  <span class="k">&lt;TEST</span> <span class="a">test_name</span>=<span class="v">"T.RxLpwAgcSweepTest.01…"</span><span class="k">&gt;</span>
+<span class="ln">3</span>    <span class="k">&lt;MEAS_SETTINGS&gt;</span>
+<span class="ln">4</span>      <span class="k">&lt;prop</span> <span class="a">name</span>=<span class="v">"SA_AvgCount"</span> <span class="a">value</span>=<span class="v">"20"</span> <span class="k">/&gt;</span>
+<span class="ln">5</span>      …</pre>
+          <div class="note">Changes are saved automatically before execution.</div>
+        </div>
+      </section>
+
+      <!-- ===================== RUN ===================== -->
+      <section class="page" id="run" style="grid-template-columns:1fr 360px;grid-template-rows:auto 1fr">
+        <div class="card" style="grid-column:1/-1">
+          <div class="card-h"><i class="ti ti-player-play"></i><h3>rx_agc_bringup</h3><span class="chip c-danger">Failed</span><span class="meta">Session run · plan plan-9e4c · real chamber · rails recorded only</span><span class="grow"></span>
+            <span class="meta">Stopped at step 2 of 3 · 26:03</span><button class="btn danger" disabled title="The run has finished"><i class="ti ti-player-stop"></i>Abort</button></div>
+          <div style="padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center">
+            <div class="bar"><span style="width:67%;background:var(--danger-fg)"></span></div><span class="meta">−20 °C · soak 10 min · rails from Setup · stopped on the first failure</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><i class="ti ti-list-check"></i><h3>Plan and results</h3><span class="meta">3 steps at −20 °C</span><span class="grow"></span>
+            <span class="meta">Stops on the first failure</span></div>
+          <div class="card-b" style="padding:0">
+            <table class="t">
+              <tr><th></th><th>#</th><th>Instance</th><th>Started</th><th class="num">Duration</th><th>Result</th></tr>
+              <tr><td colspan="6" class="meta" style="background:var(--surface-2)"><i class="ti ti-temperature"></i> Chamber to −20 °C 13:51:30 · stable 13:52:02 · soaked 10 min</td></tr>
+              <tr><td><span class="stepstate" style="color:var(--ok-fg)"><i class="ti ti-circle-check"></i></span></td><td>1</td><td class="mono">T.RxLpwAgcOptimizeTest.01…</td><td class="meta">14:02:11</td><td class="meta num">48 s</td><td><span class="chip c-ok">Passed</span></td></tr>
+              <tr class="sel"><td><span class="stepstate" style="color:var(--danger-fg)"><i class="ti ti-circle-x"></i></span></td><td>2</td><td class="mono">T.RxLpwAgcSweepTest.01…</td><td class="meta">14:02:59</td><td class="meta num">1 m 12 s</td><td><span class="chip c-danger">Failed</span></td></tr>
+              <tr><td></td><td>3</td><td class="mono">T.RxLpwGroupDelayTest.01…</td><td></td><td></td><td class="meta">Not run</td></tr>
+            </table>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-rows:auto auto;gap:10px;align-content:start">
+          <div class="card">
+            <div class="card-h"><i class="ti ti-circle-x" style="color:var(--danger-fg)"></i><h3>Step 2 failed</h3></div>
+            <div class="card-b kv" style="padding:0">
+              <div>Phase</div><div>measure</div>
+              <div>Exception</div><div class="mono">AssertionError</div>
+              <div>Message</div><div>AGC gain 41 dB outside limit 30–40 dB</div>
+              <div>Traceback</div><div><a href="#">run_0042.log, line 1183</a></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><i class="ti ti-broom"></i><h3>Cleanup</h3><span class="meta">after the run ends</span></div>
+            <div class="card-b meta">Shown when the run finishes: save results, chamber to room, disconnect DUT (if this session connected it), power down rails it powered, stop the streamer, each with its outcome.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== DIAGNOSTICS ===================== -->
+      <section class="page" id="diag" style="grid-template-columns:1fr 1fr">
+        <div class="card">
+          <div class="card-h"><i class="ti ti-info-circle"></i><h3>Snapshot</h3><span class="meta">14:06:40 · from the station, no hardware queried</span><span class="grow"></span><button class="btn sm">Copy All</button><button class="btn sm">Export…</button></div>
+          <div class="card-b kv" style="padding:0 0 8px">
+            <div class="h">Workspace</div>
+            <div>Root</div><div class="mono">C:\silabs\users\…\six_rf_workspace_2026_12_4130_char_tag_debug</div>
+            <div>Status</div><div><span class="chip c-ok">Valid</span></div>
+            <div class="h">DUT</div>
+            <div>Position</div><div>2 · EFX</div>
+            <div>Chip</div><div>EFR32xG… rev B1</div>
+            <div>Serial number</div><div class="meta">Not shown (real serial number off)</div>
+            <div class="h">Session</div>
+            <div>State</div><div>Open since 13:41 · powered and connected by this session</div>
+            <div>Framework session</div><div class="mono">C:\temp\res_rf\efx\session_0042</div>
+            <div class="h">Instruments</div>
+            <div>Chamber</div><div>Connected · 25.1 °C</div>
+            <div>Power supply</div><div>Connected · 7 channels</div>
+            <div class="h">Calibration</div>
+            <div>Calibration</div><div class="meta">Not available yet</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-rows:1fr auto;gap:10px;min-height:0">
+          <div class="card">
+            <div class="card-h"><i class="ti ti-packages"></i><h3>Modules the last run imported</h3><span class="meta">118</span></div>
+            <div class="card-b" style="padding:0">
+              <table class="t"><tr><th>Module</th><th>Source</th><th>Reloadable</th></tr>
+                <tr><td class="mono">rx_block_test_suite.lpw.agc</td><td class="mono meta">tests\series_six\rx_block…</td><td><span class="chip c-ok">yes</span></td></tr>
+                <tr><td class="mono">labate.utils.env_preset</td><td class="mono meta">libraries\labate\utils…</td><td><span class="chip c-mute">no</span></td></tr>
+                <tr><td class="mono">py_mcu_control_fuji.factory</td><td class="mono meta">site-packages\…</td><td><span class="chip c-mute">no</span></td></tr></table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><i class="ti ti-cpu-2"></i><h3>Firmware</h3><span class="chip c-warn">Changed since the session opened</span><span class="grow"></span><button class="btn sm">Refresh firmware…</button></div>
+            <div class="card-b meta">efx · 2.4.1 · sha256 9a1f…c03 · changed: <span class="mono">bindings\rail_api.py</span>. Refreshing reconnects the DUT; only when idle.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== SETTINGS ===================== -->
+      <section class="page" id="settings" style="grid-template-columns:520px;justify-content:start;align-content:start">
+        <div class="card">
+          <div class="card-h"><i class="ti ti-settings"></i><h3>Settings</h3></div>
+          <div class="card-b form">
+            <label>Station</label><input class="f mono" value="127.0.0.1:47800">
+            <label>Theme</label><select class="f" id="themeSel"><option value="light">Light</option><option value="dark">Dark</option></select>
+            <label>Text size</label><div style="display:flex;gap:6px;align-items:center"><button class="btn sm" id="zOut">−</button><span id="zText" class="mono">100%</span><button class="btn sm" id="zIn">+</button><button class="btn sm ghost" id="z0">Reset</button></div>
+            <label>Results credential</label><div style="display:flex;gap:6px"><input class="f grow" value="results-db"><button class="btn sm">Store or replace…</button></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="handle" title="Drag to resize the console"></div>
+
+      <!-- Console: bottom dock, visible on every page -->
+      <div class="console">
+        <div class="card-h"><i class="ti ti-terminal-2" style="color:#9A9A9A"></i><h3>Console</h3><span class="meta">test output · harness log</span><span class="grow"></span>
+          <button class="ib" title="Clear"><i class="ti ti-eraser"></i></button></div>
+<pre><span class="t-time">13:51:30</span> <span class="t-info">[run 42]</span> Chamber to −20 °C · soak 10 min
+<span class="t-time">13:52:02</span> <span class="t-info">[run 42]</span> Stable at −20.3 °C, soaking
+<span class="t-time">14:02:11</span> <span class="t-info">[run 42]</span> ▶ T.RxLpwAgcOptimizeTest.01.LPW.0001.0000.0000.0000
+<span class="t-time">14:02:58</span> stdout  AGC settled at 36 dB after 4 iterations
+<span class="t-time">14:02:59</span> <span class="t-ok">✓ passed</span> in 48 s
+<span class="t-time">14:02:59</span> <span class="t-info">[run 42]</span> ▶ T.RxLpwAgcSweepTest.01.LPW.0001.0000.0000.0000
+<span class="t-time">14:04:11</span> <span class="t-err">stderr  AssertionError: AGC gain 41 dB outside limit 30–40 dB</span>
+<span class="t-time">14:04:11</span> <span class="t-err">✕ failed</span>  T.RxLpwAgcSweepTest.01: run stopped, step 3 not run</pre>
+      </div>
+    </main>
+  </div>
+
+  <footer class="status">
+    <span>Workspace <b class="mono" style="font-size:11px">six_rf_workspace_2026_12_4130_char_tag_debug</b> <span class="chip c-ok" style="height:16px">valid</span></span>
+    <span>Station <b>2.4.1</b> · protocol 3</span>
+    <span class="grow"></span>
+    <span id="runStatus">Run 42: failed at step 2 of 3</span>
+    <span>Zoom <b id="zStatus">100%</b></span>
+  </footer>
+</div>
+
+<div class="annot" id="annot">
+  <div class="card-h"><i class="ti ti-notes"></i><h3>Wireframe notes</h3><span class="grow"></span><button class="ib" onclick="this.closest('.annot').remove()"><i class="ti ti-x"></i></button></div>
+  <ul id="annotList"></ul>
+</div>
+
+<script>
+const notes = {
+  setup: ["Was the Configuration tab: the same fields, as cards.",
+          "Rails and supply channels come from the station's DUT config; you set values, not names.",
+          "Checked as you type; problems next to the field (customer REQ-CFG-03).",
+          "The temperature loop is one temperature and soak: a run has one condition.",
+          "AMQP URL with a password became a stored credential's name (customer REQ-CFG-04)."],
+  tests: ["Was Test Selection: the same suite → class → instance tree, Collapse All, Browse….",
+          "Test Instance XML editor; changes saved automatically before execution, as in the prototype.",
+          "XML problems shown at their line before a run (customer REQ-XML-01).",
+          "Run Test in the open session, or Run once when none is open (customer REQ-SCRIPT-08)."],
+  sequences: ["Was the Sequencer: saved sequence, New… / Save As… / Delete, tree with Add Selected, execution order, Test Instance XML.",
+              "Every instance runs at Setup's one temperature.",
+              "Run Sequence shows the plan first (customer REQ-SEQ-02)."],
+  run: ["Was Console Output, plus what the customer's requirements ask for and the prototype lacked:",
+        "the plan before a run, step statuses, failure detail, cleanup outcomes, Abort (REQ-SEQ-02, RUN-06, -07, -08).",
+        "The console is docked at the bottom of every page."],
+  diag: ["Was Harness Information: Information / Value, Copy All, Export….",
+         "Imported modules and firmware changes (customer REQ-MOD-01, REQ-FW-01)."],
+  settings: ["Not a prototype tab: station address, theme and zoom (as in SiBench), and storing the database credential.",
+             "Try: Ctrl+= / Ctrl+- / Ctrl+0 and the moon button in the top bar."]
+};
+let zoom = 100;
+function setZoom(z){ zoom=Math.max(70,Math.min(150,z)); document.querySelector('.app').style.zoom = zoom/100;
+  document.getElementById('zText').textContent = zoom+'%'; document.getElementById('zStatus').textContent = zoom+'%'; }
+function setTheme(t){ document.documentElement.dataset.theme = t; document.getElementById('themeSel').value = t;
+  document.querySelector('#themeBtn i').className = t==='dark' ? 'ti ti-sun' : 'ti ti-moon'; }
+function show(p){ document.querySelectorAll('.page').forEach(e=>e.classList.toggle('on', e.id===p));
+  document.querySelectorAll('.rail button').forEach(b=>b.classList.toggle('on', b.dataset.p===p));
+  document.getElementById('annotList').innerHTML = (notes[p]||[]).map(n=>'<li>'+n+'</li>').join(''); }
+document.querySelectorAll('.rail button').forEach(b=>b.onclick=()=>show(b.dataset.p));
+document.getElementById('themeBtn').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+document.getElementById('themeSel').onchange=e=>setTheme(e.target.value);
+document.getElementById('menuBtn').onclick=()=>document.getElementById('menu').classList.toggle('on');
+document.getElementById('zIn').onclick=()=>setZoom(zoom+10);
+document.getElementById('zOut').onclick=()=>setZoom(zoom-10);
+document.getElementById('z0').onclick=()=>setZoom(100);
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tpane').forEach(p=>p.style.display = p.id==='t-'+b.dataset.t ? '' : 'none'); });
+document.addEventListener('keydown',e=>{ if(!e.ctrlKey) return;
+  if(e.key==='='||e.key==='+'){e.preventDefault();setZoom(zoom+10)}
+  if(e.key==='-'){e.preventDefault();setZoom(zoom-10)}
+  if(e.key==='0'){e.preventDefault();setZoom(100)} });
+document.addEventListener('wheel',e=>{ if(e.ctrlKey){e.preventDefault();setZoom(zoom+(e.deltaY<0?10:-10))} },{passive:false});
+const pg = new URLSearchParams(location.search).get('page'); if (new URLSearchParams(location.search).get('theme')) setTheme(new URLSearchParams(location.search).get('theme'));
+show(pg || 'tests');
+</script>
+</body>
+</html>

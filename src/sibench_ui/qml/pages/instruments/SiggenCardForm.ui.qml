@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 25 Signal Generator: role status, type / waveform / frequency / power / overrides, Apply configuration,
 // Load from instrument, Reload waveforms, Infinite and Single trigger, RF on/off, Add to Actions, code.

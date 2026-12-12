@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 30 ECA Capture: channels, trigger and capture parameters, Start capture; one plot per channel (drag to
 // zoom, double-click to reset) with the trigger and markers A/B; timing measurements; Save CSV.

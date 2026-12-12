@@ -7,7 +7,7 @@ from typing import Any, List, Optional
 
 from sibench_ui.app.container import ServiceContainer
 from sibench_ui.gateway.fake import FakeStationGateway
-from sibench_ui.gateway.scheduler import ManualScheduler
+from bench_kit.scheduler import ManualScheduler
 from sibench_ui.models.registers import ChipInfo
 from sibench_ui.shared.interactions import ScriptedInteractions
 from sibench_ui.stores.demo_data import seed_demo_data

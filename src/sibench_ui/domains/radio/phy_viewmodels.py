@@ -20,8 +20,8 @@ from sibench_ui.gateway.errors import ApiError
 from sibench_ui.models.dialogs import ConfirmRequest
 from sibench_ui.models.station import LoadPhyResult
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
 from sibench_ui.state.station import StationState
 
 PHY_FILE_FILTER = "PHY files (*.cfg *.json *.py);;All files (*)"

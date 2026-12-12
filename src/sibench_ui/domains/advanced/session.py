@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Callable, Optional, TypeVar
 
-from sibench_ui.core.observable import Event
-from sibench_ui.gateway.call import Call
+from bench_kit.observable import Event
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import AdvancedPort
 from sibench_ui.state.station import DutSession, StationState

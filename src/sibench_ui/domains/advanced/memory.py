@@ -15,9 +15,9 @@ import time
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import MemoryPort
 from sibench_ui.models.station import MemoryBlock, MemoryWriteRes

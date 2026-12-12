@@ -14,7 +14,7 @@ import pytest
 from posted import pump
 
 from sibench_ui.gateway.api.client import OPEN, ApiStationGateway
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ErrorCode
 from sibench_ui.gateway.fake.fake_station import FakeStationGateway
 from sibench_ui.gateway.fake.server import FakeStationServer

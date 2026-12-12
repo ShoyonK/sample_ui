@@ -8,12 +8,12 @@ from typing import Any, Dict, List, Optional
 from sibench_ui.core import codegen
 from sibench_ui.core.actions import actions_to_json, migrate_actions
 from sibench_ui.core.naming import unique_name
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import WireError
 from sibench_ui.core.wire_ops import action_ops
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import AutomationPort
 from sibench_ui.models.actions import Action

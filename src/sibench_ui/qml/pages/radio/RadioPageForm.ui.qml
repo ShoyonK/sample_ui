@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 import "../../shell"
 
 // Radio and PHY: Load LPW PHY and PRS signal routing on the left (req 23, req 24), WiFi PHY on the right (req 23).

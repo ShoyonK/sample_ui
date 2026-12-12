@@ -274,7 +274,8 @@ Station API reasons only (STATION_API section 10). How the earlier designs' erro
 3. **A-3 The runner API.** The characterization proposal maps to a Python runner API (`DirectRunRequest`,
    `SequenceRunRequest`, `PlanBuilder`, `Runner`). If that exists or is planned, the station should call it for steps
    5–7 of resolve and for runs, instead of building its own.
-4. **A-4 Input types.** The full list of .NET type names and their wire types; what an empty value means; and how
+4. **A-4 Input types.** The full list of .NET type names and their wire types (lists, booleans, and a
+   `Dictionary[System.String,System.Object]` seen in a sample); what an empty value means; and how
    the station lists a Python inputs class's inputs without running test code it shouldn't.
 5. **A-5 Rails.** Which positions or profiles apply a condition's rails to supplies, and which only record them
    (MCU tests set their own voltages today).
@@ -288,3 +289,15 @@ Station API reasons only (STATION_API section 10). How the earlier designs' erro
 10. **A-10 Sequence files on the station.** UIs send the sequence's content. Is there also a need to run a
     sequence file that only exists on the station by name (a saved, reviewed sequence), as the characterization
     proposal's `sequence_ref` allows?
+11. **A-11 The outcome of a run stopped on a failure.** Section 7 defines `completed_with_failures` as "the plan
+    finished, but some steps didn't pass" and `failed` as "the run itself couldn't proceed". A run that
+    `stop_on_failure` stopped at a failed step fits neither exactly. The fake reports `completed_with_failures`
+    (the steps' statuses say which failed and which were cancelled); confirm, or add an outcome for it.
+12. **A-12 Editing instance files.** The Debug Harness edits an instance's XML and saves it before a run ("Changes
+    are saved automatically before execution"). This spec reads instance files (`tests.list`) but has no method
+    to read one's text or write it back with the library's checks. Either add `tests.read_instance(name)` /
+    `tests.save_instance(name, text, base_sha256) -> {text, issues, sha256}`, or the harness edits files on the
+    station machine directly and sends `instance_hashes` as it does now. The harness's port has both calls
+    (`WorkspacePort`) until this is decided. Either way H-XML-4 holds: `read_instance` returns the file's SHA-256,
+    and a save whose `base_sha256` no longer matches the file is refused with `wrong_state`, `missing:
+    ["unchanged_file"]` and the file's `sha256` on disk, so the user chooses reload or overwrite.

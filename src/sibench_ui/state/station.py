@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Callable, Dict, List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.requires import check_requires
 from sibench_ui.models.facts import InstrumentFacts, PositionFacts
 from sibench_ui.models.registers import ChipInfo

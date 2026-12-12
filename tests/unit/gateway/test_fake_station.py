@@ -2,7 +2,7 @@
 
 from sibench_ui.gateway.errors import ErrorCode
 from sibench_ui.gateway.fake import FakeStationGateway
-from sibench_ui.gateway.scheduler import ManualScheduler
+from bench_kit.scheduler import ManualScheduler
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, DutDisconnected, WatchValues
 from sibench_ui.models.station import CallLate, LpwPhy, RpcAddress
 

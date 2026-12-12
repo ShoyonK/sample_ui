@@ -329,7 +329,7 @@ sections.append(class_diagram(
     "Sequence runs, chamber waits and ECA captures are activities: the start call returns an activity id and "
     "`activity.progress` / `activity.finished` events follow, routed by `ActivityTracker`. `Call` is the async "
     "result every port method returns.",
-    [f"{G}.port:ActivityPort", f"{G}.port:AutomationPort", f"{G}.port:InstrumentsPort", f"{G}.call:Call",
+    [f"{G}.port:ActivityPort", f"{G}.port:AutomationPort", f"{G}.port:InstrumentsPort", "bench_kit.call:Call",
      f"{G}.activities:ActivityTracker"],
     extra=["    ActivityPort <|-- AutomationPort", "    ActivityPort <|-- InstrumentsPort"], heading="###"))
 
@@ -427,7 +427,7 @@ method it's bound to (`gateway/wire/bindings.py`, checked against both sides whe
 into the app's `models/` dataclasses (`gateway/wire/codec.py`), which a test keeps field for field the same as
 the protocol's; events become GatewayEvents (`gateway/wire/events.py`). What's the GUI's own is there too: a
 dropped link becomes DutDisconnected per position and a fresh status, and call.late is decoded with the method
-that timed out. Messages are posted to the GUI thread (`app/qt_post.py`). `FakeStationServer`
+that timed out. Messages are posted to the GUI thread (`bench_kit/qt/post.py`). `FakeStationServer`
 (`gateway/fake/server.py`) puts the fake behind a socket, checking params with the protocol's types and running
 on one `ThreadScheduler` thread. `sibench --backend fake-tcp` runs the whole app over the wire; `--backend api
 --host --port` connects to a station service, keeping a capped flight recorder in `~/.sibench/traces`
@@ -442,7 +442,7 @@ sections.append(class_diagram(
     "care about the DUT. `Event` is the plain-Python signal the services and stores use (Qt-free).",
     ["sibench_ui.state.station:StationState", "sibench_ui.state.selection:SelectionState",
      "sibench_ui.state.preferences:PreferencesState", "sibench_ui.state.status:StatusLine",
-     "sibench_ui.core.observable:Event"],
+     "bench_kit.observable:Event"],
     extra=["    StationState ..> Event : changed, disconnected, position_changed",
            "    SelectionState ..> Event : changed",
            "    PreferencesState ..> Event : changed", "    StatusLine ..> Event : changed"]))

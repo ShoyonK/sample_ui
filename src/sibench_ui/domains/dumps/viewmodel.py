@@ -23,8 +23,8 @@ from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, Prom
 from sibench_ui.models.dumps import Comparison
 from sibench_ui.models.radio import RadioConfig
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.station import StationState
 from sibench_ui.stores.radio_config_file import read_radio_config

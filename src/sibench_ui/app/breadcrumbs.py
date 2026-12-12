@@ -13,7 +13,7 @@ from typing import Any, List, Optional
 
 from typing_extensions import Callable, Protocol
 
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, PromptRequest
 from sibench_ui.shared.interactions import InteractionService
 

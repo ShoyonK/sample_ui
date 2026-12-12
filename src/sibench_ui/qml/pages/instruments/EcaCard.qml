@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../components"
+import BenchKit.Components 1.0
 
 EcaCardForm {
     id: card

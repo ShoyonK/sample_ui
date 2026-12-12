@@ -98,7 +98,7 @@ def test_an_abort_pressed_before_the_captures_start_reply_still_aborts(harness):
 
 def finishing_before_its_reply(harness, method, ok=True, results=()):
     """The station sends the activity's finish before the reply that names it, which the API allows."""
-    from sibench_ui.gateway.call import Call
+    from bench_kit.call import Call
     from sibench_ui.models.station import ActivityFinished
     original = getattr(harness.fake, method)
 

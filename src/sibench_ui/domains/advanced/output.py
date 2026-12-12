@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Iterable, List
 
 from sibench_ui.core.console import Line
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 
 MAX_LINES = 1000
 

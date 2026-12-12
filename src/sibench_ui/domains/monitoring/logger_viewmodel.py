@@ -13,8 +13,8 @@ from sibench_ui.core.formatting import parse_seconds
 from sibench_ui.core.thinning import thin
 from sibench_ui.domains.monitoring.logger import RATE_MAX_S, RATE_MIN_S, DataLoggerService, Series
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 
 PLOT_BUCKETS = 400   # each plot gets at most about 800 points, however long the run
 

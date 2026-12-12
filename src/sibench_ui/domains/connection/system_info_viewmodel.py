@@ -11,8 +11,8 @@ from sibench_ui.domains.connection.system_info import SECTION_TITLES, copy_text,
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.models.station import DutInfo
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, copy_to_clipboard, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, copy_to_clipboard, qprop
 from sibench_ui.state.station import StationState
 
 

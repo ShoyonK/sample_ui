@@ -1,9 +1,9 @@
 """ActivityTracker (gateway/activities.py): events go to whoever follows the activity, and an activity whose owner
 the station shows idle, with no finish after GRACE_MS, is finished as interrupted."""
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.gateway.activities import GRACE_MS, ActivityTracker
-from sibench_ui.gateway.scheduler import ManualScheduler
+from bench_kit.scheduler import ManualScheduler
 from sibench_ui.models.facts import InstrumentFacts, PositionFacts
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, StationStatus, StatusChanged
 

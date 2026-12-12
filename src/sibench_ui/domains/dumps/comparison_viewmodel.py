@@ -14,8 +14,8 @@ from sibench_ui.core.radio_config import (ERROR, MATCH, MISMATCH, STATUS_LABEL, 
                                         value_text)
 from sibench_ui.models.dumps import Comparison
 from sibench_ui.shared.interactions import InteractionService, save_text
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 
 RADIO_HELP = (
     "Each line in the .cfg is a field value Radio Calculator expects. The field's register is read from the chip "

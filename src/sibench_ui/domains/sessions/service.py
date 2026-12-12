@@ -18,13 +18,13 @@ from typing import Any, Callable, Dict, List, Optional
 
 from sibench_ui.core.actions import actions_to_json
 from sibench_ui.core.naming import count
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.annotations.service import AnnotationService, FavoritesService
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.dumps.service import DumpService
 from sibench_ui.domains.history.service import HistoryLog
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.stores.json_store import write_json
 from sibench_ui.stores.schemas import Problem, Report, clean_session
 

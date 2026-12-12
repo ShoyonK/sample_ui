@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Callable, List
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.models.station import CallLate, LogLine
 
 _PY_LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "success": logging.INFO,

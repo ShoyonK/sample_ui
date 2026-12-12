@@ -1,0 +1,75 @@
+"""ServiceContainer: the Debug Harness's composition root. Builds every service and ViewModel and wires them.
+
+Nothing else constructs services; tests build a container with the fake gateway, a ManualScheduler and a tmp
+home, exactly as the app does with a QtScheduler.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from bench_kit.scheduler import Scheduler
+from debug_harness.domains.console.service import ConsoleLog
+from debug_harness.domains.console.viewmodel import ConsoleViewModel
+from debug_harness.domains.run.service import RunService
+from debug_harness.domains.run.viewmodel import RunViewModel
+from debug_harness.domains.setup.service import ConfigService
+from debug_harness.domains.setup.viewmodel import SetupViewModel
+from debug_harness.domains.shell.connection import ConnectionService
+from debug_harness.domains.shell.session import SessionService
+from debug_harness.domains.shell.viewmodels import ShellViewModel
+from debug_harness.domains.tests.service import TestsService
+from debug_harness.domains.tests.viewmodel import TestsViewModel
+from debug_harness.gateway.activities import ActivityRouter
+from debug_harness.gateway.port import HarnessGateway
+from debug_harness.state.preferences import Preferences, PreferencesState
+from debug_harness.state.station import StationState
+from debug_harness.state.status import StatusLine
+from debug_harness.stores.files import HarnessFiles
+
+
+class ServiceContainer:
+    def __init__(self, gateway: HarnessGateway, home: Path, scheduler: Scheduler) -> None:
+        self.gateway = gateway
+        self.scheduler = scheduler
+        self.files = HarnessFiles(home)
+        self.prefs = PreferencesState(Preferences.from_dict(self.files.load_preferences()))
+        self.prefs.changed.connect(lambda prefs: self._save_preferences(prefs))
+        self.state = StationState()
+        self.status = StatusLine()
+        router = ActivityRouter(gateway)
+        self.console_log = ConsoleLog(gateway)
+        self.connection = ConnectionService(gateway, self.state, self.status, scheduler)
+        self.config = ConfigService(gateway, self.files, self.state, self.status, scheduler)
+        self.runs = RunService(gateway, router, self.status)
+        self.sessions = SessionService(gateway, gateway, self.config, self.runs, self.state, self.status)
+        self.tests = TestsService(gateway, gateway, self.config, self.runs, self.state, self.status,
+                                  scheduler)
+        self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, {
+            "setup": SetupViewModel(self.config, self.state),
+            "tests": TestsViewModel(self.tests, self.config, self.state),
+            "run": RunViewModel(self.runs, self.config, self.state),
+            "console": ConsoleViewModel(self.console_log),
+        })
+
+        # what was fetched from the station is fetched again each time it answers hello: at start, and after it
+        # was unreachable
+        self.connection.connected.connect(self.config.start)
+        self.connection.connected.connect(self.tests.load)
+        self.runs.started.connect(lambda: self.shell.navigate("run"))
+
+    def start(self) -> None:
+        self.connection.start()
+
+    def stop(self) -> None:
+        """Stops retrying the station and the Tests page's wait for an answer, and writes a draft change still
+        waiting to be saved."""
+        self.connection.stop()
+        self.tests.stop()
+        self.config.flush()
+
+    def _save_preferences(self, prefs: Preferences) -> None:
+        try:
+            self.files.save_preferences(prefs.to_dict())
+        except OSError as exc:
+            self.status.set(f"Couldn't save preferences: {exc}")

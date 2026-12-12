@@ -10,8 +10,8 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 from sibench_ui.domains.logs.service import MAX_LINES, LogService
 from sibench_ui.models.station import LogLine
 from sibench_ui.shared.interactions import InteractionService, save_text
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 
 LEVELS = ["debug", "info", "warning", "error"]
 LEVEL_LABELS = [level.capitalize() for level in LEVELS]

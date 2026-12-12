@@ -85,7 +85,7 @@ from sibench_ui.domains.station_tests.service import StationTestService
 from sibench_ui.domains.station_tests.viewmodel import StationTestsViewModel
 from sibench_ui.gateway.activities import ActivityTracker
 from sibench_ui.gateway.port import StationGateway
-from sibench_ui.gateway.scheduler import Scheduler
+from bench_kit.scheduler import Scheduler
 from sibench_ui.models.registers import PeripheralDef, RegisterDef
 from sibench_ui.models.settings import Preferences
 from sibench_ui.shared.dialogs import DialogsViewModel, QmlInteractions

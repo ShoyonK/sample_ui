@@ -9,8 +9,8 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.domains.station_tests.service import StationTestService, TestResult, TestRun
 from sibench_ui.shared.interactions import InteractionService, save_file
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, ConsoleModel, DictListModel, clock_text, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, ConsoleModel, DictListModel, clock_text, qprop
 from sibench_ui.state.station import StationState
 
 

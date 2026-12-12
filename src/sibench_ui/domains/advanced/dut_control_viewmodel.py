@@ -11,8 +11,8 @@ from sibench_ui.domains.advanced.advanced_viewmodel import OutputModel
 from sibench_ui.domains.advanced.dut_control import DutControlService
 from sibench_ui.models.station import ApiMethod
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.station import StationState
 
 

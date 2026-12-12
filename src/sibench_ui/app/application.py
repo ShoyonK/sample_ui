@@ -7,19 +7,21 @@ import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PyQt5 import sip
-from PyQt5.QtCore import QEvent, QMessageLogContext, QObject, QtMsgType, QUrl, qInstallMessageHandler
-from PyQt5.QtGui import QGuiApplication, QIcon, QWheelEvent
+from PyQt5.QtCore import QMessageLogContext, QtMsgType, QUrl, qInstallMessageHandler
+from PyQt5.QtGui import QGuiApplication, QIcon
 from PyQt5.QtQml import QQmlApplicationEngine
 from PyQt5.QtQuick import QQuickWindow  # registers the type so rootObjects() returns a QQuickWindow
 from PyQt5.QtWidgets import QApplication
 
+from bench_kit import qml_import_dir
+from bench_kit.qt.wheel_zoom import WheelZoom
 from sibench_ui import __version__
 from sibench_ui.app.container import ServiceContainer
 from sibench_ui.app.frameless import keep_taskbar_window_controls
 from sibench_ui.app.paths import qml_dir
 from sibench_ui.models.settings import step_font_scale
-from sibench_ui.shared.qt import (AA_ENABLE_HIGH_DPI_SCALING, AA_USE_HIGH_DPI_PIXMAPS, CTRL_MODIFIER, EVENT_WHEEL,
-                               QT_CRITICAL_MSG, QT_FATAL_MSG, QT_WARNING_MSG)
+from bench_kit.qt.shims import (AA_ENABLE_HIGH_DPI_SCALING, AA_USE_HIGH_DPI_PIXMAPS, QT_CRITICAL_MSG, QT_FATAL_MSG,
+                               QT_WARNING_MSG)
 
 log = logging.getLogger("SiBench.app")
 
@@ -47,35 +49,6 @@ def ensure_qt_app(argv: Optional[List[str]] = None) -> Tuple[QApplication, bool]
     return app, True
 
 
-class _WheelZoom(QObject):
-    """Ctrl + mouse wheel steps the text size up or down in any window without scrolling what's under the cursor."""
-
-    def __init__(self, step: Callable[[int], None]) -> None:
-        super().__init__()
-        self._step = step
-        self._pending = 0
-
-    def eventFilter(self, a0: Optional[QObject], a1: Optional[QEvent]) -> bool:  # noqa: N802
-        if a1 is None or int(a1.type()) != EVENT_WHEEL or not isinstance(a1, QWheelEvent):
-            return False
-        if not (int(a1.modifiers()) & CTRL_MODIFIER):
-            return False
-        delta = a1.angleDelta().y()
-        if not delta:
-            return False
-        if (self._pending > 0) != (delta > 0):
-            self._pending = 0
-        self._pending += delta
-        if self._pending >= 120:
-            self._pending = 0
-            self._step(1)
-        elif self._pending <= -120:
-            self._pending = 0
-            self._step(-1)
-        a1.accept()
-        return True
-
-
 class Application:
     """Build the QApplication with ensure_qt_app() before the container, since VMs own QTimers."""
 
@@ -88,12 +61,13 @@ class Application:
         self._on_shutdown = list(on_shutdown)
         engine = QQmlApplicationEngine()
         engine.addImportPath(str(qml_dir()))
+        engine.addImportPath(str(qml_import_dir()))   # BenchKit.Theme, BenchKit.Components
         context = engine.rootContext()
         assert context is not None  # an engine always has a root context
         context.setContextProperty("app", container.shell)
         self.engine: Optional[QQmlApplicationEngine] = engine
         self.window: Optional[QQuickWindow] = None
-        self._wheel_zoom = _WheelZoom(self._step_text_size)
+        self._wheel_zoom = WheelZoom(self._step_text_size)
         qt_app.installEventFilter(self._wheel_zoom)
         qt_app.aboutToQuit.connect(self.shutdown)
 

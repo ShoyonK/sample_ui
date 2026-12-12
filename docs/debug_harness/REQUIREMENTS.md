@@ -7,7 +7,7 @@ the test framework (`labate`) have reviewed it. The Station API additions it nee
 framework.
 
 **What this is.** Our requirements for the Debug Harness: a desktop tool in which a validation engineer sets up a
-station and DUT, picks test instances, and runs one instance or a test sequence across its conditions
+station and DUT, picks test instances, and runs one instance or a test sequence at one condition
 (temperature, soak, rail voltages), while seeing progress, results and the state of the bench. It replaces
 editing the procedural `debug_test_harness` script by hand.
 
@@ -52,7 +52,9 @@ rerunning it many times in one sitting.
 **Out of scope for this release** (same as the customer's): writing tests, unattended or scheduled (CI) runs,
 station administration, editing DUT/station/calibration source configuration files, several users at once on one
 harness, and running on a remote station. Characterization planning (rules, tags, sweeps, coverage) stays in the
-Sequence Editor; the harness edits a sequence's instance list and conditions directly.
+Sequence Editor (the characterization harness), which also runs sequences whose conditions change from one
+instance to the next or sweeps several. In the Debug Harness a run has exactly one condition, the one in the
+configuration (H-CFG-1); the harness edits a sequence's instance list and overrides only.
 
 ## 2. How it fits our system
 
@@ -90,7 +92,7 @@ in the call.
 | A runner process the GUI starts, with crash isolation | The station service, a separate process already, must keep test code from taking it down (H-RUN-9) | Same goal, isolation is the service's job. How it isolates test code is the station owner's design (Q-1). |
 | One harness-wide state machine of ten states | Per-position facts (`dut_connected`, `activity`, `fault`, new `session`) and requires tags; the GUI shows the ten-state label derived from them (section 8) | That's how every other part of the station works, and it stays right when SiBench is connected too. |
 | Its own sequence files (named lists of test + instance), its own plan type, a temperature setpoint list | The framework's `TestSequence` format, through the shared library (section 5). A run is always a `TestSequence`; conditions come from its `env-preset` | The framework already runs this format and the Sequence Editor already writes it. A second format would mean a second parser, a second validator and converters between them. |
-| `run_test`, `run_sequence`, `run_plan` | One `tests.resolve` that turns a `TestSequence` into a plan, and one `tests.run` that runs it (3.2) | A single test is a sequence with one instance; the temperature loop is the sequence's conditions. |
+| `run_test`, `run_sequence`, `run_plan` | One `tests.resolve` that turns a `TestSequence` into a plan, and one `tests.run` that runs it (3.2) | A single test is a sequence with one instance; the configuration's one condition is sent as the sequence's one `env-preset` row. |
 | `script_owned` vs `reuse_initialized` as a plan field | Two methods: `tests.run_once` (open, run, clean up in one activity) and `tests.run` (in an open session) | The requires table is per method, so the GUI can enable each button from it; `run_once` cleans up in the service, so it still happens if the GUI dies mid-run. |
 | Typed input overrides on an invocation | `TestInstanceOverrides` (`<prop name="SECTION.name" value="…">`) from the format | Already in the format and already used by the runner. |
 | Cleanup closes instruments and disconnects the DUT | The session releases only what it set up: it powers down rails it powered, disconnects the DUT only if it connected it, and leaves station instruments connected | The station owns instruments for its whole life, and another tool may be using the DUT. "Only what this run powered" is the customer's own rule for power, applied to the rest. |
@@ -292,13 +294,16 @@ include/exclude lists.
   - **DUT:** position (1–4), kind (`efr32` / `efx`), DUT config file (empty = station default), whether to use
     the DUT's real serial number;
   - **station config file** (empty = station default; whether a session may choose another one is Q-5);
-  - **power:** power the DUT up or not, use the power switch or not, and the rails the session powers up (name,
-    voltage V, current limit A, enabled);
+  - **power:** power the DUT up or not, use the power switch or not, and for each rail the session powers up its
+    voltage V, current limit A and whether it's enabled. The rails and their supply channels come from the
+    station's DUT config for the position (its environment map), so the user sets values, not names;
   - **instruments:** the roles the run needs, reset them or not, use calibration or not;
   - **chamber:** simulated or real, tolerance °C, timeout, return to room temperature at the end and what room
-    temperature is (default 25 °C). Setpoints, soak times and per-condition rail values are not here: they are the
-    conditions of the sequence being run (6.4);
-  - **default conditions:** the `env-preset` rows used when the user runs a single instance (H-RUN-3);
+    temperature is (default 25 °C);
+  - **the condition:** one temperature °C and one soak time (minutes) for every run, whether it's one instance or a
+    sequence (H-RUN-3); its rail values are the power settings above. There is one condition, not a list: the
+    user can't pick several temperatures, and conditions don't change between instances. Sweeps are the
+    characterization harness's job;
   - **results database:** on/off, queue name, and the name of the stored credential (never the credential);
   - **hardware:** RF port, HFXO mode and frequency (MHz), temperature compensation, DC-DC mode, CTUNE code, set
     CTUNE from the hardware config or not (allowed values: Q-6);
@@ -311,7 +316,7 @@ include/exclude lists.
 - **H-CFG-3 Nothing is coerced.** A malformed value stays as typed and is marked invalid; it is never quietly
   replaced. The configuration autosaves as a draft with its validation state, so invalid input isn't lost, and a
   draft that isn't valid can't be used to start anything.
-- **H-CFG-4 Profiles.** The user saves the configuration under a name, loads, renames and deletes profiles. A
+- **H-CFG-4 Profiles.** The user saves the configuration under a name and loads a saved profile. A
   profile also remembers the last instance and sequence file. Profile files carry a schema version; loading an
   older version migrates it explicitly, an unknown version is refused with a clear message; writes are atomic.
 - **H-CFG-5 Secrets.** The results-database credential is kept in the Windows credential store under a name; the
@@ -324,17 +329,16 @@ include/exclude lists.
 
 - **H-SEQ-1 The format.** A sequence is a `TestSequence` file in the framework's format, read and written only
   through the shared library (section 5). Files made with the Sequence Editor or by hand open the same way.
-- **H-SEQ-2 Editing.** The user creates a sequence, opens, saves, saves as (renaming) and deletes sequence files,
-  and edits:
-  - the instance list: add instances (several at once, or by browsing), remove, reorder, clear, select or
-    deselect an instance or a whole group;
-  - each instance's overrides (`TestInstanceOverrides`) and the conditions it runs at (`Include` / `Exclude`);
-  - the conditions (`env-preset` rows: temperature, soak, rail values) and the sequence name.
+- **H-SEQ-2 Editing.** As in the prototype's Sequencer: the user creates a sequence (New), selects a saved one,
+  saves it under a name (Save As) and deletes it, and edits the instance list: add instances (several at once, or
+  by browsing), remove, move up or down, clear. Whether the GUI edits overrides is Q-25.
+  Conditions aren't edited here: a run uses the configuration's (H-CFG-1). A file's own `env-preset` and
+  `Include` / `Exclude`, such as one the characterization harness wrote, are kept unchanged when saving and shown
+  read-only, with a note that this run uses the configuration's condition instead (Q-24).
   Everything else in the file (action blocks, `Limit`, `Comments`, fields the harness doesn't show) is kept
   unchanged (L-3), and shown read-only where it's useful to know it's there.
 - **H-SEQ-3 Checked before it runs.** The library's check (L-4) and the service's `tests.resolve` run before a
-  sequence starts; the user sees the whole effective plan (H-RUN-5) with problems marked per instance and per
-  condition. A sequence with problems doesn't start.
+  sequence starts; the user sees the whole effective plan (H-RUN-5) with problems marked per instance. A sequence with problems doesn't start.
 - **H-SEQ-4 Stop on first failure.** Steps run one after another in the plan's order (L-6). In the harness the first
   failure or abort stops the run (v1 has no "continue on failure"). The result shows every step's status (H-OUT-1),
   including which one was running when it stopped. The API also carries `stop_on_failure: false` for clients that
@@ -364,21 +368,22 @@ include/exclude lists.
   8. report ready.
   If a step fails, the steps already done are undone as in H-RUN-7, and the result says which step failed and why.
 - **H-RUN-3 What runs.** Every run is a `TestSequence`:
-  - running a sequence file sends that sequence;
-  - running a single instance sends a sequence the GUI builds with the library: that one instance, its overrides,
-    and the profile's default conditions (H-CFG-1). Whether a test type can run with no instance file (the test's
-    own defaults) is Q-17.
-  The service runs the plan's steps in order (L-6), applying each step's condition (H-RUN-3a) when it differs from
-  the previous step's.
+  - running a sequence file sends that sequence's instances and overrides with the configuration's one condition
+    (H-CFG-1) as its only `env-preset` row and no `Include` / `Exclude`, built with the library;
+  - running a single instance sends a sequence the GUI builds the same way, with that one instance.
+  Either way there is one step per instance. Whether a test type can run with no instance file (the test's own
+  defaults) is Q-17.
+  The service applies the condition (H-RUN-3a) before the first step, then runs the steps in order (L-6).
 - **H-RUN-3a Applying a condition**, as the runner does today (appendix B). Update the framework session's
   environment (temperature and rails). With a real chamber, if the temperature differs from the last setpoint: set
   it, wait until it's within tolerance (giving up after the timeout), then soak for the condition's soak time
-  (0 = no soak). If the temperature is the same as the last setpoint, don't set it or soak again. This follows the
-  semantics of `instruments.chamber.set_temp` / `wait_stable`. With a simulated chamber the soak is 0, and each
-  condition reports that no physical temperature change happened. Whether the condition's rail values are applied
+  (0 = no soak). If the temperature is the same as the last setpoint (for example the previous run's), don't set
+  it or soak again. This follows the
+  semantics of `instruments.chamber.set_temp` / `wait_stable`. With a simulated chamber the soak is 0, and the
+  run reports that no physical temperature change happened. Whether the condition's rail values are applied
   to the supplies or only recorded is the station's policy for the position, and the plan shows which (Q-15). The
   MCU harness only records them today and leaves the voltages to the tests.
-- **H-RUN-4 Overrides.** Overrides are the instance's `TestInstanceOverrides`. The user edits them in the
+- **H-RUN-4 Overrides** (if the GUI edits them at all: Q-25). Overrides are the instance's `TestInstanceOverrides`. The user edits them in the
   sequence (H-SEQ-2) or for a single instance, picking from the `prop`s the instance file declares, each shown
   with its section, type and default value and edited with a control for that type (number, yes/no, text, list).
   The library checks names and value types (L-4), and the service checks them again against the test when it
@@ -387,14 +392,13 @@ include/exclude lists.
 - **H-RUN-5 Plan shown before it runs.** Before starting, the service resolves the sequence into a plan
   (`tests.resolve`, no hardware touched). The GUI shows:
   - the resolved config files and position, and the order strategy;
-  - the steps (L-6) grouped by condition, with the step count;
-  - the instances excluded at a condition, and why;
+  - the condition (temperature, soak, rails) and the steps (L-6), one per instance;
   - whether the DUT or chamber is simulated, whether rails are applied, and any instance the simulation policy
     substitutes.
   The user starts that plan from this view. What the simulation policies are is Q-9; which `TestSequence` of a file
   a one-position session runs is Q-18.
 - **H-RUN-6 Everything frozen at resolve.** The plan fixes the configuration, the resolved paths, the sequence,
-  the content of every instance file, the overrides, the conditions, the order and any substitutions, and has an
+  the content of every instance file, the overrides, the condition, the order and any substitutions, and has an
   id. Starting a run names that id, so what runs is exactly what was shown. Edits made after resolve need a new
   resolve. A plan runs at most once, and plans expire (Q-10).
 - **H-RUN-7 Cleanup.** At the end of a one-shot run, or when a session closes, the service attempts each of
@@ -522,21 +526,66 @@ Each label comes with words, not only a colour (H-NFR-6).
 
 ## 9. User interface
 
-In SiBench's style (its own code, following the same look): left navigation rail with pages, right-click
-pop-outs, a status bar with the station, its release, the position and the state label (section 8) and the run
-mode (H-RUN-1). Labels use the shared vocabulary in [HARNESS_FRONTENDS.md](../HARNESS_FRONTENDS.md) section 4.
-Proposed pages (Q-14):
+### 9.1 Look and feel: SiBench's
 
-| Page | Holds |
-|---|---|
-| **Tests** | workspace status, test types and instances (6.1); instance XML editor (6.2); the instance's overrides; Run / One-shot run with the default conditions |
-| **Sequences** | open, edit and save sequence files (6.4): instances, conditions, overrides; run a sequence |
-| **Setup** | the configuration form (6.3), profiles, the session's Open / Close |
-| **Run** | the effective plan (H-RUN-5), live progress per condition and run, console (H-OUT-3), results and cleanup (6.6), Abort |
-| **Diagnostics** | snapshot and export (H-DIAG-1, 2), imported modules, firmware and Refresh (H-DIAG-3, 4) |
+The customer's prototype is one window of five tabs (Configuration, Test Selection, Sequencer, Console Output,
+Harness Information) with Launch SiRAT, Disconnect DUT and Save / Load Profile along the bottom. We keep its
+content and its flow, and present it the way SiBench does:
 
-Actions that change hardware (open/close session, run, disconnect, recover, refresh firmware) name the station,
-position and DUT. Disconnect and recover ask for confirmation.
+- **H-UI-1 Same theme.** SiBench's colours, spacing, type, icons and components: cards with headers, status pills,
+  chips, the dark console, the same buttons and fields. A user who knows one tool recognises the other.
+- **H-UI-2 Light and dark mode**, switched from the top bar (sun / moon) and in Settings, remembered between runs.
+  Every colour comes from the theme, so both modes work everywhere, the XML editor included.
+- **H-UI-3 Zoom** from 70 % to 150 % in 10 % steps: Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+mouse wheel, the View menu and
+  Settings, shown in the status bar and remembered. Everything scales: text, rows, tables, the editor.
+- **H-UI-4 The SiBench shell:** navigation rail on the left (one page per prototype tab, below), top bar, status
+  bar, and the console docked at the bottom so output stays visible from any page.
+- **H-UI-5 Buttons say why they're disabled.** Each action is enabled from the requires table (H-RUN-1), and a
+  disabled one's tooltip names what's missing ("needs an open session", "a run is in progress").
+- **H-UI-6 Problems where they are.** Field errors next to the field (H-CFG-2); instance XML problems at their
+  line; sequence problems at their row.
+- **H-UI-7 Designable forms.** `.ui.qml` forms with layout only, as in SiBench, so the screens open in Qt Design
+  Studio.
+
+How the theme gets from SiBench to the harness is Q-23.
+
+### 9.2 Window
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Debug Harness   Station LAB0021264 · Pos 2 · EFX  ● Session open   Save/Load Profile…  ☀ ⋯   │  top bar
+├────┬─────────────────────────────────────────────────────────────────────────────────────────┤
+│ ⚙  │                                                                                         │
+│ ▤  │                              page                                                       │
+│ ≡  │                                                                                         │
+│ ▶  │                                                                                         │
+│ ⓘ  ├─────────────────────────────────────────────────────────────────────────────────────────┤
+│    │ Console ▴  (bottom dock: test output, harness log)                                      │
+├────┴─────────────────────────────────────────────────────────────────────────────────────────┤
+│ Workspace C:\…\six_rf_workspace_…  ·  protocol 3 · station 2.4.1  ·  Ready  ·  100 %         │  status bar
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Top bar:** the station, position and DUT; the state label from section 8 as a status pill; the session's
+  Open / Close button; **Save Profile…** and **Load Profile…**; the theme switch; and **Open in SiBench** (the prototype's Launch SiRAT, H-EXT-1),
+  **Disconnect DUT** and, only while the position has a fault, **Recover** (H-RUN-11). These
+  stay in reach from every page, where the prototype had them in a bottom bar.
+- **Status bar:** workspace path and its check (H-WS-1), protocol and station release, the run's progress while one
+  runs, and the zoom level.
+
+### 9.3 Pages
+
+| Page (prototype tab) | Holds | Changes from the prototype |
+|---|---|---|
+| **Setup** (Configuration) | Cards in two columns: **DUT** (position, kind, config file, real serial number, power up, power switch); **Power** (rails as a table: rail, supply channel, voltage, current limit, enabled); **Instruments** (roles, reset, calibration); **Chamber** (simulated, temperature and soak for the run, tolerance, timeout, return to room); **Hardware** (RF port, HFXO mode and frequency, temperature compensation, DC-DC mode, CTUNE code, CTUNE from hardware config); **Results and output** (database on/off, queue, credential name, output folder). | The rail list and supply channels come from the station's DUT config for the position (the prototype reads them from the DUT config's environment map), so the user sets values, not names. The prototype's temperature loop becomes one temperature and a soak time: a run has one condition (H-CFG-1). The AMQP URL with its password becomes a stored credential's name (H-CFG-5). Values are checked as typed, with problems next to the field. |
+| **Tests** (Test Selection) | Left: the workspace's instances as a tree (suite → test class → instance) with Collapse All, and Browse… for an instance file outside the workspace. Right: the selected instance's name, path and description, and its XML in the editor (6.2), with "Changes are saved automatically before execution". Run Test, either in the open session or as a one-off run (H-RUN-1), at the configuration's condition. | The same content. XML problems are shown at their line before a run. |
+| **Sequences** (Sequencer) | Top: the saved sequence picker with New…, Save As… and Delete. Left: the instance tree with multi-select, Browse… and Add Selected. Middle: the execution order (#, test, instance, description) with Remove, Move Up, Move Down and Clear, and the condition it will run at, read-only from Setup. Right: the selected instance's XML. Run Sequence. | A sequence is the framework's file (H-SEQ-1). Every instance runs at the configuration's one condition; several conditions, or conditions that change between instances, are the characterization harness's job. Before it runs, the plan is shown (Run page). |
+| **Run** (Console Output) | The plan from `tests.resolve` (the condition and one step per instance, simulated or not), then live: the chamber reaching the condition, the current step, each step's result, the failure detail, the cleanup, Abort. The console is docked at the bottom of every page. | The customer's requirements ask for the plan before a run, step statuses, failure detail, cleanup outcomes and cancellation (REQ-SEQ-02, REQ-SCRIPT-05, REQ-RUN-06, -07, -08); the prototype's Console Output tab had none of them, so they go here. |
+| **Diagnostics** (Harness Information) | The snapshot as Information / Value (H-DIAG-1), Export… and Copy All (H-DIAG-2); imported modules (H-DIAG-3); firmware and Refresh (H-DIAG-4), which the customer's requirements ask for. | Filled from the station whenever a session is open, not only "after the first run". |
+| **Settings** | Station address, theme, zoom, and storing the results-database credential (H-CFG-5). | Not a prototype tab: it holds what SiBench's Settings page holds, plus the credential the customer's requirements keep out of profiles. |
+
+Actions that change hardware (open or close a session, run, disconnect, recover, refresh firmware) name the
+station, position and DUT. Disconnect and recover ask for confirmation.
 
 ## 10. Non-functional requirements
 
@@ -611,7 +660,8 @@ and CTUNE code (the customer draft types them as free text).
 credential store? If not, where does the credential go?
 
 **Q-8 Override types.** For file-based instances the type is the instance `prop`'s .NET type name (L-2). Still
-open: the full list of type names in use and how each is written (lists as `[2440e6]`; booleans as `True`); what
+open: the full list of type names in use and how each is written (lists as `[2440e6]`; booleans as `True`;
+``System.Collections.Generic.Dictionary[System.String,System.Object]`` seen with an empty value); what
 an empty value (`value=""`) means (empty list, or "not set"); and, for instances whose inputs are a Python class
 (`class_definition`, `test_inputs_module`), how the station lists those inputs and their types so the GUI can offer
 them.
@@ -629,7 +679,8 @@ connections survive a client disconnect today), or close it when its client has 
 
 **Q-13 Reloading modules.** Reload the reload folders automatically before every run, or only when the user asks?
 
-**Q-14 Pages.** Is the page split in section 9 right?
+**Q-14 Pages.** Is the page split in section 9.3 right: the prototype's five tabs as Setup, Tests, Sequences, Run
+and Diagnostics, plus Settings, with the console in the bottom dock?
 
 **Q-15 Conditions.** The parser's rules are now known (appendix B). Still open:
 - which channel names are allowed: the station's power roles, or any name;
@@ -674,6 +725,21 @@ maps to (`DirectRunRequest`, `SequenceRunRequest`, `PlanBuilder`, `Runner`) exis
 station service should call it rather than build its own plan and run loop. Do clients need paged result records and
 artifact download, or are the results database and output folder enough?
 
+**Q-23 SiBench's theme in the harness.** The harness should look and behave like SiBench (theme, light and dark,
+zoom, shell; 9.1). Only backend code is shared so far (H-ARCH-1). Either copy SiBench's theme and the few shell
+pieces into the harness, accepting that they may drift, or move them into a small shared package (theme, zoom
+setting, the base components) that both apps use. This is the first front-end duplication that would actually
+matter.
+
+**Q-24 Sequence files with their own conditions.** A Debug Harness run always uses the configuration's one
+condition (H-CFG-1, H-RUN-3). When the harness opens a sequence whose file has its own `env-preset` or `Include` / `Exclude`
+(for example one the characterization harness wrote), is ignoring them for the run, with a note, right? Or should
+such a file be refused?
+
+**Q-25 Overrides in the GUI.** The customer's requirements allow typed input overrides per test (REQ-SCRIPT-03), but
+their GUI has none: the user edits the instance XML. Does v1 edit only the XML, as the prototype does, or also
+offer overrides (H-RUN-4) without changing the file?
+
 ---
 
 ## Appendix A. Where each customer requirement went
@@ -687,7 +753,7 @@ artifact download, or are the results database and output folder enough?
 | ARCH-04 no shared mutable state | H-ARCH-4 | JSON over the Station API |
 | ARCH-05 testable adapters | H-ARCH-3 | fake station over TCP |
 | CFG-01 workspace | H-WS-1, Q-2 | workspace is the station's |
-| CFG-02 settings | H-CFG-1 | setpoints and soak move to the sequence's conditions |
+| CFG-02 settings | H-CFG-1 | the temperature loop becomes one temperature and soak: one condition per run |
 | CFG-03 validation | H-CFG-2, L-4 | adds `session.check` and the library's check |
 | CFG-04 profiles, secrets | H-CFG-4, H-CFG-5 | |
 | CFG-05 autosave | H-CFG-3 | |
@@ -699,9 +765,9 @@ artifact download, or are the results database and output folder enough?
 | SEQ-01 sequences | H-SEQ-1, H-SEQ-2 | the framework's `TestSequence` format |
 | SEQ-02 validate, save first, stop on failure | H-SEQ-3, H-SEQ-4, H-XML-5 | |
 | SCRIPT-01 settings form | H-CFG-1 | |
-| SCRIPT-02 power rails, position check | H-CFG-1, H-RUN-2, H-RUN-3a | per-condition rails from `env-preset` |
+| SCRIPT-02 power rails, position check | H-CFG-1, H-RUN-2, H-RUN-3a | the condition's rails are the power settings |
 | SCRIPT-03 invocations | H-RUN-3, H-RUN-4, Q-8, Q-17 | instances and `TestInstanceOverrides` |
-| SCRIPT-04 temperature loop | H-RUN-3, H-RUN-3a, L-6 | the sequence's conditions; `instruments.chamber.*` semantics |
+| SCRIPT-04 temperature loop | H-RUN-3, H-RUN-3a | not taken: one temperature per run; sweeps are the characterization harness's; `instruments.chamber.*` semantics |
 | SCRIPT-05 simulation, effective plan | H-RUN-5, Q-9 | |
 | SCRIPT-06 database streaming | H-RUN-2, H-OUT-2 | |
 | SCRIPT-07 cleanup | H-RUN-7 | releases only what the session set up |

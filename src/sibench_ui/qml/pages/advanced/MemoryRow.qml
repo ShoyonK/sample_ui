@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
+import BenchKit.Theme 1.0
 
 // One hex dump line: address (click to use it as the write address), cells, ASCII. Cells that changed
 // since the previous read of the same block are highlighted.

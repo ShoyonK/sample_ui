@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 24 PRS Signal Routing: family indicator, constraint text, signal / pin / channel, Apply Route,
 // Add to Actions, and the active routes (Signal | Pin | PRS channel | Remove).

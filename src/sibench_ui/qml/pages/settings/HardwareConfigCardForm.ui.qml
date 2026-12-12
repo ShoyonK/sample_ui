@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 32 Hardware Configuration: RPC host/port/timeout, DUT position, Save, Test Connection, status.
 Card {

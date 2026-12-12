@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 26 BLE Packet Configuration: access address, CRC init, whitening seed, preamble, sync word (derived),
 // Generate code (the code window has Copy to clipboard and Save to file).

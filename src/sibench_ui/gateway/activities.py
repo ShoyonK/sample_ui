@@ -19,7 +19,7 @@ from typing import Callable, Dict, Optional
 
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import EventSource
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.station import ActivityFinished, ActivityProgress, StationStatus, StatusChanged
 
 Progress = Callable[[ActivityProgress], None]

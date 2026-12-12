@@ -14,8 +14,8 @@ from sibench_ui.domains.instruments.instrument_viewmodel import InstrumentViewMo
 from sibench_ui.domains.instruments.siggen import SignalGeneratorService
 from sibench_ui.models.instruments import SiggenSettings
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import qprop
 from sibench_ui.state.station import StationState
 
 FIELDS = ("sgType", "frequency", "power", "overrides")

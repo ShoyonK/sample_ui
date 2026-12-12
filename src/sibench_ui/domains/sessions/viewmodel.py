@@ -12,8 +12,8 @@ from sibench_ui.domains.sessions.service import SessionInfo, SessionService, siz
 from sibench_ui.models.dialogs import ConfirmAnswer, ConfirmRequest, PromptField, PromptRequest
 from sibench_ui.models.dumps import parse_iso
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 
 
 def _when(iso: str) -> str:

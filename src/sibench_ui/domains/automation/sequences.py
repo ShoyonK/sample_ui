@@ -14,12 +14,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sibench_ui.core.actions import main_kind, summarize_ops
 from sibench_ui.core.naming import unique_name
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.ops import WireError
 from sibench_ui.domains.automation.actions import ActionService
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.gateway.activities import ActivityTracker
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import AutomationPort
 from sibench_ui.models.station import ActivityFinished, ActivityProgress

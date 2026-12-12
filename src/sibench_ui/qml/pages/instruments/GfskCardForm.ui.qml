@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 27 GFSK Packet Generator: modulation (symbol rate, deviation, BT), frequency, power, payload,
 // Generate code, Add to Actions.

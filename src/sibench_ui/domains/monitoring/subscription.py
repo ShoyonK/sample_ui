@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.port import RegistersPort
 from sibench_ui.shared.error_presenter import ErrorPresenter

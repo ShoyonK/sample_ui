@@ -6,14 +6,15 @@ import pytest
 from PyQt5.QtCore import QUrl
 from PyQt5.QtQml import QQmlComponent, QQmlEngine
 
-import sibench_ui
+from bench_kit import qml_import_dir
 
-TIME_PLOT = Path(sibench_ui.__file__).parent / "qml" / "components" / "TimePlot.qml"
+TIME_PLOT = qml_import_dir() / "BenchKit" / "Components" / "TimePlot.qml"
 
 
 @pytest.fixture
 def plot(qapp):
     engine = QQmlEngine()
+    engine.addImportPath(str(qml_import_dir()))
     component = QQmlComponent(engine, QUrl.fromLocalFile(str(TIME_PLOT)))
     item = component.create()
     assert item is not None, component.errorString()

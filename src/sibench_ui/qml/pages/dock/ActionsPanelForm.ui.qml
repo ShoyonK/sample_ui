@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 13 panel: View, Edit, Run, Run checked, Generate code; above the list, a checkbox for all actions (with
 // Up, Down, Delete, Delete all as icons in the dock); the large view has those as buttons, plus Add to sequence

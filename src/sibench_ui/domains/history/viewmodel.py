@@ -11,12 +11,12 @@ from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.domains.history.service import READ, WRITE, HistoryEntry, HistoryLog, code_ops, export_json
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.registers.service import RegisterService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.dialogs import PromptField, PromptRequest
 from sibench_ui.shared.interactions import InteractionService, save_text
-from sibench_ui.shared.qt import pyqtProperty
+from bench_kit.qt.shims import pyqtProperty
 from sibench_ui.shared.selection import RowSelection
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, clock_text, copy_to_clipboard, qprop
 
 
 class HistoryViewModel(BaseViewModel):

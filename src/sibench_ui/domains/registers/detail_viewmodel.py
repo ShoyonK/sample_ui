@@ -11,14 +11,14 @@ from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from sibench_ui.core import bits
 from sibench_ui.core.formatting import ValueFormat, format_field, format_value, parse_value
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.annotations.service import AnnotationService, FavoritesService
 from sibench_ui.domains.registers.service import RegisterService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.registers import FieldDef, PeripheralDef, RegisterDef
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.selection import Selection, SelectionState
 from sibench_ui.state.station import StationState

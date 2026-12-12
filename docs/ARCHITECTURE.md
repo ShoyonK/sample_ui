@@ -300,7 +300,7 @@ method it's bound to (`gateway/wire/bindings.py`, checked against both sides whe
 into the app's `models/` dataclasses (`gateway/wire/codec.py`), which a test keeps field for field the same as
 the protocol's; events become GatewayEvents (`gateway/wire/events.py`). What's the GUI's own is there too: a
 dropped link becomes DutDisconnected per position and a fresh status, and call.late is decoded with the method
-that timed out. Messages are posted to the GUI thread (`app/qt_post.py`). `FakeStationServer`
+that timed out. Messages are posted to the GUI thread (`bench_kit/qt/post.py`). `FakeStationServer`
 (`gateway/fake/server.py`) puts the fake behind a socket, checking params with the protocol's types and running
 on one `ThreadScheduler` thread. `sibench --backend fake-tcp` runs the whole app over the wire; `--backend api
 --host --port` connects to a station service, keeping a capped flight recorder in `~/.sibench/traces`

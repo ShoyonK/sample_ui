@@ -26,11 +26,11 @@ from station_client.timers import Post
 from station_client.trace import WireTracer
 from station_protocol import jsonrpc
 from station_protocol.method import unwrap
-from sibench_ui.core.observable import Event
-from sibench_ui.gateway.call import Call
+from bench_kit.observable import Event
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import CLIENT, PROTOCOL
-from sibench_ui.gateway.scheduler import Scheduler
+from bench_kit.scheduler import Scheduler
 from sibench_ui.gateway.wire.bindings import BY_ATTR, Binding
 from sibench_ui.gateway.wire.codec import CodecError, decode, encode
 from sibench_ui.gateway.wire.events import decode_event

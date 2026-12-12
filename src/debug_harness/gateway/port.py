@@ -1,0 +1,55 @@
+"""The station, as the Debug Harness sees it: one interface per area of the harness API (HARNESS_API.md).
+
+Services declare the area they use; HarnessGateway combines them for the composition root and the backends.
+Every call returns a bench_kit Call; events (StatusChanged, ActivityProgress, ActivityFinished, LogLine) arrive on
+`events`. The fake (gateway/fake) implements it today; a client over station_client comes with protocol 3.
+"""
+
+from __future__ import annotations
+
+from typing import Optional, Sequence, Tuple
+
+from typing_extensions import Protocol
+
+from bench_kit.call import Call
+from bench_kit.observable import Event
+from debug_harness.models.config import DutLayout, HarnessConfig
+from debug_harness.models.station import PositionFacts, StationInfo
+from debug_harness.models.tests import InstanceFile, Issue, Plan, Workspace
+
+
+class EventSource(Protocol):
+    events: Event
+
+
+class SystemPort(EventSource, Protocol):
+    def hello(self) -> Call[StationInfo]: ...
+    def status(self) -> Call[Tuple[PositionFacts, ...]]: ...
+    def recover(self, position: int) -> Call[None]: ...
+
+
+class WorkspacePort(Protocol):
+    """The test workspace: instance files, read and written through the test_sequence library (A-12)."""
+    def list_tests(self) -> Call[Workspace]: ...
+    def read_instance(self, name: str) -> Call[InstanceFile]: ...
+    # Writes the text if the file on disk still has `base_sha256` (H-XML-4); returns the file as saved, with its
+    # problems. Refused with wrong_state, missing UNCHANGED_FILE and the disk's sha256, when it changed.
+    def save_instance(self, name: str, text: str, base_sha256: str) -> Call[InstanceFile]: ...
+
+
+class SessionPort(EventSource, Protocol):
+    def dut_layout(self, position: int, dut_kind: str, dut_config: str) -> Call[DutLayout]: ...
+    def check(self, config: HarnessConfig) -> Call[Tuple[Issue, ...]]: ...
+    def open_session(self, config: HarnessConfig) -> Call[str]: ...      # the activity id
+    def close_session(self, position: int) -> Call[str]: ...
+
+
+class TestsPort(EventSource, Protocol):
+    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig]) -> Call[Plan]: ...
+    def run(self, plan_id: str) -> Call[str]: ...
+    def run_once(self, plan_id: str) -> Call[str]: ...
+    def abort(self, activity_id: str) -> Call[None]: ...
+
+
+class HarnessGateway(SystemPort, WorkspacePort, SessionPort, TestsPort, Protocol):
+    """All areas: only app/ and gateway/ name it."""

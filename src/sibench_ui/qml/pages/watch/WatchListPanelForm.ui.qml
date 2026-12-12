@@ -1,8 +1,8 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
-import "../../components"
+import BenchKit.Theme 1.0
+import BenchKit.Components 1.0
 
 // Req 18 Watch List: refresh rate and Live | Paused, then actions. Selection actions appear only while rows are
 // selected, so the toolbar shows what applies now. Can open in its own window.

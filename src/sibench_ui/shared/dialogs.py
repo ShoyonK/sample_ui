@@ -13,11 +13,11 @@ from typing import Any, Callable, Deque, Dict, Optional, Tuple
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.highlight import highlight_python
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, PromptRequest
 from sibench_ui.shared.interactions import save_text
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, copy_to_clipboard, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, copy_to_clipboard, qprop
 
 TOAST_MS = 3500
 

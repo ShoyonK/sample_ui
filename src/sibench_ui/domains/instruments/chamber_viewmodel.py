@@ -11,8 +11,8 @@ from sibench_ui.domains.instruments.chamber import ChamberService
 from sibench_ui.core.instruments import parse_float as number
 from sibench_ui.domains.instruments.instrument_viewmodel import InstrumentViewModel, instrument_properties
 from sibench_ui.shared.interactions import InteractionService
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import qprop
 from sibench_ui.state.station import StationState
 
 FIELDS = ("target", "interval", "tolerance", "hold")

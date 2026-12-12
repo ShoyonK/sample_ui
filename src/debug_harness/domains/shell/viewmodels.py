@@ -1,0 +1,224 @@
+"""ShellViewModel: the window around the pages (H-UI-2..5). Exposed to QML as `app`; the page ViewModels are its
+constant children (app.setup, app.tests, app.run, app.console).
+
+It holds the navigation, the theme and text size, the state pill, the top bar's session buttons with the reason
+each is disabled, and the status bar.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+
+from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
+
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, qprop
+from bench_kit.zoom import DEFAULT_FONT_SCALE, MAX_FONT_SCALE, MIN_FONT_SCALE, step_font_scale, zoom_percent
+from debug_harness.core import states
+from debug_harness.domains.setup.service import ConfigService
+from debug_harness.domains.shell.session import SessionService
+from debug_harness.domains.shell.situation import situation
+from debug_harness.state.preferences import PreferencesState
+from debug_harness.state.station import StationState
+from debug_harness.state.status import StatusLine
+
+# key, label, icon (Icon.qml glyph names), page form
+PAGES: List[Dict[str, str]] = [
+    {"key": "setup", "label": "Setup", "icon": "settings"},
+    {"key": "tests", "label": "Tests", "icon": "flask"},
+    {"key": "run", "label": "Run", "icon": "play"},
+]
+
+
+CONFIRMS = {
+    # H-RUN-11: recovery after a fault, once the user knows the bench state is unknown
+    "recover": ("Recover position {position}?",
+                "After a fault the bench state is unknown: rails may still be powered and the DUT connected. "
+                "Recovery clears the fault so a new session can open; it doesn't rerun anything and doesn't make "
+                "the hardware safe.",
+                "Recover"),
+    # H-RUN-13: the window never closes leaving a session silently open
+    "quit": ("Close the session before quitting?",
+             "A session is open on position {position}. Quitting now would leave it open, with the DUT as the "
+             "session left it. Close it first (a running test is cancelled), or keep the window open.",
+             "Close session and quit"),
+}
+
+
+class ShellViewModel(BaseViewModel):
+    changed = pyqtSignal()
+    quitReady = pyqtSignal()        # the session is closed: the window may close now
+
+    def __init__(self, state: StationState, prefs: PreferencesState, status: StatusLine, config: ConfigService,
+                 sessions: SessionService, children: Dict[str, QObject], parent: Optional[QObject] = None) -> None:
+        super().__init__(parent)
+        self._state = state
+        self._prefs = prefs
+        self._status = status
+        self._config = config
+        self._sessions = sessions
+        self._children = children
+        for child in children.values():
+            child.setParent(self)
+        self._page = "setup"
+        self._dark_mode = False
+        self._font_scale = DEFAULT_FONT_SCALE
+        self._zoom_text = "100%"
+        self._can_zoom_in = self._can_zoom_out = True
+        self._state_text = states.DISCONNECTED
+        self._state_level = "warn"
+        self._station_text = ""
+        self._position_text = ""
+        self._status_message = ""
+        self._session_open = False
+        self._can_open = self._can_close = self._can_recover = False
+        self._open_why = self._close_why = self._recover_why = ""
+        self._show_recover = False
+        self._confirm_kind = ""         # the open confirmation: "recover", "quit" or ""
+        self._confirm_title = self._confirm_text = self._confirm_button = self._confirm_error = ""
+        self._confirm_busy = False
+        for source in (state.changed, prefs.changed, status.changed, config.changed):
+            source.connect(lambda *_: self._refresh())
+        self._refresh()
+
+    page = qprop(str, "_page", changed)
+    darkMode = qprop(bool, "_dark_mode", changed)
+    fontScale = qprop(float, "_font_scale", changed)
+    zoomText = qprop(str, "_zoom_text", changed)
+    canZoomIn = qprop(bool, "_can_zoom_in", changed)
+    canZoomOut = qprop(bool, "_can_zoom_out", changed)
+    stateText = qprop(str, "_state_text", changed)
+    stateLevel = qprop(str, "_state_level", changed)
+    stationText = qprop(str, "_station_text", changed)
+    positionText = qprop(str, "_position_text", changed)
+    statusMessage = qprop(str, "_status_message", changed)
+    sessionOpen = qprop(bool, "_session_open", changed)
+    canOpenSession = qprop(bool, "_can_open", changed)
+    openSessionWhy = qprop(str, "_open_why", changed)
+    canCloseSession = qprop(bool, "_can_close", changed)
+    closeSessionWhy = qprop(str, "_close_why", changed)
+    showRecover = qprop(bool, "_show_recover", changed)
+    canRecover = qprop(bool, "_can_recover", changed)
+    recoverWhy = qprop(str, "_recover_why", changed)
+    confirmKind = qprop(str, "_confirm_kind", changed)
+    confirmTitle = qprop(str, "_confirm_title", changed)
+    confirmText = qprop(str, "_confirm_text", changed)
+    confirmButton = qprop(str, "_confirm_button", changed)
+    confirmBusy = qprop(bool, "_confirm_busy", changed)
+    confirmError = qprop(str, "_confirm_error", changed)
+
+    @pyqtProperty("QVariantList", constant=True)
+    def pages(self) -> List[Dict[str, str]]:
+        return [dict(p) for p in PAGES]
+
+    def _refresh(self) -> None:
+        s = situation(self._state, self._config)
+        label = states.state_label(s)
+        info = self._state.info
+        facts = self._state.facts
+        opened, closed, recover = states.can_open_session(s), states.can_close_session(s), states.can_recover(s)
+        scale = self._prefs.value.font_scale
+        pct = zoom_percent(scale)
+        self._update(
+            state_text=label, state_level=states.LEVELS[label],
+            station_text=(f"{info.name} · release {info.release} · protocol {info.protocol}" if info
+                          else "Not connected"),
+            position_text=f"Position {self._state.position}", status_message=self._status.text,
+            session_open=bool(facts and facts.session and facts.session.state == "open"),
+            can_open=opened.ok, open_why=opened.why_not, can_close=closed.ok, close_why=closed.why_not,
+            show_recover=bool(facts and facts.fault) or self._state.recovering,
+            can_recover=recover.ok, recover_why=recover.why_not,
+            dark_mode=self._prefs.value.dark_mode, font_scale=scale, zoom_text=f"{pct}%",
+            can_zoom_in=pct < zoom_percent(MAX_FONT_SCALE), can_zoom_out=pct > zoom_percent(MIN_FONT_SCALE),
+        )
+
+    @pyqtSlot(str)
+    def navigate(self, key: str) -> None:
+        if any(p["key"] == key for p in PAGES):
+            self._update(page=key)
+
+    @pyqtSlot()
+    def openSession(self) -> None:  # noqa: N802
+        self._sessions.open()     # the Run page shows once it starts (RunService.started)
+
+    @pyqtSlot()
+    def closeSession(self) -> None:  # noqa: N802
+        self._sessions.close()
+
+    @pyqtSlot()
+    def recover(self) -> None:
+        """Asks first (H-RUN-11); confirm() recovers."""
+        self._ask("recover")
+
+    @pyqtSlot(result="bool")
+    def requestQuit(self) -> bool:  # noqa: N802
+        """The window is closing: True lets it close now; False keeps it open and asks first (H-RUN-13)."""
+        if not self._sessions.must_wind_down:
+            return True
+        if self._confirm_kind != "quit":
+            self._ask("quit")
+        return False
+
+    @pyqtSlot()
+    def confirm(self) -> None:
+        kind = self._confirm_kind
+        if kind == "recover":
+            self._update(confirm_kind="")
+            self._sessions.recover()
+        elif kind == "quit" and not self._confirm_busy:
+            self._update(confirm_busy=True, confirm_error="")
+            self._sessions.wind_down(self._wound_down, lambda why: self._update(confirm_busy=False,
+                                                                                confirm_error=why))
+
+    @pyqtSlot()
+    def cancelConfirm(self) -> None:  # noqa: N802
+        self._sessions.stop_winding_down()
+        self._update(confirm_kind="", confirm_busy=False, confirm_error="")
+
+    def _ask(self, kind: str) -> None:
+        title, text, button = CONFIRMS[kind]
+        position = self._state.position
+        self._update(confirm_kind=kind, confirm_title=title.format(position=position),
+                     confirm_text=text.format(position=position), confirm_button=button, confirm_busy=False,
+                     confirm_error="")
+
+    def _wound_down(self) -> None:
+        self._update(confirm_kind="", confirm_busy=False)
+        self.quitReady.emit()
+
+    @pyqtSlot()
+    def toggleDarkMode(self) -> None:  # noqa: N802
+        self._prefs.update(dark_mode=not self._prefs.value.dark_mode)
+
+    @pyqtSlot()
+    def zoomIn(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, 1))
+
+    @pyqtSlot()
+    def zoomOut(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=step_font_scale(self._prefs.value.font_scale, -1))
+
+    @pyqtSlot()
+    def resetZoom(self) -> None:  # noqa: N802
+        self._prefs.update(font_scale=DEFAULT_FONT_SCALE)
+
+    def child(self, name: str) -> QObject:
+        return self._children[name]
+
+    @pyqtProperty(QObject, constant=True)
+    def setup(self) -> QObject:
+        return self._children["setup"]
+
+    @pyqtProperty(QObject, constant=True)
+    def tests(self) -> QObject:
+        return self._children["tests"]
+
+    @pyqtProperty(QObject, constant=True)
+    def run(self) -> QObject:
+        return self._children["run"]
+
+    @pyqtProperty(QObject, constant=True)
+    def console(self) -> QObject:
+        return self._children["console"]
+
+

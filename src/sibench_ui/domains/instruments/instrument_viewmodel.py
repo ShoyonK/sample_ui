@@ -11,8 +11,8 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from PyQt5.QtCore import QObject, pyqtSlot
 
 from sibench_ui.domains.instruments.bench import InstrumentBench
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel
 from sibench_ui.state.station import StationState
 
 

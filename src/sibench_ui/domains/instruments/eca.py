@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from sibench_ui.core.eca import decode, to_csv
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.domains.instruments.bench import InstrumentBench, InstrumentService
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
 from sibench_ui.gateway.port import InstrumentsPort
 from sibench_ui.models.instruments import Capture

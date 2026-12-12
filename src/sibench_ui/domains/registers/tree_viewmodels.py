@@ -11,10 +11,10 @@ from sibench_ui.domains.annotations.service import FavoritesService
 from sibench_ui.domains.registers.catalog import RegisterCatalog
 from sibench_ui.domains.registers.read_all import ReadAllService
 from sibench_ui.domains.registers.service import RegisterService
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.registers import PeripheralDef, RegisterDef, SearchResult
-from sibench_ui.shared.qt import pyqtProperty
-from sibench_ui.shared.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.selection import Selection, SelectionState
 from sibench_ui.state.station import StationState

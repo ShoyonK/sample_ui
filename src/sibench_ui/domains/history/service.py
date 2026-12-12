@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 
 READ, WRITE = "READ", "WRITE"
 

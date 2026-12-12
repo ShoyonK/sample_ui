@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from sibench_ui.core.eca import MAX_SAMPLES
 from sibench_ui.gateway.errors import ApiError, ErrorCode
-from sibench_ui.gateway.scheduler import Handle, Scheduler
+from bench_kit.scheduler import Handle, Scheduler
 from sibench_ui.models.facts import InstrumentFacts
 from sibench_ui.models.station import (ActivityFinished, ActivityProgress, CaptureMeta, CapturePage, CaptureSpec,
                                      ChamberReading, EcaSources, EDGES, SiggenConfig)

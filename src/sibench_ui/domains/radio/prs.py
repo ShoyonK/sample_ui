@@ -13,12 +13,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.prs import channel_problem, DISABLE, FALLBACK_SIGNALS, fallback_signals, removal_ops
 from sibench_ui.domains.automation.recorder import ActionRecorder
 from sibench_ui.domains.history.service import WRITE, HistoryLog
 from sibench_ui.domains.logs.service import LogService
-from sibench_ui.gateway.call import Call
+from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError
 from sibench_ui.gateway.port import RfPort
 from sibench_ui.models.actions import Action

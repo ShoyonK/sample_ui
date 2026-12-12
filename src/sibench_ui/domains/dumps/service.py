@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 from sibench_ui.core.dumps import compare
-from sibench_ui.core.observable import Event
+from bench_kit.observable import Event
 from sibench_ui.core.radio_config import ERROR, FieldResult, MATCH, MISMATCH, RadioComparison
 from sibench_ui.domains.logs.service import LogService
 from sibench_ui.domains.registers.catalog import RegisterCatalog

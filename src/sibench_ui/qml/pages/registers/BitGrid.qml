@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import "../../theme"
+import BenchKit.Theme 1.0
 
 // 32 toggle cells in four byte groups [31..24] [23..16] [15..8] [7..0] (req 5).
 RowLayout {

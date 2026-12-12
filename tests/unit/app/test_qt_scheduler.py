@@ -6,8 +6,8 @@ import time
 import pytest
 from PyQt5.QtCore import QEventLoop, QTimer
 
-from sibench_ui.app.qt_scheduler import PRECISE_BELOW_MS, QtScheduler
-from sibench_ui.shared.qt import COARSE_TIMER, PRECISE_TIMER
+from bench_kit.qt.scheduler import PRECISE_BELOW_MS, QtScheduler
+from bench_kit.qt.shims import COARSE_TIMER, PRECISE_TIMER
 
 
 def _timer_of(handle):
