@@ -1,6 +1,10 @@
 # SiBench Frontend Plan
 
-**Status:** Draft for review. No code written yet.
+> **This is the plan as written before the code.** What was built is in [ARCHITECTURE.md](ARCHITECTURE.md)
+> (generated from the code), and the contract in [STATION_API.md](STATION_API.md). Folder names and tools here
+> may differ from what exists (for example `tests/unit/services`, `tests/qml`, `tests/bench` were never made).
+
+**Status:** Built; see the note above. (Originally: draft for review, no code written yet.)
 **Date:** 2026-10-27
 **Scope:** The frontend only: PyQt5 + QML on Python 3.10.5. The backend is the Station API service described in `SiRAT Station API Design Document.pdf`. It doesn't exist yet, so the frontend runs against an in-memory fake that follows the same contract.
 

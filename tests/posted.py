@@ -1,7 +1,7 @@
 """Running a client's posted callbacks on the test's thread, for tests that talk to a station over TCP.
 
 The GUI posts the client's callbacks to its event loop; these tests post them to a queue and run them here.
-(tests/contract keeps its own copy: it may import only the shared packages.)
+(tests/contract doesn't need it: it uses station_client.sync.SyncClient, which runs them on a thread of its own.)
 """
 
 from __future__ import annotations

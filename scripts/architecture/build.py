@@ -418,7 +418,9 @@ nothing of the GUI (a test checks it) and are meant to move to the station's rep
   `scripts/api/build.py` writes the reference and JSON Schema from it.
 - `station_client`: `Connection` (the socket, a reader thread, requests in flight) and `Link` (reconnecting with
   backoff, holding calls made while connecting, the sys.hello heartbeat, subscribing again, spotting lost
-  events).
+  events); `SyncClient` (a `Link` on a thread of its own with blocking calls, for scripts and the contract
+  suite); `trace.py` (`TraceRecorder`, the wire flight recorder) and `trace_inspect.py` (`sibench-trace`, which
+  reads a trace back).
 
 `ApiStationGateway` (`gateway/api/`) is the second `StationGateway`, on a `Link`: each method sends the protocol
 method it's bound to (`gateway/wire/bindings.py`, checked against both sides when it loads) and decodes the reply
@@ -428,7 +430,10 @@ dropped link becomes DutDisconnected per position and a fresh status, and call.l
 that timed out. Messages are posted to the GUI thread (`app/qt_post.py`). `FakeStationServer`
 (`gateway/fake/server.py`) puts the fake behind a socket, checking params with the protocol's types and running
 on one `ThreadScheduler` thread. `sibench --backend fake-tcp` runs the whole app over the wire; `--backend api
---host --port` connects to a station service. The contract is docs/STATION_API.md.
+--host --port` connects to a station service, keeping a capped flight recorder in `~/.sibench/traces`
+(`--record-trace FILE` records everything instead). `ReplayStationServer` (`gateway/replay/server.py`) answers
+from such a trace, so `--backend replay --trace FILE` runs the real window against a real station's replies with
+no station. The contract is docs/STATION_API.md.
 """)
 
 sections.append(class_diagram(

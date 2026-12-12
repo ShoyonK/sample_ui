@@ -1,9 +1,11 @@
 # SiBench frontend
-j
+
 PyQt5 + QML frontend for SiBench, built with strict MVVM. Until the Station API service exists, it runs
 against an in-memory fake that follows the same contract (requires rules, error codes, events).
 
-- Plan and class diagrams: [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md)
+- Architecture and class diagrams, generated from the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- The Station API contract: [docs/STATION_API.md](docs/STATION_API.md); for the backend: [docs/BACKEND_GUIDE.md](docs/BACKEND_GUIDE.md)
+- The original plan, written before the code: [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md)
 - Screenshots of the real app: [docs/screenshots](docs/screenshots)
 - What can go wrong and how we'll test it: [docs/CHAOS_TESTING.md](docs/CHAOS_TESTING.md)
 
@@ -20,6 +22,13 @@ Options:
 
 | Flag | Meaning |
 |---|---|
+| `--backend fake` | the in-process fake station (default) |
+| `--backend fake-tcp` | the fake behind a TCP server: the whole app runs over the wire (JSON-RPC) |
+| `--backend api --host H --port P` | a real station service (port 47800 by default) |
+| `--backend replay --trace FILE` | a station that answers from a recorded trace; `--replay-speed 0.25` slows it, `0` is as fast as possible |
+| `--record-trace FILE` | record the whole wire to FILE, uncapped (fake-tcp, api, replay) |
+| `--no-trace` | `--backend api`: don't keep the flight recorder |
+| `--log-level DEBUG` | session log detail (default `INFO`) |
 | `--scenario happy` | connected DUT, normal latency (default) |
 | `--scenario flaky_dut` | the DUT drops after a few reads (try the recovery dialog) |
 | `--scenario slow_rpc` | every call is about 10x slower (see busy states) |
@@ -27,7 +36,34 @@ Options:
 | `--home PATH` | where settings live. The fake backend defaults to `~/.sibench/demo_home` so it never touches real SiBench settings |
 | `--no-demo-data` | don't seed demo favorites, actions and sequences |
 
+The `--scenario` flags apply to `fake` and `fake-tcp`.
+
 Session logs go to `C:/temp/sibench/session_log_<timestamp>.log`.
+
+### Station traces
+
+Against a station (`--backend api`) SiBench keeps a flight recorder of the wire: every request, reply and event,
+and what the user did, in `~/.sibench/traces/trace_<time>_<pid>.jsonl` (frames and file size capped, kept 30
+days). To read one:
+
+```bash
+uv run sibench-trace trace.jsonl                    # the timeline, then per-method latencies
+uv run sibench-trace trace.jsonl --stats            # only the latencies and the problems
+uv run sibench-trace trace.jsonl --scrub out.jsonl  # a copy to share, host and user names removed
+```
+
+`--backend replay --trace FILE` plays a trace back to the real window, with no station or boards.
+
+### From a script
+
+`station_client.sync.SyncClient` talks to a station with blocking calls, for scripts and notebooks:
+
+```python
+from station_client.sync import SyncClient
+
+with SyncClient("127.0.0.1", 47800, client="my-tool", trace_dir="~/.sibench/traces") as station:
+    value = station.call("registers.read", pos=1, name="BUFC.LPMODE")
+```
 
 Settings files use the original SiRAT formats, all in `~/.sibench/` (`favorites.json`, `watch_list.json`,
 `data_logger.json`, `sequences.json` …); see `src/sibench_ui/stores/formats.py`. This tool used to be called
@@ -47,11 +83,15 @@ uv run pytest
 | `tests/unit/core` | bit math (property tests), parsing, search rules, formulas, requires table, actions, codegen |
 | `tests/unit/gateway` | the fake behaves like the API contract |
 | `tests/unit/domains` | user behaviour through ViewModels: read, write, confirm, verify, favorites, watch, sequences … |
-| `tests/integration` | cross-tab behaviour with the real container: connect, disconnect recovery, persistence across restarts |
+| `tests/unit/station_protocol`, `tests/unit/station_client` | the shared packages on their own: framing, validation, the link, SyncClient, traces |
+| `tests/contract` | Station API conformance over TCP; `SIBENCH_STATION=host:port` runs it against another station |
+| `tests/integration` | cross-tab behaviour with the real container: connect, disconnect recovery, persistence across restarts; chaos; the replay station |
 | `tests/e2e` | real QML window driven by mouse and keyboard through page objects; any QML warning fails the test |
 | `tests/unit/test_architecture.py` | layering rules, file size, and the `.ui.qml` rules for Design Studio |
 
-Tests use a `ManualScheduler` and never sleep. Tests reference `@pytest.mark.req("5.write")` IDs, which point at
+The seeded chaos runner is left out unless you pass `-m chaos` ([docs/CHAOS_TESTING.md](docs/CHAOS_TESTING.md)).
+
+Tests of the app use a `ManualScheduler` and never sleep; the wire tests run over real TCP sockets. Tests reference `@pytest.mark.req("5.write")` IDs, which point at
 sections of `sirat_requirements.txt`.
 
 ## Build the executable
@@ -67,7 +107,8 @@ the app uses, so a new QML import has to be added to `KEEP` in `packaging/sibenc
 
 ```
 src/station_protocol/  the Station API as code, shared by every tool and the station service (imports no app)
-src/station_client/    a client any tool can use: connection, reconnect, heartbeat (depends only on the protocol)
+src/station_client/    a client any tool can use: connection, reconnect, heartbeat, SyncClient for scripts, the
+                       wire trace and sibench-trace (depends only on the protocol)
 src/sibench_ui/
   app/          bootstrap: Application, ServiceContainer (composition root), launch, Qt scheduler
   models/       shared dataclasses (stdlib only)
