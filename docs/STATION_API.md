@@ -468,6 +468,9 @@ Where this spec departs from [API_DESIGN.md](API_DESIGN.md) revision 2, and why.
    not SiBench's `dut.connect`, and SiBench doesn't call it. Its methods are to be designed with that tool.
 8. **`tests` and the debug harness:** SiBench's `tests.list` / `tests.run` and the harness's test discovery and
    runs should become one set of methods in `tests`. Settle together with item 2.
+
+   Items 2, 7 and 8 have a proposal under review: [HARNESS_API.md](HARNESS_API.md), the one API for every harness UI
+   (Debug Harness, characterization harness, SiBench's Tests page), as protocol 3.
 9. **Wait or `busy`.** Section 6 says a call that can't get its lock fails with `busy` at once and doesn't wait.
    One proposal has the service wait instead: short calls on a position or instrument would run in arrival order,
    and only an activity would make them fail. Waiting means fewer `busy` errors for the GUI's own overlapping calls
