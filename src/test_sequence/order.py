@@ -13,6 +13,9 @@ does both.
 
 The one difference: when the transition graph lets two temperatures come next, the runner picks by the iteration
 order of a Python set of objects, which isn't defined; this module picks the one met first in the files.
+
+Owned by the station: the station service expands and runs a sequence, and the GUIs only show the plan it returns
+(H-RUN-5). The Debug Harness doesn't call this; it is kept here, in the shared library, for the station's work.
 """
 
 from __future__ import annotations

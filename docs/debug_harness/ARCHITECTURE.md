@@ -64,6 +64,9 @@ has XML code of its own for these files (H-ARCH-5).
 
 Its tests are in `tests/sequence_library/`, with the framework's sample files in `samples/`.
 
+`order.py` and `expand.py` are the station's: it expands and runs a sequence, and the harness only shows the plan
+it returns (H-RUN-5). The harness doesn't call them; they are kept in the shared library for the station's work.
+
 ## Layers
 
 As in SiBench (H-ARCH-2). Each layer imports only the ones below it; `tests/debug_harness/test_harness_architecture.py`

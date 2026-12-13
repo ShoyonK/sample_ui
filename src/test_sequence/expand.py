@@ -3,6 +3,9 @@
 The strategy (order.py) decides the order of (position, condition). Under each condition, for an enabled position,
 the selected instances of its selected groups run in file order, except those whose Exclude names that temperature
 (filters.py). A group without TestGroupSelected doesn't run.
+
+Owned by the station: the station service expands and runs a sequence, and the GUIs only show the plan it returns
+(H-RUN-5). The Debug Harness doesn't call this; it is kept here, in the shared library, for the station's work.
 """
 
 from __future__ import annotations
