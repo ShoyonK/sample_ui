@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from PyQt5.QtGui import QGuiApplication
 
+from bench_kit.call import Call
 from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP
 
 
@@ -182,3 +183,26 @@ def test_copy_puts_the_plans_problems_on_the_clipboard(dh):
     dh.run.copyProblems()
     issue = dh.run.issues.get(0)
     assert clipboard().startswith(f"Error: {issue['message']} ({issue['path']})")
+
+
+def test_a_session_that_ends_while_the_plan_is_being_made_makes_it_stale(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    pending = []
+    real_resolve = dh.fake.resolve
+
+    def slow_resolve(*args):
+        call = Call()
+        pending.append(lambda: real_resolve(*args).then(call.resolve, call.reject))
+        return call
+
+    dh.fake.resolve = slow_resolve
+    config = dh.container.state.session_config
+    dh.tests.runTest()
+    dh.fake.close_session(1)                # another client, before the plan comes back
+    dh.advance(SESSION_OPEN_MS)
+    dh.fake.open_session(config)
+    dh.advance(SESSION_OPEN_MS)
+    pending.pop()()
+    assert dh.run.planShown and not dh.run.canStart
+    assert dh.run.startWhy == "The session this plan was made in has ended: run it again from Tests"

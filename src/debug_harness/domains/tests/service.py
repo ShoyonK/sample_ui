@@ -283,6 +283,7 @@ class TestsService:
         kind = "run" if config is None else "run_once"
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
         position = self._state.position if config is None else config.position
+        session = self._state.sessions_ended(position)   # the session asked for, not the one open at the answer
         self._attempt += 1
         attempt = self._attempt
         self.busy = True
@@ -295,7 +296,6 @@ class TestsService:
             self._end_attempt()
             title = f"Run of {current.test_class}" if kind == "run" else f"Run once of {current.test_class}"
             start = self._tests.run if kind == "run" else self._tests.run_once
-            session = self._state.sessions_ended(position)
             self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id),
                                         lambda: self._stale(current, text, config, position, session)))
             self._status.set(f"{title}: check the plan, then start it" if plan.runnable
