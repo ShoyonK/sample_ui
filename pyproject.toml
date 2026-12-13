@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "SiBench frontend: PyQt5 + QML, MVVM, runs against a fake Station API until the service exists"
 requires-python = "==3.10.5"
 dependencies = [
+    "lxml>=5.3,<7",
     "orjson>=3.10,<4",
     "pydantic>=2.9,<3",
     "PyQt5==5.15.11",
@@ -29,7 +30,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client"]
+packages = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence"]
 
 [tool.uv]
 package = true
@@ -47,6 +48,6 @@ addopts = "-m 'not chaos'"
 # Strong typing at the boundaries, checked with pyrefly: uv run pyrefly check
 # (tests/unit/test_typing.py runs it too, so a type error fails the test suite)
 [tool.pyrefly]
-project-includes = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client"]
+project-includes = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence"]
 search-path = ["src"]
 python-version = "3.10"

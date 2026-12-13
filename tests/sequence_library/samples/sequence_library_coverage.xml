@@ -1,0 +1,30 @@
+<ArrayOfTestSequence>
+  <TestSequence>
+    <TestSequenceName>Template_Master_Sequence</TestSequenceName>
+    <DUT_Position>1</DUT_Position>
+    <DUT_enabled>true</DUT_enabled>
+    <TestGroup>
+      <TestGroupName>master</TestGroupName>
+      <TestGroupSelected>true</TestGroupSelected>
+      <TestInstanceList>
+        <TestInstance>
+          <TestInstanceGroupName>r_001</TestInstanceGroupName>
+          <TestInstanceName>T.TemplateTest.01.EFR40nm.0000.0000.0000.0000</TestInstanceName>
+          <TestType>TemplateTest</TestType>
+          <TestSelected>true</TestSelected>
+          <Description></Description>
+          <Exclude>[{"Temperature":-20}]</Exclude>
+        </TestInstance>
+      </TestInstanceList>
+    </TestGroup>
+    <Conditions>
+      <env-preset name="TODO_PSV">
+Temperature,Soak Time,VDD_IO
+        25,1.0,3.3
+        30,1.0,3.0
+</env-preset>
+      <release_dir>test_instances\instances\template</release_dir>
+    </Conditions>
+    <DUT_type></DUT_type>
+  </TestSequence>
+</ArrayOfTestSequence>

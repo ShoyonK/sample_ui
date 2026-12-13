@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+  <xs:complexType name="EnvironmentPreset">
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="soak-time-min" type="xs:string" />
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="Preset">
+    <xs:sequence>
+      <xs:element maxOccurs="unbounded" name="env-preset" type="EnvironmentPreset" />
+    </xs:sequence>
+    <xs:attribute name="active-preset" type="xs:string" />
+  </xs:complexType>
+
+  <xs:element name="presets" type="Preset" />
+</xs:schema>

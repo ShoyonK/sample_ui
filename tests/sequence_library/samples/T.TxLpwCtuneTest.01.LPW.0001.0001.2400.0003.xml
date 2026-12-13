@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<?xml-stylesheet type='text/xsl' href='InputXml.xslt'?>
+<Root>
+  <TESTS>
+    <TEST test_id="b5cfaaab-f00d-4d17-8ff4-12f755828a08" test_name="T.TxLpwCtuneTest.01.LPW.0001.0001.2400.0003" dut_name="LPW"
+        test_schema_rev_major="1" test_schema_rev_minor="0" test_class="TxLpwCtuneTest" test_default_name="TxLpwCtuneTest - Spectrum Measurement Method"
+        test_inst_description="TX 2.4GHz Ctune LPA 2440MHz" test_inst_comments="LPW Ctune Test" meas_method="1" meas_class="TxSpectrumMeasurement" release_num="1279">
+      <TEST_PROPERTIES>
+        <prop type="System.Collections.Generic.List`1[System.Double]" value="[2440e6]" name="DUT_Frequency_Hz" />
+        <prop type="System.Collections.Generic.List`1[System.Double]" value="" name="DUT_PowerCode" />
+      </TEST_PROPERTIES>
+      <MEAS_SETTINGS>
+        <prop type="System.Double" value="1e6" name="SA_Span_Hz" />
+        <prop type="System.Double" value="20" name="SA_ReferenceLevel_dBm" />
+        <prop type="System.Boolean" value="True" name="SA_AutoLevelEnable" />
+        <prop type="System.Int32" value="10" name="SA_AvgCount" />
+        <prop type="System.Double" value="1e3" name="SA_RBW_Hz" />
+        <prop type="System.Double" value="3e3" name="SA_VBW_Hz" />
+        <prop type="System.String" value="POSitive" name="SA_DetectorType" />
+        <prop type="System.Int32" value="5001" name="SA_DetectorPoints" />
+        <prop type="System.String" value="MAXHold" name="SA_TraceMode" />
+        <prop type="System.String" value="POWer" name="SA_AvgType" />
+      </MEAS_SETTINGS>
+      <RADIO>
+        <prop type="System.String" value="PHY_Internal_2450M_CW_BW2520KHz_0K" name="PHY" />
+      </RADIO>
+      <HW_CONFIG>
+        <prop type="System.String" value="PA_MODE_LP" name="PA_Mode" />
+      </HW_CONFIG>
+    </TEST>
+  </TESTS>
+</Root>

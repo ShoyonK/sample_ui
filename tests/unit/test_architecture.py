@@ -37,6 +37,15 @@ def test_the_protocol_imports_nothing_of_any_application():
     assert offenders == []
 
 
+def test_the_test_sequence_library_imports_nothing_of_any_tool():
+    """test_sequence is shared by the station service, the harness, the Sequence Editor and SiBench (L-8): it may
+    use the standard library and lxml only."""
+    allowed = {"test_sequence", "lxml", "__future__"}
+    offenders = [(p.name, m) for p in sorted((SRC / "test_sequence").rglob("*.py")) for m in _top_level(p)
+                 if m not in allowed and not _is_stdlib(m)]
+    assert offenders == []
+
+
 def test_the_station_client_uses_only_the_protocol():
     """station_client is any tool's client (the debug harness's too): no GUI, no Qt."""
     allowed = {"station_client", "station_protocol", "typing_extensions", "orjson", "__future__"}   # orjson: trace.py

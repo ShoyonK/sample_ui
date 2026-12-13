@@ -1,0 +1,142 @@
+"""The `env-preset` table: a CSV text of conditions, read by exactly the runner's rules.
+
+The runner (labate/utils/env_preset.py, `EnvPresetEntry.construct_presets_from_string`) reads it like this, and so
+does this module:
+
+- the text is stripped and read as CSV with a header row; each row is one condition, duplicates stay separate;
+- the first column is the temperature and the second the soak time in minutes, whatever their headers say;
+- a column headed exactly `Split_Enable` sets the row's split enable, kept as text;
+- every other column is a channel named by its header (stripped); a cell is `voltage` or `voltage@current`, and an
+  empty cell means the row has no value for that channel;
+- a row with no channel is an error.
+
+Where the runner keeps voltages and currents as text, this module parses them as numbers and reports a cell that
+isn't one. It also reports what the runner passes over silently: cells beyond the header, repeated column names
+and `@` given more than once.
+"""
+
+from __future__ import annotations
+
+import csv
+import math
+import re
+from dataclasses import dataclass
+from io import StringIO
+
+from test_sequence.issues import Issue, Severity
+
+VOLT_CURRENT_DELIM = "@"
+SPLIT_ENABLE = "Split_Enable"
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+
+
+@dataclass(frozen=True)
+class Channel:
+    name: str
+    voltage_v: float
+    current_limit_a: float | None = None   # the runner also uses it as the current range
+
+
+@dataclass(frozen=True)
+class Condition:
+    row: int   # 0-based data row of the table
+    temperature_c: float
+    soak_s: float
+    channels: tuple[Channel, ...]
+    split_enable: str | None = None
+
+    def channel(self, name: str) -> Channel | None:
+        return next((c for c in self.channels if c.name == name), None)
+
+
+@dataclass(frozen=True)
+class EnvTable:
+    columns: tuple[str, ...]   # header names, stripped; [0] is the temperature and [1] the soak
+    conditions: tuple[Condition, ...]
+
+
+def number(text: str) -> float | None:
+    """A finite decimal number, as the files write them (`3`, `1.8`, `2440e6`), or None."""
+    text = text.strip()
+    if not _NUMBER.fullmatch(text):
+        return None
+    value = float(text)
+    return value if math.isfinite(value) else None
+
+
+def parse_env_preset(text: str, path: str = "env-preset", *,
+                     require_channel: bool = True) -> tuple[EnvTable, tuple[Issue, ...]]:
+    """The table's conditions, and every problem found. Rows with errors are left out of the conditions."""
+    issues: list[Issue] = []
+
+    def err(message: str, severity: Severity = "error") -> None:
+        issues.append(Issue(severity, path, message))
+
+    rows = list(csv.reader(StringIO(text.strip())))
+    rows = [r for r in rows if r]   # the runner's csv.DictReader skips empty lines
+    if not rows:
+        err("The table is empty: it needs a header line and at least one condition")
+        return EnvTable((), ()), tuple(issues)
+    header = rows[0]
+    columns = tuple(h.strip() for h in header)
+    if len(header) < 2:
+        err("The header needs a temperature column and a soak time column first")
+        return EnvTable(columns, ()), tuple(issues)
+    for name in sorted({c for c in columns[2:] if columns[2:].count(c) > 1}):
+        err(f"Column {name} appears more than once; the runner uses only the last", "warning")
+    if len(rows) == 1:
+        err("The table has no conditions, so nothing runs", "warning")
+
+    conditions: list[Condition] = []
+    for index, cells in enumerate(rows[1:]):
+        label = f"Row {index + 1} ({','.join(cells)})"
+        if len(cells) > len(header):
+            err(f"{label} has more cells than the header has columns; the runner ignores the extra ones",
+                "warning")
+        cell = {header[i]: cells[i] if i < len(cells) else None for i in range(len(header))}   # last one wins
+        temperature = _cell_number(cell[header[0]])
+        soak = _cell_number(cell[header[1]])
+        bad = False
+        if temperature is None:
+            err(f"{label}: the temperature ({columns[0]}) isn't a number")
+            bad = True
+        if soak is None:
+            err(f"{label}: the soak time ({columns[1]}) isn't a number of minutes")
+            bad = True
+        channels: dict[str, Channel] = {}
+        split: str | None = None
+        for field in header[2:]:
+            value = cell[field]
+            if field == SPLIT_ENABLE:
+                split = value
+                continue
+            if not value:
+                continue
+            parts = value.split(VOLT_CURRENT_DELIM)
+            name = field.strip()
+            if len(parts) > 2:
+                err(f"{label}: {name} has more than one {VOLT_CURRENT_DELIM}; write voltage or voltage@current")
+                bad = True
+                continue
+            voltage = number(parts[0])
+            current = number(parts[1]) if len(parts) > 1 else None
+            if voltage is None:
+                err(f"{label}: the voltage of {name} isn't a number")
+                bad = True
+                continue
+            if len(parts) > 1 and current is None:
+                err(f"{label}: the current limit of {name} isn't a number")
+                bad = True
+                continue
+            channels[name] = Channel(name, voltage, current)
+        if not channels and require_channel and not bad:
+            err(f"{label} sets no channel; a condition needs at least one voltage")
+            bad = True
+        if bad or temperature is None or soak is None:
+            continue
+        conditions.append(Condition(index, temperature, soak * 60.0, tuple(channels.values()), split))
+    return EnvTable(columns, tuple(conditions)), tuple(issues)
+
+
+def _cell_number(text: str | None) -> float | None:
+    return None if text is None else number(text)

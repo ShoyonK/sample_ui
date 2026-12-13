@@ -723,8 +723,10 @@ and samples leave it out. Which number is the format version a file declares, an
 the framework team) and whether the framework's runner uses it to read sequences; while that's settled, it is
 built in this repository like `station_protocol`, importing no tool. Which XSD validator it may depend on
 (`lxml` or `xmlschema`). Whether `TsXMLModel` already contains a model to start from.
-*Partly settled 2026-12-13:* it is built in this repository, and its XSD validator is `lxml`. Whether it moves to
-`labate`, and whether the runner uses it, are still the framework team's call.
+*Partly settled 2026-12-13:* it is `src/test_sequence/` in this repository, and its XSD validator is `lxml`. Whether
+it moves to `labate`, and whether the runner uses it, are still the framework team's call. Its copies of the two XSDs
+were typed from photos of `labate/input_models` (both of the framework's sample sequences validate against them); L-1's
+test that they are identical to the originals waits until the library can read `labate`.
 
 **Q-22 The characterization proposal.** Will its owners (the Sequence Editor / characterization harness side)
 agree that its models become the Station API's `tests` methods (section 3.2), with the Sequence Editor as a Station
@@ -747,6 +749,18 @@ such a file be refused?
 **Q-25 Overrides in the GUI.** The customer's requirements allow typed input overrides per test (REQ-SCRIPT-03), but
 their GUI has none: the user edits the instance XML. Does v1 edit only the XML, as the prototype does, or also
 offer overrides (H-RUN-4) without changing the file?
+
+**Q-26 What the runner does that we haven't seen.** The library (section 5) follows the runner's code where we've
+seen it, and refuses rather than guesses where we haven't. To finish L-6 it needs, from `sequence_utils.py` and the
+code that applies `Include` / `Exclude`:
+- how a row of `Include` / `Exclude` selects conditions. The library takes the reading the XSD's own example suggests:
+  a row matches a condition when every key equals that condition's value in the `env-preset` column of the same name;
+  `Include` keeps only matching conditions, `Exclude` drops them;
+- what `UseExcludeList` does, and how the deprecated `Include…List` / `Exclude…List` apply. Until then the library
+  refuses to expand an instance that uses them;
+- how `MINIMIZE_NOTHING` orders several enabled DUT positions, and the rules of the other `TestOrderStrategy` values.
+  Until then it expands one enabled position, in the table's order, and refuses the other strategies;
+- that a `TestGroup` without `TestGroupSelected` doesn't run, as the XSD's default (`false`) says.
 
 ---
 

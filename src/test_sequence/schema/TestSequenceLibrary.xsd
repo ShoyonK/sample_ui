@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- edited with XMLSpy v2018 rel. 2 sp1 (x64) (http://www.altova.com) by risoza (Silicon Labs) -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" version="1.2">
+	<xsd:include schemaLocation="env_preset.xsd"/>
+	<xsd:element name="ActionBlockInstance">
+		<xsd:complexType>
+			<xsd:all>
+				<xsd:element name="ActionBlockGroupName" type="xsd:string"/>
+				<xsd:element name="ActionBlockInstanceName" type="xsd:string"/>
+				<xsd:element name="Description" type="xsd:string" minOccurs="0"/>
+				<xsd:element name="ActionBlockType" type="xsd:string"/>
+				<xsd:element name="RetryCount" type="xsd:int" default="0" minOccurs="0"/>
+				<xsd:element name="HaltTesting" type="xsd:boolean" default="false" minOccurs="0"/>
+			</xsd:all>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="ActionBlockInstanceList">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element ref="ActionBlockInstance" maxOccurs="unbounded"/>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="TestInstance">
+		<xsd:complexType>
+			<xsd:all>
+				<xsd:element name="TestInstanceGroupName" type="xsd:string"/>
+				<xsd:element name="TestInstanceName" type="xsd:string"/>
+				<xsd:element name="TestType" type="xsd:string"/>
+				<xsd:element name="TestTypeGUID" type="xsd:string" default="" minOccurs="0"/>
+				<xsd:element name="TestSelected" type="xsd:boolean"/>
+				<xsd:element name="Description" type="xsd:string"/>
+				<xsd:element name="TestTime_secs" type="xsd:double" default="0" minOccurs="0"/>
+				<xsd:element name="TestTime_mins" type="xsd:double" default="0" minOccurs="0"/>
+				<xsd:element name="TestTime_hours" type="xsd:double" default="0" minOccurs="0"/>
+				<xsd:element name="ExcludeVoltageList" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>deprecated, use exclude</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="ExcludeTemperatureList" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>deprecated, use exclude</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="ExcludeSplitList" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>deprecated, use exclude</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="UseExcludeList" type="xsd:boolean" default="true" minOccurs="0"/>
+				<xsd:element name="IncludeVoltageList" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>deprecated, use include</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="IncludeTemperatureList" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>deprecated, use include</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="IncludeSplitList" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>deprecated, use include</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element ref="ActionBlockInstanceList" minOccurs="0"/>
+				<xsd:element name="PHYName" type="xsd:string" default="" minOccurs="0"/>
+				<xsd:element name="Exclude" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>json array of environment variables (e.g. [{"Temperature":32, "VDD_IO":3.3, "VDD_RF": 3.3}, {"Temperature":-40}])</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="Include" type="xsd:string" default="" minOccurs="0">
+					<xsd:annotation>
+						<xsd:documentation>json array of environment variables (e.g. [{"Temperature":32, "VDD_IO":3.3, "VDD_RF": 3.3}, {"Temperature":-40}])</xsd:documentation>
+					</xsd:annotation>
+				</xsd:element>
+				<xsd:element name="TestInstanceOverrides" minOccurs="0">
+					<xsd:complexType>
+						<xsd:sequence>
+							<xsd:element name="prop" maxOccurs="unbounded">
+								<xsd:complexType>
+									<xsd:attribute name="value" type="xsd:string"/>
+									<xsd:attribute name="name" type="xsd:string"/>
+								</xsd:complexType>
+							</xsd:element>
+						</xsd:sequence>
+					</xsd:complexType>
+				</xsd:element>
+			</xsd:all>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="TestInstanceList">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element ref="TestInstance" maxOccurs="unbounded"/>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="TestGroup">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element name="TestGroupName" type="xsd:string"/>
+				<xsd:element name="TestGroupSelected" type="xsd:boolean" default="false" minOccurs="0"/>
+				<xsd:element ref="TestInstanceList"/>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="Conditions">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element name="env-preset" type="EnvironmentPreset"/>
+				<xsd:element name="release_dir" type="xsd:string"/>
+				<xsd:element name="action_block_dir" type="xsd:string" minOccurs="0"/>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="Limit">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element name="limit_file" type="xsd:string"/>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="TestSequence">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element name="TestSequenceName" type="xsd:string"/>
+				<xsd:element name="DUT_Position" type="xsd:int"/>
+				<xsd:element name="DUT_enabled" type="xsd:boolean"/>
+				<xsd:element ref="TestGroup" maxOccurs="unbounded"/>
+				<xsd:element ref="Conditions"/>
+				<xsd:element ref="Limit" minOccurs="0"/>
+				<xsd:element name="DUT_type" type="xsd:string" minOccurs="0"/>
+				<xsd:element name="Comments" type="xsd:string" minOccurs="0"/>
+			</xsd:sequence>
+		</xsd:complexType>
+	</xsd:element>
+	<xsd:element name="ArrayOfTestSequence">
+		<xsd:complexType>
+			<xsd:sequence>
+				<xsd:element ref="TestSequence" maxOccurs="unbounded"/>
+			</xsd:sequence>
+			<xsd:attribute name="FolderID">
+				<xsd:annotation>
+					<xsd:documentation>Optional: Folder ID Key value</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="version" type="xsd:string" use="optional" default="1.0.0">
+				<xsd:annotation>
+					<xsd:documentation>Optional: version string of test sequence</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+		</xsd:complexType>
+	</xsd:element>
+</xsd:schema>

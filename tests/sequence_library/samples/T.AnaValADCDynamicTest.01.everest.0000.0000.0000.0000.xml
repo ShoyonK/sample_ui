@@ -1,0 +1,13 @@
+<?xml-stylesheet type='text/xsl' href='InputXml.xslt'?>
+<Root>
+  <TESTS>
+    <TEST dut_name="everest" meas_class="" meas_method="" release_num="-1" test_class="AnaValADCDynamicTest" test_default_name="AnaValADCDynamicTest" test_id="2cb4a274-c68b-11ee-9714-70b5e842a443"
+        test_inst_comments="" test_inst_description="" test_name="T.AnaValADCDynamicTest.01.everest.0000.0000.0000.0000" test_schema_rev_major="1" test_schema_rev_minor="0">
+      <TEST_PROPERTIES>
+        <prop name="class_definition" type="System.String" value="AnaValADCDynamicTestPropertiesSupp"/>
+        <prop name="test_input_instance" type="System.String" value="AnaValADCDynamicTestPropertiesSupp"/>
+        <prop name="test_inputs_module" type="System.String" value="everest_val"/>
+      </TEST_PROPERTIES>
+    </TEST>
+  </TESTS>
+</Root>

@@ -22,11 +22,12 @@ The screens' forms open in Qt Design Studio through `designstudio/DebugHarness.q
 `--home PATH` chooses where the harness keeps its files (default `~/.debug_harness`: preferences, the configuration
 draft with the last instance looked at, and named profiles under `profiles/`, which also remember it). `--backend fake` is the only backend until protocol 3 exists.
 
-## Three packages
+## Packages
 
 ```
 src/bench_kit/       shared with SiBench: plumbing and the look (imports no application)
 src/debug_harness/   this tool (never imports sibench_ui; sibench_ui never imports it)
+src/test_sequence/   the test-sequence format, shared by every tool and the station (stdlib and lxml only)
 src/station_protocol/, src/station_client/   the wire, shared by every station GUI (used once protocol 3 lands)
 ```
 
@@ -45,6 +46,22 @@ src/station_protocol/, src/station_client/   the wire, shared by every station G
 
 QML imports these by module (`import BenchKit.Theme 1.0`), never by path. A widget or token only one tool uses
 stays in that tool: SiBench's own are in its `SiBench.Widgets` module.
+
+**`test_sequence`** is the format of sequence and instance files, defined once (REQUIREMENTS.md section 5). No tool
+has XML code of its own for these files (H-ARCH-5).
+
+| Module | What |
+|---|---|
+| `schema/` | `TestSequenceLibrary.xsd` 1.2 and `env_preset.xsd`, copies of the framework's |
+| `model.py` | frozen dataclasses, one per element; absent optional elements are `None`, so files keep their meaning |
+| `sequence_xml.py` | read (refusing what the schema rejects) and write (valid, UTF-8, atomic) sequence files |
+| `env_preset.py` | the `env-preset` table, read by the runner's own rules into typed conditions |
+| `values.py`, `filters.py` | prop values by their .NET type name; `Include` / `Exclude` rows |
+| `instance_xml.py` | instance files (`Root/TESTS/TEST`): structure and typed props, each problem at its line |
+| `check.py` | `check()`: every problem in a sequence, with its path, including its instance files and overrides |
+| `expand.py` | `expand()`: the ordered steps; refuses what it can't yet do as the runner does (Q-26) |
+
+Its tests are in `tests/sequence_library/`, with the framework's sample files in `samples/`.
 
 ## Layers
 
