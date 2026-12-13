@@ -9,7 +9,7 @@ from typing import Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from bench_kit.qt.shims import pyqtProperty
-from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, copy_to_clipboard, qprop
 from debug_harness.core import states
 from debug_harness.domains.run.service import PENDING, RUNNING, Activity, RunService
 from debug_harness.domains.setup.service import ConfigService
@@ -19,7 +19,8 @@ from debug_harness.models.tests import (CANCELLED, COMPLETED_WITH_FAILURES, ERRO
                                         RUN_CANCELLED, RUN_FAILED, RUN_INTERRUPTED, SKIPPED, SUCCEEDED, Plan)
 from debug_harness.state.station import StationState
 
-STEP_ROLES = ["stepId", "ordinal", "instance", "testClass", "status", "statusText", "tone", "duration", "failure"]
+STEP_ROLES = ["stepId", "ordinal", "instance", "testClass", "status", "statusText", "tone", "duration", "failure",
+              "failed"]
 PHASE_ROLES = ["kind", "message"]
 FACT_ROLES = ["label", "value"]
 ISSUE_ROLES = ["severity", "message", "path"]
@@ -87,6 +88,8 @@ class RunViewModel(BaseViewModel):
         self._plan_shown = False
         self._can_start = False
         self._start_why = ""
+        self._outcome_error = ""        # the run's error, to copy (H-OUT-5); "" when it has none
+        self._failures: Dict[str, str] = {}   # step id -> its failure as copied
         self._has_activity = False
         self._title = ""
         self._outcome_text = ""
@@ -114,6 +117,7 @@ class RunViewModel(BaseViewModel):
     planShown = qprop(bool, "_plan_shown", changed)
     canStart = qprop(bool, "_can_start", changed)
     startWhy = qprop(str, "_start_why", changed)
+    outcomeError = qprop(str, "_outcome_error", changed)
 
     @pyqtProperty(QObject, constant=True)
     def facts(self) -> QObject:
@@ -138,7 +142,8 @@ class RunViewModel(BaseViewModel):
             return
         self._facts.set_items([])
         self._issues.set_items([])
-        self._update(plan_shown=False, can_start=False, start_why="")
+        self._failures = {}
+        self._update(plan_shown=False, can_start=False, start_why="", outcome_error="")
         a = self._runs.current
         abort = states.can_abort(situation(self._state, self._config))
         if a is None:
@@ -158,9 +163,14 @@ class RunViewModel(BaseViewModel):
             if result is not None and result.failure is not None:
                 f = result.failure
                 failure = f"{f.exception_type}: {f.message} ({f.phase}, {f.traceback_ref})"
+                self._failures[step.step_id] = (
+                    f"Step {step.ordinal} of {a.title}: {step.instance} ({step.test_class})\n"
+                    f"{f.exception_type}: {f.message}\nPhase: {f.phase}\nTraceback: {f.traceback_ref}"
+                    + (f"\nRun log: {a.result.log_path}" if a.result and a.result.log_path else ""))
             rows.append({"stepId": step.step_id, "ordinal": step.ordinal, "instance": step.instance,
                          "testClass": step.test_class, "status": status, "statusText": STATUS_TEXT.get(status, status),
-                         "tone": STATUS_TONE.get(status, "mute"), "duration": duration, "failure": failure})
+                         "tone": STATUS_TONE.get(status, "mute"), "duration": duration, "failure": failure,
+                         "failed": failure != ""})
         self._steps.set_items(rows)
         self._phases.set_items([{"kind": p.kind, "message": p.message} for p in a.phases])
         summary = run_summary(a, [str(r["status"]) for r in rows]) if a.done else ""
@@ -172,17 +182,22 @@ class RunViewModel(BaseViewModel):
             condition = (f"{c.temperature_c:g} °C, simulated chamber" if c.simulated
                          else f"{c.temperature_c:g} °C, soak {c.soak_s / 60:g} min")
         own_run = a.kind in states.RUN_KINDS and not a.done
+        error = ""
+        if a.done and a.error:
+            error = f"{a.title}: {a.outcome_text}" + (f"\nRun log: {a.result.log_path}"
+                                                      if a.result and a.result.log_path else "")
         self._update(has_activity=True, title=a.title, outcome_text=a.outcome_text, outcome_level=level,
                      running=not a.done, condition_text=condition, summary_text=summary,
                      log_path=a.result.log_path if a.result else "",
-                     can_abort=abort.ok and own_run and not a.abort_requested,
+                     can_abort=abort.ok and own_run and not a.abort_requested, outcome_error=error,
                      abort_why="Cancelling…" if a.abort_requested else abort.why_not)
 
     def _show_plan(self, a: Activity, plan: Plan, stale: str) -> None:
         self._steps.set_items([{"stepId": s.step_id, "ordinal": s.ordinal, "instance": s.instance,
                                 "testClass": s.test_class, "status": PENDING, "statusText": "Planned",
                                 "tone": "mute", "duration": "",
-                                "failure": f"Simulated: runs {s.substituted_by} instead" if s.substituted_by else ""}
+                                "failure": f"Simulated: runs {s.substituted_by} instead" if s.substituted_by else "",
+                                "failed": False}
                                for s in plan.steps])
         self._phases.set_items([])
         self._facts.set_items(plan_facts(plan))
@@ -199,11 +214,28 @@ class RunViewModel(BaseViewModel):
             why = allowed.why_not
         count = len(plan.steps)
         summary = f"{count} step" + ("" if count == 1 else "s")
-        self._update(plan_shown=True, has_activity=True, title=a.title,
+        self._update(plan_shown=True, has_activity=True, title=a.title, outcome_error="",
                      outcome_text="Not started" if plan.runnable else "Has problems",
                      outcome_level="info" if plan.runnable else "danger", running=False,
                      condition_text="", summary_text=summary, log_path="", can_abort=False, abort_why="",
                      can_start=plan.runnable and not stale and allowed.ok, start_why=why)
+
+    @pyqtSlot(str)
+    def copyFailure(self, step_id: str) -> None:  # noqa: N802
+        if step_id in self._failures:
+            copy_to_clipboard(self._failures[step_id])
+
+    @pyqtSlot()
+    def copyOutcome(self) -> None:  # noqa: N802
+        if self._outcome_error:
+            copy_to_clipboard(self._outcome_error)
+
+    @pyqtSlot()
+    def copyProblems(self) -> None:  # noqa: N802
+        """The plan's problems, one per line, with where each is."""
+        rows = self._issues.items
+        if rows:
+            copy_to_clipboard("\n".join(f"{r['severity'].capitalize()}: {r['message']} ({r['path']})" for r in rows))
 
     @pyqtSlot()
     def start(self) -> None:

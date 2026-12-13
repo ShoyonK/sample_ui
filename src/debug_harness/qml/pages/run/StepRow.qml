@@ -50,15 +50,27 @@ Rectangle {
                 tone: model.tone
             }
         }
-        Text {
+        RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.px(24) + Theme.s2
             visible: model.failure !== ""
-            text: model.failure
-            wrapMode: Text.WordWrap
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.fontXs
-            color: Theme.dangerFg
+            spacing: Theme.s2
+            Text {
+                Layout.fillWidth: true
+                text: model.failure
+                wrapMode: Text.WordWrap
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontXs
+                color: model.failed ? Theme.dangerFg : Theme.textMuted
+            }
+            IconButton {
+                objectName: "copyFailure_" + model.stepId
+                Layout.alignment: Qt.AlignTop
+                visible: model.failed
+                iconName: "copy"
+                tip: "Copy the failure, with its traceback's place in the run log"
+                onClicked: app.run.copyFailure(model.stepId)
+            }
         }
     }
 }

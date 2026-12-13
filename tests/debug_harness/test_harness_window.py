@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 from PyQt5.QtCore import QPointF, Qt, QtMsgType
+from PyQt5.QtGui import QGuiApplication
 
 from debug_harness.app.application import Application
 from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP, DebugHarness
@@ -106,6 +107,8 @@ def test_a_failing_run_shows_the_failure_on_its_step(window):
     assert window.text("runOutcome") == "Finished with failures"
     assert window.text("stepStatus_s1") == "Failed"
     assert window.text("runSummary") == "0 passed · 1 failed · 0 cancelled"
+    window.click("copyFailure_s1")      # H-OUT-5
+    assert "AssertionError: gain too low" in QGuiApplication.clipboard().text()
 
 
 def test_cancel_from_the_run_page(window):

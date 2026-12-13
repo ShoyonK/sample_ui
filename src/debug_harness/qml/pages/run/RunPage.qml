@@ -18,6 +18,9 @@ RunPageForm {
     abortButton.enabled: vm.canAbort
     abortButton.tip: vm.canAbort ? "Stops after the current measurement; the rest are cancelled" : vm.abortWhy
     abortButton.onClicked: vm.abort()
+    copyOutcomeButton.visible: vm.outcomeError !== ""
+    copyOutcomeButton.onClicked: vm.copyOutcome()
+    copyProblemsButton.onClicked: vm.copyProblems()
     startButton.visible: vm.planShown
     startButton.enabled: vm.canStart
     startButton.tip: vm.canStart ? "Runs this plan exactly as shown" : vm.startWhy

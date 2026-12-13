@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from bench_kit.qt.shims import pyqtProperty
-from bench_kit.qt.viewmodel import BaseViewModel, qprop
+from bench_kit.qt.viewmodel import BaseViewModel, copy_to_clipboard, qprop
 from bench_kit.zoom import DEFAULT_FONT_SCALE, MAX_FONT_SCALE, MIN_FONT_SCALE, step_font_scale, zoom_percent
 from debug_harness.core import states
 from debug_harness.domains.setup.service import ConfigService
@@ -170,6 +170,11 @@ class ShellViewModel(BaseViewModel):
             self._update(confirm_busy=True, confirm_error="")
             self._sessions.wind_down(self._wound_down, lambda why: self._update(confirm_busy=False,
                                                                                 confirm_error=why))
+
+    @pyqtSlot()
+    def copyConfirmError(self) -> None:  # noqa: N802
+        if self._confirm_error:
+            copy_to_clipboard(f"{self._confirm_title}\n{self._confirm_error}")
 
     @pyqtSlot()
     def cancelConfirm(self) -> None:  # noqa: N802

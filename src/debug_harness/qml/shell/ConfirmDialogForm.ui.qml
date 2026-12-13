@@ -13,6 +13,8 @@ ColumnLayout {
     property alias titleLabel: titleLabel
     property alias messageLabel: messageLabel
     property alias errorLabel: errorLabel
+    property alias errorRow: errorRow
+    property alias copyErrorButton: copyErrorButton
     property alias cancelButton: cancelButton
     property alias okButton: okButton
 
@@ -42,17 +44,29 @@ ColumnLayout {
         font.pixelSize: Theme.fontSm
         color: Theme.textPrimary
     }
-    Text {
-        id: errorLabel
-        objectName: "confirmError"
+    RowLayout {
+        id: errorRow
         Layout.fillWidth: true
         Layout.leftMargin: 20
         Layout.rightMargin: 20
-        text: "Couldn't close the session"
-        wrapMode: Text.WordWrap
-        font.family: Theme.fontUi
-        font.pixelSize: Theme.fontXs
-        color: Theme.dangerFg
+        spacing: Theme.s2
+        Text {
+            id: errorLabel
+            objectName: "confirmError"
+            Layout.fillWidth: true
+            text: "Couldn't close the session"
+            wrapMode: Text.WordWrap
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fontXs
+            color: Theme.dangerFg
+        }
+        IconButton {
+            id: copyErrorButton
+            objectName: "copyConfirmError"
+            Layout.alignment: Qt.AlignTop
+            iconName: "copy"
+            tip: "Copy the error"
+        }
     }
     RowLayout {
         Layout.fillWidth: true

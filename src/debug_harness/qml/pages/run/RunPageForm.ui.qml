@@ -19,6 +19,8 @@ Item {
     property alias logLabel: logLabel
     property alias abortButton: abortButton
     property alias startButton: startButton
+    property alias copyOutcomeButton: copyOutcomeButton
+    property alias copyProblemsButton: copyProblemsButton
     property alias discardButton: discardButton
     property alias startWhyLabel: startWhyLabel
     property alias stepsView: stepsView
@@ -73,6 +75,12 @@ Item {
                         objectName: "runOutcome"
                         text: "Finished with failures"
                         level: "danger"
+                    }
+                    IconButton {
+                        id: copyOutcomeButton
+                        objectName: "copyOutcomeButton"
+                        iconName: "copy"
+                        tip: "Copy the error"
                     }
                     Item {
                         Layout.fillWidth: true
@@ -153,13 +161,23 @@ Item {
                     anchors.fill: parent
                     anchors.margins: Theme.s3
                     spacing: Theme.s2
-                    Text {
+                    RowLayout {
                         id: issuesTitle
-                        text: "Problems"
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontHeading
-                        font.weight: Font.DemiBold
-                        color: Theme.textPrimary
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Problems"
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontHeading
+                            font.weight: Font.DemiBold
+                            color: Theme.textPrimary
+                        }
+                        IconButton {
+                            id: copyProblemsButton
+                            objectName: "copyProblemsButton"
+                            iconName: "copy"
+                            tip: "Copy the problems"
+                        }
                     }
                     ListView {
                         id: issuesView

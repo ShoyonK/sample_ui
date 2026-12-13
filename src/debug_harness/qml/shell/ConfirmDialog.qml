@@ -11,7 +11,8 @@ ModalDialog {
         titleLabel.text: app.confirmTitle
         messageLabel.text: app.confirmText
         errorLabel.text: app.confirmError
-        errorLabel.visible: app.confirmError !== ""
+        errorRow.visible: app.confirmError !== ""
+        copyErrorButton.onClicked: app.copyConfirmError()
         okButton.text: app.confirmButton
         okButton.busy: app.confirmBusy
         okButton.enabled: !app.confirmBusy

@@ -10,6 +10,7 @@ import json
 from typing import Callable, List
 
 import pytest
+from PyQt5.QtGui import QGuiApplication
 
 from bench_kit.call import Call
 from debug_harness.core.config_form import default_draft, parse, read_draft
@@ -377,6 +378,9 @@ def test_a_close_that_fails_keeps_the_window_open_and_says_why(dh):
     dh.shell.confirm()
     assert quits == [] and not dh.shell.confirmBusy
     assert dh.shell.confirmError == "Couldn't close the session: supply not answering"
+    dh.shell.copyConfirmError()
+    assert QGuiApplication.clipboard().text() == ("Close the session before quitting?\n"
+                                                  "Couldn't close the session: supply not answering")
 
 
 # ---- the Run page ------------------------------------------------------------------------------------------------

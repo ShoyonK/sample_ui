@@ -3,7 +3,9 @@ instance into a plan, the Run page shows it, and nothing touches the hardware un
 
 from __future__ import annotations
 
-from dh_support import PMON, RUN_MS, SESSION_OPEN_MS
+from PyQt5.QtGui import QGuiApplication
+
+from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP
 
 
 def facts(dh) -> dict:
@@ -106,3 +108,45 @@ def test_a_station_config_the_station_does_not_have_stops_the_session_opening(dh
     dh.shell.openSession()
     assert dh.fake.facts(1).session is None
     assert r"No station config C:\bench\missing.txt" in dh.shell.statusMessage
+
+
+def clipboard() -> str:
+    return QGuiApplication.clipboard().text()
+
+
+def test_copy_puts_a_failed_steps_failure_on_the_clipboard(dh):
+    dh.fake.script_failure(SWEEP, "gain too low")
+    dh.open_session()
+    dh.choose(SWEEP)
+    dh.tests.runTest()
+    dh.run.start()
+    dh.advance(RUN_MS)
+    step = dh.run.steps.get(0)
+    assert step["failed"] and dh.run.outcomeError == ""      # a test failing isn't the run failing
+    dh.run.copyFailure("s1")
+    copied = clipboard()
+    assert copied.startswith(f"Step 1 of Run of RxLpwAgcSweepTest: {SWEEP} (RxLpwAgcSweepTest)\n")
+    assert "AssertionError: gain too low\nPhase: measure\nTraceback: run.log:1183" in copied
+    assert "\nRun log: " in copied
+
+
+def test_copy_puts_the_runs_error_on_the_clipboard(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    dh.run.start()
+    dh.advance(100)
+    dh.fake.set_fault(1, "runner_crashed")
+    assert dh.run.outcomeError.startswith("Run of GpPmonTest: Interrupted: runner_crashed")
+    dh.run.copyOutcome()
+    assert clipboard() == dh.run.outcomeError
+
+
+def test_copy_puts_the_plans_problems_on_the_clipboard(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.fake.edit_on_disk(PMON, dh.tests.text.replace('value="20"', 'value="x"'))
+    dh.tests.runTest()
+    dh.run.copyProblems()
+    issue = dh.run.issues.get(0)
+    assert clipboard().startswith(f"Error: {issue['message']} ({issue['path']})")
