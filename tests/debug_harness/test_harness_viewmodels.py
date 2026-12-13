@@ -177,6 +177,7 @@ def test_edits_are_saved_before_the_run(dh):
     dh.tests.editText(edited)
     assert dh.tests.edited
     dh.tests.runTest()
+    dh.run.start()
     assert dh.fake.saves == [PMON] and dh.fake.instance_text(PMON) == edited and not dh.tests.edited
     dh.advance(RUN_MS)
     assert dh.run.outcomeText == "Passed"
@@ -207,6 +208,7 @@ def test_a_run_shows_each_step_moving_to_its_result(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
+    dh.run.start()
     assert dh.shell.stateText == "Running" and dh.run.canAbort
     assert dh.run.conditionText == "25 °C, simulated chamber"
     assert [s["status"] for s in dh.run.steps.items] == ["running"]
@@ -223,6 +225,7 @@ def test_a_failed_step_shows_its_failure(dh):
     dh.open_session()
     dh.choose(SWEEP)
     dh.tests.runTest()
+    dh.run.start()
     dh.advance(RUN_MS)
     step = dh.run.steps.get(0)
     assert step["statusText"] == "Failed" and step["tone"] == "danger"
@@ -234,6 +237,7 @@ def test_cancel_stops_the_run(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
+    dh.run.start()
     dh.run.abort()
     assert dh.shell.stateText == "Cancelling" and not dh.run.canAbort and dh.run.abortWhy == "Cancelling…"
     dh.advance(RUN_MS)
@@ -244,6 +248,7 @@ def test_run_once_sets_up_runs_and_cleans_up(dh):
     dh.configure()
     dh.choose(PMON)
     dh.tests.runOnce()
+    dh.run.start()
     assert dh.run.title == "Run once of GpPmonTest"
     dh.advance(RUN_MS)
     phases = [p["kind"] for p in dh.run.phases.items]
@@ -262,6 +267,7 @@ def test_the_console_shows_harness_and_test_output_with_levels(dh):
     dh.open_session()
     dh.choose(SWEEP)
     dh.tests.runTest()
+    dh.run.start()
     dh.advance(RUN_MS)
     lines = [(l["level"], l["text"]) for l in dh.console.model.items]
     assert ("info", "Ready") in lines and ("error", "AssertionError: gain too low") in lines
@@ -300,6 +306,7 @@ def test_choosing_another_instance_while_saving_still_runs_the_one_asked_for(dh)
     dh.choose(SWEEP)
     sweep_text = dh.tests.text
     pending.pop()()
+    dh.run.start()
     dh.advance(RUN_MS)
     assert dh.run.title == "Run of GpPmonTest" and dh.run.steps.get(0)["instance"] == PMON
     assert dh.tests.currentName == SWEEP and dh.tests.text == sweep_text and not dh.tests.edited
@@ -323,6 +330,7 @@ def test_the_position_is_locked_during_a_one_shot_run(dh):
     dh.configure()
     dh.choose(PMON)
     dh.tests.runOnce()
+    dh.run.start()
     assert dh.setup.positionLocked == "Wait until the activity on position 1 ends"
     dh.advance(RUN_MS)
     assert dh.setup.positionLocked == ""
@@ -419,6 +427,7 @@ def test_a_run_that_gets_no_answer_is_given_up_and_can_be_tried_again(dh):
     dh.tests.runTest()      # the late save did land: the file already holds these edits
     assert dh.shell.statusMessage == f"{PMON} was already saved: run it again" and not dh.tests.edited
     dh.tests.runTest()
+    dh.run.start()
     dh.advance(RUN_MS)
     assert dh.run.steps.get(0)["instance"] == PMON
 

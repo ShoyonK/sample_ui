@@ -1,0 +1,27 @@
+import QmlProject 1.1
+
+// The Debug Harness's screens in Qt Design Studio (REQUIREMENTS.md H-UI-7). Edit the *Form.ui.qml files visually.
+// Wrappers (*.qml without .ui) reference the Python `app` object, so preview the Form files directly.
+Project {
+    mainFile: "../src/debug_harness/qml/pages/setup/SetupPageForm.ui.qml"
+
+    QmlFiles {
+        directory: "../src/debug_harness/qml"
+    }
+    QmlFiles {
+        directory: "../src/bench_kit/qml"
+    }
+    JavaScriptFiles {
+        directory: "../src/bench_kit/qml"
+    }
+    Files {
+        filter: "qmldir"
+        directory: "../src/bench_kit/qml"
+    }
+
+    importPaths: [ "../src/debug_harness/qml", "../src/bench_kit/qml" ]
+
+    // PyQt5 is Qt 5.15: keep the project in Qt 5 mode and use versioned imports.
+    qt6Project: false
+    qdsVersion: "4.0"
+}

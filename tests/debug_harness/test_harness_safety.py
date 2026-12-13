@@ -117,6 +117,7 @@ def test_cancel_before_the_start_reply_is_sent_once_the_id_arrives(dh):
     dh.choose(PMON)
     held = Held(dh.fake, "run")
     dh.tests.runTest()
+    dh.run.start()
     dh.run.abort()
     assert dh.run.outcomeText == "Cancelling…"
     held.release()
@@ -128,6 +129,7 @@ def test_an_abort_refused_because_the_run_just_ended_keeps_its_result(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
+    dh.run.start()
     held = Held(dh.fake, "abort")
     dh.run.abort()
     dh.advance(RUN_MS)          # the run ends before the abort is answered
@@ -145,6 +147,7 @@ def test_the_run_page_shows_only_once_a_run_starts(dh):
     assert dh.shell.page == "tests" and dh.tests.problemText == "1 problem"
     dh.tests.editText(good)
     dh.tests.runTest()
+    dh.run.start()
     assert dh.shell.page == "run"
 
 
@@ -241,6 +244,7 @@ def test_warnings_do_not_stop_a_run(dh):
     dh.choose(PMON)
     assert dh.tests.problemText == "1 problem"
     dh.tests.runTest()
+    dh.run.start()
     dh.advance(RUN_MS)
     assert dh.run.outcomeText == "Passed"
 
@@ -254,8 +258,13 @@ def test_a_one_shot_run_is_for_the_position_it_was_configured_for(dh):
     dh.setup.setChoice("position", "2")      # while the save is on its way
     dh.advance(0)
     held.release()
-    assert dh.run.title.startswith("Run once") and dh.fake.facts(1).activity != "idle"
-    assert dh.fake.facts(2).activity == "idle"
+    # the plan is for position 1, as configured when Run once was pressed; Setup has changed since, so it
+    # can't start as shown (H-RUN-6)
+    assert dh.run.planShown and dh.run.facts.get(0) == {"label": "Position", "value": "1"}
+    assert not dh.run.canStart
+    assert dh.run.startWhy == "The configuration changed since this plan was made: run it again from Tests"
+    dh.run.start()
+    assert dh.fake.facts(1).activity == "idle" and dh.fake.facts(2).activity == "idle"
 
 
 def test_the_condition_shown_is_the_open_sessions_not_setups(dh):
@@ -342,6 +351,7 @@ def test_quitting_during_a_run_cancels_it_then_closes(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
+    dh.run.start()
     quits = quit_now(dh)
     dh.shell.requestQuit()
     dh.shell.confirm()
@@ -375,6 +385,7 @@ def test_an_interrupted_run_says_why_and_counts_the_interrupted_step(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
+    dh.run.start()
     dh.advance(100)
     dh.fake.set_fault(1, "runner_crashed")
     assert dh.run.outcomeText == "Interrupted: runner_crashed"

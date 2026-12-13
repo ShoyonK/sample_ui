@@ -2,7 +2,9 @@
 
 Run Test runs the current instance in the open session; Run once runs it with the Setup configuration in a
 session of its own (set-up, run, cleanup). Either way the edited XML is saved first ("Changes are saved
-automatically before execution"); a file with problems isn't run.
+automatically before execution"); a file with problems isn't run. The station then resolves it into a plan,
+which the Run page shows for the user to start (H-RUN-5). Editing the instance, or the configuration of a
+one-shot plan, after that means it has to be resolved again (H-RUN-6).
 
 Saving and resolving are station calls: if no answer comes within ANSWER_TIMEOUT_MS (the link dropped and no
 error reached us), the attempt is given up, so Run Test doesn't stay disabled for good. A late answer to a
@@ -17,7 +19,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
-from debug_harness.domains.run.service import Activity, RunService
+from debug_harness.domains.run.service import Activity, Proposal, RunService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.gateway.port import TestsPort, WorkspacePort
 from debug_harness.models.config import HarnessConfig
@@ -153,13 +155,13 @@ class TestsService:
         if current is None or not self.conflict or self.busy:
             return
         self.saved_sha, self.conflict = self.disk_sha, False
-        self._save_then(lambda _: self._status.set(f"Saved {current.name}"))
+        self._save_then(lambda _inst, _text: self._status.set(f"Saved {current.name}"))
 
     # ---- running -------------------------------------------------------------------------------------------
 
     def run_test(self) -> None:
         """Run Test: the current instance, in the open session."""
-        self._save_then(lambda inst: self._resolve_then_run(inst, None))
+        self._save_then(lambda inst, text: self._resolve_then_propose(inst, text, None))
 
     def run_once(self) -> None:
         """Run once: the current instance with the Setup configuration, in a session of its own."""
@@ -167,10 +169,10 @@ class TestsService:
         if config is None:
             self._status.set("Fix the configuration on Setup first")
             return
-        self._save_then(lambda inst: self._resolve_then_run(inst, config))
+        self._save_then(lambda inst, text: self._resolve_then_propose(inst, text, config))
 
-    def _save_then(self, then: Callable[[InstanceSummary], None]) -> None:
-        """Saves the edited text, then runs `then` with the instance the user asked to run. The station answers
+    def _save_then(self, then: Callable[[InstanceSummary, str], None]) -> None:
+        """Saves the edited text, then runs `then` with the instance the user asked to run and the text saved. The station answers
         later, and the user may choose another instance meanwhile: everything below uses the instance captured
         here, and the editor's state changes only if it still shows that instance."""
         current = self.current
@@ -186,7 +188,7 @@ class TestsService:
                 self._stop(f"{current.name} has problems: fix them first")
                 return
             self._end_attempt()
-            then(current)
+            then(current, self.text)
             return
         text = self.text
 
@@ -202,7 +204,7 @@ class TestsService:
                 return
             self._end_attempt()
             self.changed.emit()
-            then(current)
+            then(current, text)
 
         def failed(error: ApiError) -> None:
             if attempt != self._attempt:
@@ -222,8 +224,9 @@ class TestsService:
 
         self._workspace.save_instance(current.name, text, self.saved_sha).then(saved, failed)
 
-    def _resolve_then_run(self, current: InstanceSummary, config: Optional[HarnessConfig]) -> None:
-        """No config: a plan for the open session. A config: a one-shot plan."""
+    def _resolve_then_propose(self, current: InstanceSummary, text: str, config: Optional[HarnessConfig]) -> None:
+        """No config: a plan for the open session. A config: a one-shot plan. `text` is the instance as saved:
+        the plan holds that content, so editing it afterwards makes the plan stale."""
         kind = "run" if config is None else "run_once"
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
         position = self._state.position if config is None else config.position
@@ -236,18 +239,27 @@ class TestsService:
         def resolved(plan: Plan) -> None:
             if attempt != self._attempt:
                 return
-            if not plan.runnable:
-                errors = [i.message for i in plan.issues if i.severity == "error"]
-                self._stop("Can't run: " + "; ".join(errors))
-                return
             self._end_attempt()
             title = f"Run of {current.test_class}" if kind == "run" else f"Run once of {current.test_class}"
             start = self._tests.run if kind == "run" else self._tests.run_once
-            self._runs.start(Activity(kind, title, plan), lambda: start(plan.plan_id))
+            self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id),
+                                        lambda: self._stale(current, text, config)))
+            self._status.set(f"{title}: check the plan, then start it" if plan.runnable
+                             else f"{title} can't start: the plan has problems")
             self.changed.emit()
 
         self._tests.resolve([current.name], position, config).then(
             resolved, lambda e: self._stop(f"Can't run: {e.message}", attempt))
+
+    def _stale(self, instance: InstanceSummary, text: str, config: Optional[HarnessConfig]) -> str:
+        """Why a plan made from `instance` as `text` (and `config`, for a one-shot plan) no longer matches what
+        the user has, or "" when it still does."""
+        now = self.text if self.current is instance else self._drafts.get(instance.name, (text, ""))[0]
+        if now != text:
+            return f"{instance.name} changed since this plan was made: run it again from Tests"
+        if config is not None and self._config.config != config:
+            return "The configuration changed since this plan was made: run it again from Tests"
+        return ""
 
     def stop(self) -> None:
         """Shutting down: no answer is waited for any more."""

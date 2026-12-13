@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import BenchKit.Theme 1.0
 
 RunPageForm {
     readonly property var vm: app.run
@@ -17,6 +18,24 @@ RunPageForm {
     abortButton.enabled: vm.canAbort
     abortButton.tip: vm.canAbort ? "Stops after the current measurement; the rest are cancelled" : vm.abortWhy
     abortButton.onClicked: vm.abort()
+    startButton.visible: vm.planShown
+    startButton.enabled: vm.canStart
+    startButton.tip: vm.canStart ? "Runs this plan exactly as shown" : vm.startWhy
+    startButton.onClicked: vm.start()
+    discardButton.visible: vm.planShown
+    discardButton.tip: "Drops this plan without running it"
+    discardButton.onClicked: vm.discard()
+    startWhyLabel.text: vm.startWhy
+    startWhyLabel.visible: vm.planShown && !vm.canStart && vm.startWhy !== ""
     stepsView.model: vm.steps
+    sideTitle.text: vm.planShown ? "Plan" : "Set-up and cleanup"
+    phasesView.visible: !vm.planShown
     phasesView.model: vm.phases
+    planColumn.visible: vm.planShown
+    factsRepeater.model: vm.facts
+    issuesView.model: vm.issues
+    issuesView.visible: vm.planShown && issuesView.count > 0
+    issuesTitle.visible: issuesView.visible
+    // the plan's file paths need more room than the set-up lines
+    sideWidth: vm.planShown ? Math.max(360, Theme.px(420)) : Math.max(300, Theme.px(320))
 }

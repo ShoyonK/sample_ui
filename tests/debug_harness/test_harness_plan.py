@@ -1,0 +1,92 @@
+"""The plan is shown before a run (H-RUN-5) and runs exactly as shown (H-RUN-6): Run Test and Run once resolve the
+instance into a plan, the Run page shows it, and nothing touches the hardware until the user presses Start."""
+
+from __future__ import annotations
+
+from dh_support import PMON, RUN_MS, SESSION_OPEN_MS
+
+
+def facts(dh) -> dict:
+    return {row["label"]: row["value"] for row in dh.run.facts.items}
+
+
+def test_run_test_shows_the_plan_and_runs_nothing_until_start(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    assert dh.shell.page == "run" and dh.run.planShown
+    assert dh.run.title == "Run of GpPmonTest" and dh.run.outcomeText == "Not started"
+    assert dh.run.outcomeLevel == "info" and dh.run.summaryText == "1 step"
+    assert [(s["instance"], s["statusText"]) for s in dh.run.steps.items] == [(PMON, "Planned")]
+    assert dh.fake.facts(1).activity == "idle" and dh.shell.stateText == "Initialized"
+    assert dh.run.canStart and not dh.run.running
+    dh.run.start()
+    assert not dh.run.planShown and dh.shell.stateText == "Running"
+    dh.advance(RUN_MS)
+    assert dh.run.outcomeText == "Passed"
+
+
+def test_the_plan_says_where_at_what_condition_and_what_is_simulated(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    shown = facts(dh)
+    assert shown["Position"] == "1"
+    assert shown["DUT config"].startswith("Station default (") and shown["Station config"].startswith("Station default (")
+    assert shown["Temperature"] == "25 °C, simulated chamber: no physical temperature change"
+    assert shown["Rails"].endswith(" · recorded only, not applied to the supplies")
+    assert shown["DUT"] == "Real" and shown["Order"] == "As listed" and shown["Stops"] == "At the first failure"
+
+
+def test_discard_drops_the_plan_without_running_it(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    dh.run.discard()
+    assert not dh.run.planShown and dh.run.title == "Opening the session"
+    dh.advance(RUN_MS)
+    assert dh.fake.facts(1).activity == "idle"
+
+
+def test_an_edit_after_the_plan_was_made_means_resolving_again(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    original = dh.tests.text
+    dh.tests.runTest()
+    dh.tests.editText(original.replace('value="20"', 'value="21"'))
+    assert not dh.run.canStart
+    assert dh.run.startWhy == f"{PMON} changed since this plan was made: run it again from Tests"
+    dh.run.start()                       # refused: what would run isn't what the editor shows
+    assert dh.fake.facts(1).activity == "idle"
+    dh.tests.editText(original)          # back to what the plan holds
+    assert dh.run.canStart
+
+
+def test_a_one_shot_plan_goes_stale_when_setup_changes(dh):
+    dh.configure()
+    dh.choose(PMON)
+    dh.tests.runOnce()
+    assert dh.run.title == "Run once of GpPmonTest" and dh.run.canStart
+    dh.setup.setText("output_dir", r"C:\temp\other")
+    assert not dh.run.canStart
+    assert dh.run.startWhy == "The configuration changed since this plan was made: run it again from Tests"
+
+
+def test_a_plan_with_problems_shows_them_and_cannot_start(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    # someone breaks the file after the harness read it: the station's check at resolve finds it
+    dh.fake.edit_on_disk(PMON, dh.tests.text.replace('value="20"', 'value="x"'))
+    dh.tests.runTest()
+    assert dh.run.planShown and dh.run.outcomeText == "Has problems" and dh.run.outcomeLevel == "danger"
+    assert dh.run.issues.count >= 1 and dh.run.issues.get(0)["severity"] == "error"
+    assert not dh.run.canStart and dh.run.startWhy == "Fix the problems below, then run it again from Tests"
+
+
+def test_a_session_plan_cannot_start_once_the_session_is_closed(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    dh.shell.closeSession()
+    dh.advance(SESSION_OPEN_MS)
+    assert dh.run.planShown and not dh.run.canStart and dh.run.startWhy == "Needs an open session"

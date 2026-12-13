@@ -23,10 +23,11 @@ from debug_harness.models.station import (ABORTING, EXECUTING, IDLE, OPEN, Activ
 from debug_harness.models.tests import (CANCELLED, FAILED, INTERRUPTED, PASSED, RUN_CANCELLED, RUN_INTERRUPTED,
                                         SUCCEEDED, UNCHANGED_FILE,
                                         COMPLETED_WITH_FAILURES, CleanupStep, Condition, Failure, InstanceFile, Issue,
-                                        Plan,
+                                        Plan, RailValue,
                                         RunResult, Step, StepResult, Workspace)
 from station_protocol.errors import ApiError, ErrorCode
 
+STATION = "LAB-FAKE-01"
 SETUP_MS = 150           # each set-up and cleanup step
 STEP_MS = 1000           # each test step
 CHAMBER_MS = 800         # a real chamber reaching a new temperature
@@ -125,7 +126,7 @@ class FakeHarnessGateway:
     # ---- system ------------------------------------------------------------------------------------------
 
     def hello(self) -> Call[StationInfo]:
-        return Call.succeeded(StationInfo("LAB-FAKE-01", "2.4.1", 3))
+        return Call.succeeded(StationInfo(STATION, "2.4.1", 3))
 
     def status(self) -> Call[Tuple[PositionFacts, ...]]:
         return Call.succeeded(tuple(self._facts.values()))
@@ -170,8 +171,12 @@ class FakeHarnessGateway:
             return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, f"unknown DUT kind {dut_kind}"))
         if dut_config and not dut_config.lower().endswith(".json"):
             return Call.failed(ApiError(ErrorCode.NOT_FOUND, f"no DUT config {dut_config}"))
-        source = dut_config or f"Station default (LAB-FAKE-01_DUTConfiguration_{dut_kind.upper()}.json)"
+        source = dut_config or self._default_dut_config(dut_kind)
         return Call.succeeded(DutLayout(source, LAYOUTS[dut_kind]))
+
+    @staticmethod
+    def _default_dut_config(dut_kind: str) -> str:
+        return f"Station default ({STATION}_DUTConfiguration_{dut_kind.upper()}.json)"
 
     def check(self, config: HarnessConfig) -> Call[Tuple[Issue, ...]]:
         return Call.succeeded(tuple(self._check(config)))
@@ -253,10 +258,13 @@ class FakeHarnessGateway:
         steps = tuple(Step(f"s{i + 1}", i + 1, name, self._summaries[name].test_class if name in self._summaries
                            else "") for i, name in enumerate(instances))
         chamber = config.chamber
+        rails = tuple(RailValue(r.name, r.voltage_v, r.current_limit_a) for r in config.rails if r.enabled)
         plan = Plan(f"plan-{next(self._ids)}", kind, position,
                     Condition(chamber.temperature_c, 0.0 if chamber.simulated else chamber.soak_min * 60,
-                              chamber.simulated),
-                    steps, stop_on_failure=True, rails_applied=False, simulated_dut=False, issues=tuple(issues))
+                              chamber.simulated, rails),
+                    steps, stop_on_failure=True, rails_applied=False, simulated_dut=False, issues=tuple(issues),
+                    dut_config=config.dut_config or self._default_dut_config(config.dut_kind),
+                    station_config=f"Station default ({STATION}_StationConfiguration.json)")
         self._plans[plan.plan_id] = plan
         self._plan_configs[plan.plan_id] = config
         if kind == "session":

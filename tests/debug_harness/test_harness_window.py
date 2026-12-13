@@ -85,7 +85,11 @@ def test_open_a_session_run_an_instance_and_see_it_pass(window):
     window.wait_for(lambda: window.text("instanceName") == PMON)
     assert window.enabled("runTestButton")
     window.click("runTestButton")
-    assert window.h.shell.page == "run" and window.text("statePill") == "Running"
+    # the plan first: nothing runs until Start (H-RUN-5)
+    assert window.h.shell.page == "run" and window.text("runOutcome") == "Not started"
+    assert window.visible("planFacts") and window.text("statePill") == "Initialized"
+    window.click("startButton")
+    assert window.text("statePill") == "Running" and not window.visible("startButton")
     window.advance(RUN_MS)
     assert window.text("runOutcome") == "Passed" and window.text("stepStatus_s1") == "Passed"
     assert window.text("statePill") == "Initialized"
@@ -97,6 +101,7 @@ def test_a_failing_run_shows_the_failure_on_its_step(window):
     window.h.choose(SWEEP)
     window.navigate("tests")
     window.click("runTestButton")
+    window.click("startButton")
     window.advance(RUN_MS)
     assert window.text("runOutcome") == "Finished with failures"
     assert window.text("stepStatus_s1") == "Failed"
@@ -107,6 +112,7 @@ def test_cancel_from_the_run_page(window):
     window.h.open_session()
     window.h.choose(PMON)
     window.h.tests.runTest()
+    window.h.run.start()
     window.navigate("run")
     window.click("abortButton")
     assert window.text("statePill") == "Cancelling"

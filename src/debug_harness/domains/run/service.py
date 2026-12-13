@@ -4,6 +4,10 @@ Opening or closing a session, a run in the session, and a one-shot run are all a
 cleanup lines, and runs also have a plan whose steps move from pending to passed, failed or cancelled. The Run
 page and the status bar show this; nothing else keeps it.
 
+A run is shown before it starts (H-RUN-5): whoever resolved the plan proposes it, the Run page shows it, and the
+user starts it from there or discards it. What runs is exactly what was shown (H-RUN-6): the proposer says when
+the plan no longer matches what the user has (an edit, another configuration), and such a plan can't be started.
+
 One activity at a time (H-RUN-8): start() refuses while the last one hasn't ended, so a double click never sends
 the same action twice. Cancel asked before the start call has answered is sent as soon as the activity id
 arrives; an abort refused because the activity has just ended changes nothing.
@@ -66,14 +70,47 @@ class Activity:
         return f"Failed: {self.error}" if self.error else "Failed"
 
 
+@dataclass
+class Proposal:
+    """A resolved plan waiting for the user's Start."""
+    activity: Activity                    # what Start shows, its plan included
+    call: Callable[[], Call[str]]         # sends the start call
+    stale: Callable[[], str]              # why the plan no longer matches what the user has, or ""
+
+
 class RunService:
     def __init__(self, port: TestsPort, router: ActivityRouter, status: StatusLine) -> None:
         self.changed = Event()
         self.started = Event()           # an activity was accepted: the window shows the Run page
+        self.proposed = Event()          # a plan waits to be started: the window shows the Run page
         self._port = port
         self._router = router
         self._status = status
         self.current: Optional[Activity] = None
+        self.proposal: Optional[Proposal] = None
+
+    def propose(self, proposal: Proposal) -> None:
+        """Shows a resolved plan for the user to start or discard; it replaces any plan shown before."""
+        self.proposal = proposal
+        self.changed.emit()
+        self.proposed.emit()
+
+    def start_proposal(self) -> None:
+        proposal = self.proposal
+        if proposal is None or proposal.activity.plan is None or not proposal.activity.plan.runnable:
+            return
+        why = proposal.stale()
+        if why:
+            self._status.set(why)
+            return
+        if self.start(proposal.activity, proposal.call):
+            self.proposal = None
+            self.changed.emit()
+
+    def discard(self) -> None:
+        if self.proposal is not None:
+            self.proposal = None
+            self.changed.emit()
 
     @property
     def active(self) -> bool:

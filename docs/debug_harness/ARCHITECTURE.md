@@ -16,6 +16,9 @@ uv run debug-harness --scenario fault     # position 1 starts with a fault (try 
 uv run pytest tests/debug_harness
 ```
 
+The screens' forms open in Qt Design Studio through `designstudio/DebugHarness.qmlproject` (H-UI-7). Edit the
+`*Form.ui.qml` files there; the `.qml` wrappers bind them to the ViewModels.
+
 `--home PATH` chooses where the harness keeps its files (default `~/.debug_harness`: preferences, the configuration
 draft, and named profiles under `profiles/`). `--backend fake` is the only backend until protocol 3 exists.
 
@@ -66,10 +69,15 @@ app/          composition root: builds everything and wires it (container.py), t
 | `domains/shell/` | connection to the station, the session (open, close, recover, wind-down on quit), the window's state, and `ShellViewModel` (exposed to QML as `app`) |
 | `domains/setup/` | the configuration draft and profiles (Setup page) |
 | `domains/tests/` | the instance tree, the selected instance's XML and its edits, saving with the SHA-256 check, Run Test / Run once (Tests page) |
-| `domains/run/` | the activity in progress: set-up, steps, cleanup, abort, the outcome (Run page) |
+| `domains/run/` | the plan waiting for Start, then the activity in progress: set-up, steps, cleanup, abort, the outcome (Run page) |
 | `domains/console/` | the docked console's bounded lines |
 
 ## Rules worth knowing
+
+- **The plan is shown before it runs.** Run Test and Run once save the instance and resolve it; the Run page shows
+  the plan (position, config files, condition, rails, what's simulated, the steps, any problems) and nothing
+  touches hardware until Start (H-RUN-5). A plan whose instance was edited since, or a one-shot plan whose
+  configuration changed since, can't be started: what runs is what was shown (H-RUN-6).
 
 - **One activity at a time.** `RunService` refuses to start a second hardware activity while one is going
   (H-RUN-8); the station refuses it too. Abort is queued until the activity's id arrives.
@@ -89,8 +97,10 @@ real one). The `dh` fixture builds the real container on the fake, a `ManualSche
 | File | Checks |
 |---|---|
 | `test_harness_architecture.py` | the layering, the kit's boundary, no hardware libraries, form rules for Design Studio |
+| `test_harness_designstudio.py` | `designstudio/DebugHarness.qmlproject` points at what exists, and every form loads on its own |
 | `test_harness_fake_gateway.py` | the fake behaves as HARNESS_API.md says |
 | `test_harness_config_form.py`, `test_harness_states.py`, `test_harness_tree.py` | the pure logic |
+| `test_harness_plan.py` | the plan before a run: shown, started, discarded, gone stale |
 | `test_harness_viewmodels.py`, `test_harness_safety.py`, `test_harness_restart.py`, `test_harness_router_and_files.py` | user behaviour through the ViewModels: sessions, runs, aborts, edits, profiles, quitting, restarts |
 | `test_harness_window.py` | the real QML window, where any QML warning fails the test |
 

@@ -40,10 +40,18 @@ class Workspace:
 
 
 @dataclass(frozen=True)
+class RailValue:
+    name: str
+    voltage_v: float
+    current_limit_a: float
+
+
+@dataclass(frozen=True)
 class Condition:
     temperature_c: float
     soak_s: float
-    simulated: bool
+    simulated: bool              # the chamber is simulated: no physical temperature change
+    rails: Tuple[RailValue, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -52,6 +60,7 @@ class Step:
     ordinal: int
     instance: str
     test_class: str
+    substituted_by: str = ""     # the instance the simulation policy runs instead, or ""
 
 
 @dataclass(frozen=True)
@@ -62,9 +71,12 @@ class Plan:
     condition: Condition
     steps: Tuple[Step, ...]
     stop_on_failure: bool
-    rails_applied: bool
+    rails_applied: bool          # the condition's rails go to the supplies, or are only recorded (A-5)
     simulated_dut: bool
     issues: Tuple[Issue, ...] = ()
+    dut_config: str = ""         # the config files the station resolved ("" asked = its default), for display
+    station_config: str = ""
+    order: str = "minimize_nothing"
 
     @property
     def runnable(self) -> bool:

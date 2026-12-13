@@ -1,9 +1,10 @@
-"""RunViewModel: the Run page (H-RUN-5..10): what's running, its set-up and cleanup, each step's status, the
-failure of a failed step, and Cancel."""
+"""RunViewModel: the Run page (H-RUN-5..10). Before a run: the plan the station resolved, what it will do and any
+problems, with Start and Discard. Then: what's running, its set-up and cleanup, each step's status, the failure of
+a failed step, and Cancel."""
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
@@ -13,12 +14,16 @@ from debug_harness.core import states
 from debug_harness.domains.run.service import PENDING, RUNNING, Activity, RunService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.shell.situation import situation
+from debug_harness.domains.tests.service import TestsService
 from debug_harness.models.tests import (CANCELLED, COMPLETED_WITH_FAILURES, ERROR, FAILED, INTERRUPTED, PASSED,
-                                        RUN_CANCELLED, RUN_FAILED, RUN_INTERRUPTED, SKIPPED, SUCCEEDED)
+                                        RUN_CANCELLED, RUN_FAILED, RUN_INTERRUPTED, SKIPPED, SUCCEEDED, Plan)
 from debug_harness.state.station import StationState
 
 STEP_ROLES = ["stepId", "ordinal", "instance", "testClass", "status", "statusText", "tone", "duration", "failure"]
 PHASE_ROLES = ["kind", "message"]
+FACT_ROLES = ["label", "value"]
+ISSUE_ROLES = ["severity", "message", "path"]
+ORDER_TEXT = {"minimize_nothing": "As listed"}
 STATUS_TEXT = {PENDING: "Pending", RUNNING: "Running", PASSED: "Passed", FAILED: "Failed", ERROR: "Error",
                SKIPPED: "Skipped", CANCELLED: "Cancelled", INTERRUPTED: "Interrupted"}
 STATUS_TONE = {PENDING: "mute", RUNNING: "info", PASSED: "ok", FAILED: "danger", ERROR: "danger",
@@ -47,10 +52,29 @@ def run_summary(a: Activity, statuses: List[str]) -> str:
     return " · ".join(parts)
 
 
+def plan_facts(plan: Plan) -> List[Dict[str, str]]:
+    """What the plan will do, as label and value rows (H-RUN-5)."""
+    c = plan.condition
+    temperature = (f"{c.temperature_c:g} °C, simulated chamber: no physical temperature change" if c.simulated
+                   else f"{c.temperature_c:g} °C, soak {c.soak_s / 60:g} min")
+    rails = ", ".join(f"{r.name} {r.voltage_v:g} V ({r.current_limit_a:g} A limit)" for r in c.rails) or "None"
+    rails += (" · applied to the supplies" if plan.rails_applied
+              else " · recorded only, not applied to the supplies")
+    rows = [("Position", str(plan.position)),
+            ("DUT config", plan.dut_config),
+            ("Station config", plan.station_config),
+            ("Temperature", temperature),
+            ("Rails", rails),
+            ("DUT", "Simulated" if plan.simulated_dut else "Real"),
+            ("Order", ORDER_TEXT.get(plan.order, plan.order.replace("_", " ").capitalize())),
+            ("Stops", "At the first failure" if plan.stop_on_failure else "Runs every step")]
+    return [{"label": label, "value": value} for label, value in rows if value]
+
+
 class RunViewModel(BaseViewModel):
     changed = pyqtSignal()
 
-    def __init__(self, runs: RunService, config: ConfigService, state: StationState,
+    def __init__(self, runs: RunService, config: ConfigService, state: StationState, tests: TestsService,
                  parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._runs = runs
@@ -58,6 +82,11 @@ class RunViewModel(BaseViewModel):
         self._state = state
         self._steps = DictListModel(STEP_ROLES, self)
         self._phases = DictListModel(PHASE_ROLES, self)
+        self._facts = DictListModel(FACT_ROLES, self)
+        self._issues = DictListModel(ISSUE_ROLES, self)
+        self._plan_shown = False
+        self._can_start = False
+        self._start_why = ""
         self._has_activity = False
         self._title = ""
         self._outcome_text = ""
@@ -68,7 +97,7 @@ class RunViewModel(BaseViewModel):
         self._log_path = ""
         self._can_abort = False
         self._abort_why = ""
-        for source in (runs.changed, state.changed, config.changed):
+        for source in (runs.changed, state.changed, config.changed, tests.changed):
             source.connect(self._refresh)
         self._refresh()
 
@@ -82,6 +111,17 @@ class RunViewModel(BaseViewModel):
     logPath = qprop(str, "_log_path", changed)
     canAbort = qprop(bool, "_can_abort", changed)
     abortWhy = qprop(str, "_abort_why", changed)
+    planShown = qprop(bool, "_plan_shown", changed)
+    canStart = qprop(bool, "_can_start", changed)
+    startWhy = qprop(str, "_start_why", changed)
+
+    @pyqtProperty(QObject, constant=True)
+    def facts(self) -> QObject:
+        return self._facts
+
+    @pyqtProperty(QObject, constant=True)
+    def issues(self) -> QObject:
+        return self._issues
 
     @pyqtProperty(QObject, constant=True)
     def steps(self) -> QObject:
@@ -92,6 +132,13 @@ class RunViewModel(BaseViewModel):
         return self._phases
 
     def _refresh(self) -> None:
+        proposal = self._runs.proposal
+        if proposal is not None and not self._runs.active and proposal.activity.plan is not None:
+            self._show_plan(proposal.activity, proposal.activity.plan, proposal.stale())
+            return
+        self._facts.set_items([])
+        self._issues.set_items([])
+        self._update(plan_shown=False, can_start=False, start_why="")
         a = self._runs.current
         abort = states.can_abort(situation(self._state, self._config))
         if a is None:
@@ -130,6 +177,41 @@ class RunViewModel(BaseViewModel):
                      log_path=a.result.log_path if a.result else "",
                      can_abort=abort.ok and own_run and not a.abort_requested,
                      abort_why="Cancelling…" if a.abort_requested else abort.why_not)
+
+    def _show_plan(self, a: Activity, plan: Plan, stale: str) -> None:
+        self._steps.set_items([{"stepId": s.step_id, "ordinal": s.ordinal, "instance": s.instance,
+                                "testClass": s.test_class, "status": PENDING, "statusText": "Planned",
+                                "tone": "mute", "duration": "",
+                                "failure": f"Simulated: runs {s.substituted_by} instead" if s.substituted_by else ""}
+                               for s in plan.steps])
+        self._phases.set_items([])
+        self._facts.set_items(plan_facts(plan))
+        order = {"error": 0, "warning": 1, "info": 2}
+        self._issues.set_items([{"severity": i.severity, "message": i.message, "path": i.path}
+                                for i in sorted(plan.issues, key=lambda i: order.get(i.severity, 3))])
+        s = situation(self._state, self._config)
+        allowed = states.can_run_in_session(s) if a.kind == "run" else states.can_run_once(s)
+        if not plan.runnable:
+            why = "Fix the problems below, then run it again from Tests"
+        elif stale:
+            why = stale
+        else:
+            why = allowed.why_not
+        count = len(plan.steps)
+        summary = f"{count} step" + ("" if count == 1 else "s")
+        self._update(plan_shown=True, has_activity=True, title=a.title,
+                     outcome_text="Not started" if plan.runnable else "Has problems",
+                     outcome_level="info" if plan.runnable else "danger", running=False,
+                     condition_text="", summary_text=summary, log_path="", can_abort=False, abort_why="",
+                     can_start=plan.runnable and not stale and allowed.ok, start_why=why)
+
+    @pyqtSlot()
+    def start(self) -> None:
+        self._runs.start_proposal()
+
+    @pyqtSlot()
+    def discard(self) -> None:
+        self._runs.discard()
 
     @pyqtSlot()
     def abort(self) -> None:

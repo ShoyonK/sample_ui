@@ -4,8 +4,9 @@ import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
 
-// The Run page (H-RUN-5..10): what's running at which condition, its set-up and cleanup, each step's status
-// with the failure of a failed one, and Cancel.
+// The Run page (H-RUN-5..10). Before a run: the plan, what it will do and its problems, with Start and Discard.
+// Then: what's running at which condition, its set-up and cleanup, each step's status with the failure of a
+// failed one, and Cancel.
 Item {
     id: root
 
@@ -17,8 +18,17 @@ Item {
     property alias summaryLabel: summaryLabel
     property alias logLabel: logLabel
     property alias abortButton: abortButton
+    property alias startButton: startButton
+    property alias discardButton: discardButton
+    property alias startWhyLabel: startWhyLabel
     property alias stepsView: stepsView
     property alias phasesView: phasesView
+    property alias sideTitle: sideTitle
+    property alias planColumn: planColumn
+    property alias factsRepeater: factsRepeater
+    property alias issuesView: issuesView
+    property alias issuesTitle: issuesTitle
+    property real sideWidth: Math.max(300, Theme.px(320))
 
     EmptyState {
         id: emptyState
@@ -68,6 +78,19 @@ Item {
                         Layout.fillWidth: true
                     }
                     AppButton {
+                        id: discardButton
+                        objectName: "discardButton"
+                        text: "Discard"
+                        iconName: "close"
+                    }
+                    AppButton {
+                        id: startButton
+                        objectName: "startButton"
+                        text: "Start"
+                        iconName: "play"
+                        variant: "run"
+                    }
+                    AppButton {
                         id: abortButton
                         objectName: "abortButton"
                         text: "Cancel run"
@@ -98,6 +121,14 @@ Item {
                         Layout.fillWidth: true
                     }
                     Text {
+                        id: startWhyLabel
+                        objectName: "startWhy"
+                        text: "Open a session first"
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontSm
+                        color: Theme.textMuted
+                    }
+                    Text {
                         id: logLabel
                         objectName: "runLog"
                         text: "C:\\bench\\runs\\act-7.log"
@@ -123,6 +154,27 @@ Item {
                     anchors.margins: Theme.s3
                     spacing: Theme.s2
                     Text {
+                        id: issuesTitle
+                        text: "Problems"
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontHeading
+                        font.weight: Font.DemiBold
+                        color: Theme.textPrimary
+                    }
+                    ListView {
+                        id: issuesView
+                        objectName: "planIssues"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(contentHeight, Theme.px(160))
+                        clip: true
+                        spacing: Theme.s1
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: AppScrollBar { }
+                        delegate: PlanIssue {
+                            width: issuesView.width
+                        }
+                    }
+                    Text {
                         text: "Steps"
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontHeading
@@ -147,18 +199,42 @@ Item {
 
             Card {
                 Layout.fillHeight: true
-                Layout.preferredWidth: Math.max(300, Theme.px(320))
+                Layout.preferredWidth: root.sideWidth
 
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: Theme.s3
                     spacing: Theme.s2
                     Text {
+                        id: sideTitle
                         text: "Set-up and cleanup"
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontHeading
                         font.weight: Font.DemiBold
                         color: Theme.textPrimary
+                    }
+                    Flickable {
+                        id: planColumn
+                        objectName: "planFacts"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentHeight: factsColumn.height
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: AppScrollBar { }
+
+                        ColumnLayout {
+                            id: factsColumn
+                            width: planColumn.width
+                            spacing: Theme.s2
+                            Repeater {
+                                id: factsRepeater
+                                model: 0
+                                delegate: PlanFact {
+                                    Layout.fillWidth: true
+                                }
+                            }
+                        }
                     }
                     ListView {
                         id: phasesView

@@ -48,7 +48,7 @@ class ServiceContainer:
         self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, {
             "setup": SetupViewModel(self.config, self.state),
             "tests": TestsViewModel(self.tests, self.config, self.state),
-            "run": RunViewModel(self.runs, self.config, self.state),
+            "run": RunViewModel(self.runs, self.config, self.state, self.tests),
             "console": ConsoleViewModel(self.console_log),
         })
 
@@ -57,6 +57,7 @@ class ServiceContainer:
         self.connection.connected.connect(self.config.start)
         self.connection.connected.connect(self.tests.load)
         self.runs.started.connect(lambda: self.shell.navigate("run"))
+        self.runs.proposed.connect(lambda: self.shell.navigate("run"))
 
     def start(self) -> None:
         self.connection.start()

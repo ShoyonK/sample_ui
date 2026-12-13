@@ -143,7 +143,7 @@ src/sibench_ui/
 
 ### Design Studio
 
-Open `designstudio/SiBench.qmlproject`. Each screen is split into two files:
+Open `designstudio/SiBench.qmlproject` (the Debug Harness has `designstudio/DebugHarness.qmlproject`). Each screen is split into two files:
 
 - `XxxForm.ui.qml`: layout only. Edit these in Design Studio.
 - `Xxx.qml`: binds the form to its ViewModel. Edit these in code.
