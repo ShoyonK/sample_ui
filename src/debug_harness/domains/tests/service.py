@@ -62,6 +62,8 @@ class TestsService:
         self.disk_sha = ""             # the file's SHA-256 on disk, when there's a conflict
         self._drafts: Dict[str, Tuple[str, str]] = {}    # unsaved edits of other instances: name -> (text, base SHA)
         self.busy = False              # saving or resolving before a run
+        self.missing = ""              # a remembered instance the workspace no longer has (H-CFG-6)
+        config.instance_loaded.connect(self._select_remembered)
 
     @property
     def edited(self) -> bool:
@@ -75,6 +77,8 @@ class TestsService:
             self.loading, self.root, self.workspace_issues = False, workspace.root, workspace.issues
             self.instances = sorted(workspace.instances, key=lambda i: (i.suite, i.group, i.test_class, i.name))
             self.changed.emit()     # the Tests page shows the root and the instances: no status message
+            if self.current is None and self._config.last_instance:
+                self._select_remembered(self._config.last_instance)
 
         def failed(error: ApiError) -> None:
             self.loading = False
@@ -89,10 +93,22 @@ class TestsService:
         found = next((i for i in self.instances if i.name == name), None)
         if found is None or found == self.current:
             return
+        self.missing = ""
+        self._config.remember_instance(name)
         self._keep_edits()
         self.current, self.text, self.saved_text, self.saved_sha, self.issues = found, "", "", "", ()
         self.conflict = False
         self._read(found)
+
+    def _select_remembered(self, name: str) -> None:
+        """Shows the remembered instance if the workspace still has it; otherwise says it's missing, and shows
+        nothing as selected (H-CFG-6)."""
+        if any(i.name == name for i in self.instances):
+            self.select(name)
+        elif self.instances or not self.loading:
+            self.missing = name
+            self._status.set(f"The last instance, {name}, isn't in the workspace any more")
+            self.changed.emit()
 
     def reload(self) -> None:
         """The file as it is now, dropping this instance's edits (chosen after a conflict)."""

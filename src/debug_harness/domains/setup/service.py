@@ -40,6 +40,7 @@ class ConfigService:
     def __init__(self, port: SessionPort, files: HarnessFiles, state: StationState, status: StatusLine,
                  scheduler: Scheduler) -> None:
         self.changed = Event()
+        self.instance_loaded = Event()       # (name): a profile was loaded with this last instance (H-CFG-4)
         self._scheduler = scheduler
         self._pending_save: Optional[Handle] = None
         self._port = port
@@ -58,6 +59,7 @@ class ConfigService:
             self._draft = saved
         else:
             status.set(f"The saved configuration was set aside: {problem}")
+        self.last_instance = files.load_last_instance()    # the instance looked at last (H-CFG-6)
         self.result: FormResult = self._check()
         state.set_position(self._draft["position"])
 
@@ -120,7 +122,7 @@ class ConfigService:
         """Saves the draft under this name; returns a problem to show, or ""."""
         name = name.strip()
         try:
-            self._files.save_profile(name, self._draft)
+            self._files.save_profile(name, self._draft, self.last_instance)
         except (StoreError, OSError) as exc:
             return str(exc)
         self._status.set(f"Profile {name} saved")
@@ -128,7 +130,8 @@ class ConfigService:
 
     def load_profile(self, name: str) -> str:
         try:
-            draft, problem = read_draft(self._files.load_profile(name))
+            raw, instance = self._files.load_profile(name)
+            draft, problem = read_draft(raw)
         except StoreError as exc:
             return str(exc)
         if draft is None:
@@ -140,7 +143,16 @@ class ConfigService:
         self._changed()
         self._fetch_layout()
         self._status.set(f"Profile {name} loaded")
+        if instance:
+            self.remember_instance(instance)
+            self.instance_loaded.emit(instance)
         return ""
+
+    def remember_instance(self, name: str) -> None:
+        """The instance the user looked at last, saved with the draft (and into profiles saved from now)."""
+        if name != self.last_instance:
+            self.last_instance = name
+            self._schedule_save()
 
     # ---- plumbing ------------------------------------------------------------------------------------------
 
@@ -173,10 +185,13 @@ class ConfigService:
 
     def _changed(self) -> None:
         self.result = self._check()
+        self._schedule_save()
+        self.changed.emit()
+
+    def _schedule_save(self) -> None:
         if self._pending_save is not None:
             self._pending_save.cancel()
         self._pending_save = self._scheduler.later(SAVE_DELAY_MS, self.flush)
-        self.changed.emit()
 
     def flush(self) -> None:
         """Writes the draft file now if a change is waiting to be saved."""
@@ -185,6 +200,6 @@ class ConfigService:
         self._pending_save.cancel()
         self._pending_save = None
         try:
-            self._files.save_draft(self._draft)
+            self._files.save_draft(self._draft, self.last_instance)
         except OSError as exc:
             self._status.set(f"Couldn't save the configuration draft: {exc}")

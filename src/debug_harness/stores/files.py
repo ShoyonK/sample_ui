@@ -13,7 +13,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 SCHEMA_VERSION = 1
 # A profile name is a file name: letters, digits, spaces, dots, dashes and underscores, starting and ending with a
@@ -81,13 +81,20 @@ class HarnessFiles:
     def save_preferences(self, prefs: Dict[str, Any]) -> None:
         write_json(self.home / "preferences.json", prefs)
 
-    # the configuration draft, saved as the user edits (H-CFG-3), valid or not
+    # the configuration draft, saved as the user edits (H-CFG-3), valid or not, with the last instance looked at
+    # (H-CFG-6)
     def load_draft(self) -> Optional[Dict[str, Any]]:
         data = read_json(self.home / "draft.json")
         return data.get("draft") if data else None
 
-    def save_draft(self, draft: Dict[str, Any]) -> None:
-        write_json(self.home / "draft.json", {"draft": draft})
+    def load_last_instance(self) -> str:
+        try:
+            return _instance(read_json(self.home / "draft.json"))
+        except StoreError:
+            return ""
+
+    def save_draft(self, draft: Dict[str, Any], instance: str = "") -> None:
+        write_json(self.home / "draft.json", {"draft": draft, "selection": {"instance": instance}})
 
     # named profiles (H-CFG-4)
     def profile_names(self) -> List[str]:
@@ -96,20 +103,29 @@ class HarnessFiles:
         except OSError:
             return []
 
-    def save_profile(self, name: str, draft: Dict[str, Any]) -> None:
-        write_json(self._profile_path(name), {"draft": draft})
+    def save_profile(self, name: str, draft: Dict[str, Any], instance: str = "") -> None:
+        """A profile remembers the last instance with the configuration (H-CFG-4)."""
+        write_json(self._profile_path(name), {"draft": draft, "selection": {"instance": instance}})
 
-    def load_profile(self, name: str) -> Dict[str, Any]:
+    def load_profile(self, name: str) -> Tuple[Dict[str, Any], str]:
+        """The profile's draft and its last instance ("" when it has none)."""
         data = read_json(self._profile_path(name))
         if data is None or not isinstance(data.get("draft"), dict):
             raise StoreError(f"No profile named {name}")
-        return data["draft"]
+        return data["draft"], _instance(data)
 
     def _profile_path(self, name: str) -> Path:
         """The profile's file, always directly in the profiles folder: a name is never a path."""
         if not valid_name(name):
             raise StoreError(NAME_RULE)
         return self._profiles / f"{name}.json"
+
+
+def _instance(data: Optional[Dict[str, Any]]) -> str:
+    """The remembered instance in a draft or profile file; "" if there's none or it isn't text (a hand edit)."""
+    selection = data.get("selection") if data else None
+    instance = selection.get("instance") if isinstance(selection, dict) else None
+    return instance if isinstance(instance, str) else ""
 
 
 def valid_name(name: str) -> bool:

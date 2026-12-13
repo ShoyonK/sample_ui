@@ -7,6 +7,8 @@ TestsPageForm {
     collapseButton.onClicked: vm.collapseAll()
     treeView.model: vm.tree
     emptyState.visible: !vm.hasCurrent
+    emptyState.title: vm.missingNote !== "" ? "Instance not found" : "Choose an instance"
+    emptyState.body: vm.missingNote !== "" ? vm.missingNote : "Its XML opens here, ready to edit and run."
     detail.visible: vm.hasCurrent
     nameLabel.text: vm.currentName
     metaLabel.text: vm.currentMeta

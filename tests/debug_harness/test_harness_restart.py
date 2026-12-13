@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from debug_harness.domains.setup.service import SAVE_DELAY_MS
-from dh_support import DebugHarness
+from dh_support import PMON, SWEEP, DebugHarness
 
 
 def test_the_draft_survives_a_restart_even_when_invalid(qapp, tmp_path):
@@ -66,3 +66,55 @@ def test_a_change_still_waiting_is_written_on_shutdown(qapp, tmp_path):
     first.setup.setText("chamber.temperature_c", "-20")
     first.container.stop()
     assert DebugHarness(tmp_path).setup.values["chamber.temperature_c"] == "-20"
+
+
+def test_the_last_instance_comes_back_after_a_restart(qapp, tmp_path):
+    first = DebugHarness(tmp_path)
+    first.choose(PMON)
+    first.container.stop()
+    second = DebugHarness(tmp_path)
+    assert second.tests.currentName == PMON and second.tests.missingNote == ""
+
+
+def test_a_remembered_instance_that_is_gone_is_shown_as_missing_not_selected(qapp, tmp_path):
+    first = DebugHarness(tmp_path)
+    first.choose(PMON)
+    first.container.stop()
+    second = DebugHarness(tmp_path, start=False)
+    del second.fake._summaries[PMON]            # someone removed it from the workspace meanwhile
+    second.container.start()
+    second.advance(0)
+    assert not second.tests.hasCurrent and second.tests.currentName == ""
+    assert second.tests.missingNote == f"The last instance, {PMON}, isn't in the workspace any more. Choose another."
+    second.choose(SWEEP)
+    assert second.tests.missingNote == ""
+
+
+def test_a_profile_remembers_its_last_instance(qapp, tmp_path):
+    h = DebugHarness(tmp_path)
+    h.configure()
+    h.choose(PMON)
+    h.setup.openProfiles("save")
+    h.setup.saveProfile("pmon")
+    h.choose(SWEEP)
+    h.setup.openProfiles("load")
+    h.setup.loadProfile("pmon")
+    h.advance(0)
+    assert h.tests.currentName == PMON
+
+
+def test_a_profile_without_a_last_instance_leaves_the_selection_alone(qapp, tmp_path):
+    h = DebugHarness(tmp_path)
+    h.configure()
+    h.setup.openProfiles("save")
+    h.setup.saveProfile("plain")
+    h.choose(SWEEP)
+    h.setup.openProfiles("load")
+    h.setup.loadProfile("plain")
+    assert h.tests.currentName == SWEEP
+
+
+def test_a_hand_edited_last_instance_that_is_not_text_is_ignored(qapp, tmp_path):
+    (tmp_path / "draft.json").write_text(json.dumps({"schema": 1, "draft": {}, "selection": {"instance": 7}}))
+    h = DebugHarness(tmp_path)
+    assert not h.tests.hasCurrent and h.tests.missingNote == ""

@@ -45,6 +45,7 @@ class TestsViewModel(BaseViewModel):
         self._editable = False
         self._editor_note = ""
         self._conflict = False
+        self._missing_note = ""
         self._can_run_test = self._can_run_once = False
         self._run_test_why = self._run_once_why = ""
         for source in (tests.changed, config.changed, state.changed):
@@ -54,6 +55,7 @@ class TestsViewModel(BaseViewModel):
     root = qprop(str, "_root", changed)
     loading = qprop(bool, "_loading", changed)
     hasCurrent = qprop(bool, "_has_current", changed)
+    missingNote = qprop(str, "_missing_note", changed)    # the remembered instance is gone (H-CFG-6)
     currentName = qprop(str, "_current_name", changed)
     currentMeta = qprop(str, "_current_meta", changed)
     text = qprop(str, "_text", changed)
@@ -96,6 +98,8 @@ class TestsViewModel(BaseViewModel):
         count = len(t.issues)
         self._update(
             root=t.root, loading=t.loading, has_current=current is not None,
+            missing_note=(f"The last instance, {t.missing}, isn't in the workspace any more. Choose another."
+                          if t.missing else ""),
             current_name=current.name if current else "",
             current_meta=(f"{current.test_class} · DUT {current.dut_name} · {current.path}" if current else ""),
             text=t.text, edited=t.edited, busy=t.busy, condition_text=condition,

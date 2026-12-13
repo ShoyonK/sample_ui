@@ -20,7 +20,7 @@ The screens' forms open in Qt Design Studio through `designstudio/DebugHarness.q
 `*Form.ui.qml` files there; the `.qml` wrappers bind them to the ViewModels.
 
 `--home PATH` chooses where the harness keeps its files (default `~/.debug_harness`: preferences, the configuration
-draft, and named profiles under `profiles/`). `--backend fake` is the only backend until protocol 3 exists.
+draft with the last instance looked at, and named profiles under `profiles/`, which also remember it). `--backend fake` is the only backend until protocol 3 exists.
 
 ## Three packages
 

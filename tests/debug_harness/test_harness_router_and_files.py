@@ -75,7 +75,7 @@ def test_profiles_are_listed_by_name_and_names_are_checked(tmp_path):
     files.save_profile("efx cold", {"a": 1})
     files.save_profile("bring-up", {"b": 2})
     assert files.profile_names() == ["bring-up", "efx cold"]
-    assert files.load_profile("efx cold") == {"a": 1}
+    assert files.load_profile("efx cold") == ({"a": 1}, "")
     with pytest.raises(StoreError):
         files.save_profile("../escape", {})
     with pytest.raises(StoreError, match="No profile named nope"):
