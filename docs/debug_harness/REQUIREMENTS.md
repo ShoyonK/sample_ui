@@ -343,6 +343,9 @@ by file order, as the library does, so the order is the same on every run.
   read-only, with a note that this run uses the configuration's condition instead (Q-24).
   Everything else in the file (action blocks, `Limit`, `Comments`, fields the harness doesn't show) is kept
   unchanged (L-3), and shown read-only where it's useful to know it's there.
+  Sequences are files in the harness's own folder, saved as each change is made. The schema needs at least one
+  instance in a file, so a new sequence is written with its first instance, and one emptied keeps its last file
+  until an instance is added again.
 - **H-SEQ-3 Checked before it runs.** The library's check (L-4) and the service's `tests.resolve` run before a
   sequence starts; the user sees the whole effective plan (H-RUN-5) with problems marked per instance. A sequence with problems doesn't start.
 - **H-SEQ-4 Stop on first failure.** Steps run one after another in the plan's order (L-6). In the harness the first

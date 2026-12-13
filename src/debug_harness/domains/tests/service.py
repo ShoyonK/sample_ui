@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
@@ -205,7 +205,8 @@ class TestsService:
 
     def run_test(self) -> None:
         """Run Test: the current instance, in the open session."""
-        self._save_then(lambda inst, text: self._resolve_then_propose(inst, text, None))
+        self._save_then(lambda inst, text: self._resolve_then_propose(
+            [inst.name], {inst.name: text}, None, inst.test_class, "Tests"))
 
     def run_once(self) -> None:
         """Run once: the current instance with the Setup configuration, in a session of its own."""
@@ -213,7 +214,33 @@ class TestsService:
         if config is None:
             self._status.set("Fix the configuration on Setup first")
             return
-        self._save_then(lambda inst, text: self._resolve_then_propose(inst, text, config))
+        self._save_then(lambda inst, text: self._resolve_then_propose(
+            [inst.name], {inst.name: text}, config, inst.test_class, "Tests"))
+
+    def run_instances(self, names: Sequence[str], label: str, once: bool,
+                      also_stale: Optional[Callable[[], str]] = None) -> None:
+        """Run Sequence (in the open session) or Run once of a sequence: these instances in this order, at the
+        configuration's condition (H-RUN-3). Edits to them are saved first (H-XML-5): the one on the editor is
+        saved here; one left with edits on Tests is refused until it's run or reverted there. `also_stale` says
+        why the plan no longer matches the sequence, or ""."""
+        names = list(names)
+        if not names:
+            self._status.set("Add instances to the sequence first")
+            return
+        config = self._config.config if once else None
+        if once and config is None:
+            self._status.set("Fix the configuration on Setup first")
+            return
+        unsaved = next((n for n in names if n in self._drafts), None)
+        if unsaved is not None:
+            self._status.set(f"{unsaved} has edits that aren't saved: run or revert them on Tests first")
+            return
+        current = self.current
+        if current is not None and current.name in names and self.editable:
+            self._save_then(lambda inst, text: self._resolve_then_propose(
+                names, {inst.name: text}, config, label, "Sequences", also_stale))
+        elif not self.busy:
+            self._resolve_then_propose(names, {}, config, label, "Sequences", also_stale)
 
     def _save_then(self, then: Callable[[InstanceSummary, str], None]) -> None:
         """Saves the edited text, then runs `then` with the instance the user asked to run and the text saved. The station answers
@@ -277,9 +304,11 @@ class TestsService:
 
         self._workspace.save_instance(current.name, on_disk, self.saved_sha).then(saved, failed)
 
-    def _resolve_then_propose(self, current: InstanceSummary, text: str, config: Optional[HarnessConfig]) -> None:
-        """No config: a plan for the open session. A config: a one-shot plan. `text` is the instance as saved:
-        the plan holds that content, so editing it afterwards makes the plan stale."""
+    def _resolve_then_propose(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig],
+                              label: str, where: str, also_stale: Optional[Callable[[], str]] = None) -> None:
+        """No config: a plan for the open session. A config: a one-shot plan. `texts` holds an instance as just
+        saved; the others had no edits. The plan holds that content, so editing any of them afterwards makes the
+        plan stale; `where` is the page to run it again from."""
         kind = "run" if config is None else "run_once"
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
         position = self._state.position if config is None else config.position
@@ -294,31 +323,42 @@ class TestsService:
             if attempt != self._attempt:
                 return
             self._end_attempt()
-            title = f"Run of {current.test_class}" if kind == "run" else f"Run once of {current.test_class}"
+            title = f"Run of {label}" if kind == "run" else f"Run once of {label}"
             start = self._tests.run if kind == "run" else self._tests.run_once
-            self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id),
-                                        lambda: self._stale(current, text, config, position, session)))
+
+            def stale() -> str:
+                return (self._stale(names, texts, config, position, session, where)
+                        or (also_stale() if also_stale is not None else ""))
+
+            self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id), stale))
             self._status.set(f"{title}: check the plan, then start it" if plan.runnable
                              else f"{title} can't start: the plan has problems")
             self.changed.emit()
 
-        self._tests.resolve([current.name], position, config).then(
+        self._tests.resolve(names, position, config).then(
             resolved, lambda e: self._stop(f"Can't run: {e.message}", attempt))
 
-    def _stale(self, instance: InstanceSummary, text: str, config: Optional[HarnessConfig], position: int,
-               session: int) -> str:
-        """Why a plan made from `instance` as `text` (and `config`, for a one-shot plan; in the session open at
-        `position` then, for a session plan) no longer matches what the user has, or "" when it still does."""
-        shown = self.current is not None and self.current.name == instance.name
-        now = self.text if shown else self._drafts.get(instance.name, (text, ""))[0]
-        if now != text:
-            return f"{instance.name} changed since this plan was made: run it again from Tests"
+    def _stale(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig], position: int,
+               session: int, where: str) -> str:
+        """Why a plan made from these instances (as `texts`, or unedited) and `config`, for a one-shot plan, or in
+        the session open at `position` then, for a session plan, no longer matches what the user has; "" when it
+        still does."""
+        again = f"run it again from {where}"
+        for name in names:
+            shown = self.current is not None and self.current.name == name and self.editable
+            if name in texts:
+                now = self.text if shown else self._drafts.get(name, (texts[name], ""))[0]
+                changed = now != texts[name]
+            else:
+                changed = (shown and self.edited) or name in self._drafts
+            if changed:
+                return f"{name} changed since this plan was made: {again}"
         if config is None and position != self._state.position:
-            return f"This plan is for position {position}: run it again from Tests"
+            return f"This plan is for position {position}: {again}"
         if config is None and self._state.sessions_ended(position) != session:
-            return "The session this plan was made in has ended: run it again from Tests"
+            return f"The session this plan was made in has ended: {again}"
         if config is not None and self._config.config != config:
-            return "The configuration changed since this plan was made: run it again from Tests"
+            return f"The configuration changed since this plan was made: {again}"
         return ""
 
     def stop(self) -> None:

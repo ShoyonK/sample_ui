@@ -1,4 +1,5 @@
-"""The harness's files in ~/.debug_harness: preferences, the configuration draft, and named profiles.
+"""The harness's files in ~/.debug_harness: preferences, the configuration draft, named profiles, and the user's
+sequences (framework sequence files, read and written only through the test_sequence library: H-SEQ-1).
 
 Writes are atomic (a temporary file, then a rename), so a crash never leaves half a file (H-CFG-4). Every file
 carries a schema version: an older one is migrated when it's read, and a newer or unknown one is refused with a
@@ -14,6 +15,8 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from test_sequence import ArrayOfTestSequence, SequenceFileError, read_sequence, write_sequence
 
 SCHEMA_VERSION = 1
 # A profile name is a file name: letters, digits, spaces, dots, dashes and underscores, starting and ending with a
@@ -119,6 +122,46 @@ class HarnessFiles:
         if not valid_name(name):
             raise StoreError(NAME_RULE)
         return self._profiles / f"{name}.json"
+
+
+    # sequences (H-SEQ-2): <name>.xml in the sequences folder
+    @property
+    def sequences_folder(self) -> Path:
+        return self.home / "sequences"
+
+    def sequence_names(self) -> List[str]:
+        try:
+            return sorted((p.stem for p in self.sequences_folder.glob("*.xml") if p.is_file() and valid_name(p.stem)),
+                          key=str.lower)
+        except OSError:
+            return []
+
+    def load_sequence(self, name: str) -> ArrayOfTestSequence:
+        path = self.sequence_path(name)
+        try:
+            return read_sequence(path)
+        except SequenceFileError as exc:
+            first = exc.issues[0] if exc.issues else None
+            where = f" (line {first.line})" if first is not None and first.line else ""
+            raise StoreError(f"{name} isn't a sequence file the library accepts{where}: "
+                             f"{first.message if first else 'unknown problem'}") from exc
+        except OSError as exc:
+            raise StoreError(f"{name} can't be read: {exc.strerror or exc}") from exc
+
+    def save_sequence(self, name: str, model: ArrayOfTestSequence) -> None:
+        """Raises SequenceFileError if the schema wouldn't accept it, OSError if it can't be written."""
+        path = self.sequence_path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_sequence(model, path)
+
+    def delete_sequence(self, name: str) -> None:
+        self.sequence_path(name).unlink(missing_ok=True)
+
+    def sequence_path(self, name: str) -> Path:
+        """Always directly in the sequences folder: a name is never a path."""
+        if not valid_name(name):
+            raise StoreError(NAME_RULE)
+        return self.sequences_folder / f"{name}.xml"
 
 
 def _instance(data: Optional[Dict[str, Any]]) -> str:

@@ -1,5 +1,5 @@
 """ShellViewModel: the window around the pages (H-UI-2..5). Exposed to QML as `app`; the page ViewModels are its
-constant children (app.setup, app.tests, app.run, app.console).
+constant children (app.setup, app.tests, app.sequences, app.run, app.console).
 
 It holds the navigation, the theme and text size, the state pill, the top bar's session buttons with the reason
 each is disabled, and the status bar.
@@ -26,6 +26,7 @@ from debug_harness.state.status import StatusLine
 PAGES: List[Dict[str, str]] = [
     {"key": "setup", "label": "Setup", "icon": "settings"},
     {"key": "tests", "label": "Tests", "icon": "flask"},
+    {"key": "sequences", "label": "Sequences", "icon": "list"},
     {"key": "run", "label": "Run", "icon": "play"},
 ]
 
@@ -228,6 +229,10 @@ class ShellViewModel(BaseViewModel):
     @pyqtProperty(QObject, constant=True)
     def tests(self) -> QObject:
         return self._children["tests"]
+
+    @pyqtProperty(QObject, constant=True)
+    def sequences(self) -> QObject:
+        return self._children["sequences"]
 
     @pyqtProperty(QObject, constant=True)
     def run(self) -> QObject:

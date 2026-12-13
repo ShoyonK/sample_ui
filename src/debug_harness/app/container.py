@@ -13,6 +13,8 @@ from debug_harness.domains.console.service import ConsoleLog
 from debug_harness.domains.console.viewmodel import ConsoleViewModel
 from debug_harness.domains.run.service import RunService
 from debug_harness.domains.run.viewmodel import RunViewModel
+from debug_harness.domains.sequences.service import SequencesService
+from debug_harness.domains.sequences.viewmodel import SequencesViewModel
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.setup.viewmodel import SetupViewModel
 from debug_harness.domains.shell.connection import ConnectionService
@@ -45,9 +47,11 @@ class ServiceContainer:
         self.sessions = SessionService(gateway, gateway, self.config, self.runs, self.state, self.status)
         self.tests = TestsService(gateway, gateway, self.config, self.runs, self.state, self.status,
                                   scheduler)
+        self.sequences = SequencesService(self.files, self.tests, self.config, self.state, self.status)
         self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, {
             "setup": SetupViewModel(self.config, self.state),
             "tests": TestsViewModel(self.tests, self.config, self.state),
+            "sequences": SequencesViewModel(self.sequences, self.tests, self.config, self.state),
             "run": RunViewModel(self.runs, self.config, self.state, self.tests),
             "console": ConsoleViewModel(self.console_log),
         })

@@ -30,6 +30,7 @@ class DebugHarness:
         self.shell = self.container.shell
         self.setup = self.shell.setup
         self.tests = self.shell.tests
+        self.sequences = self.shell.sequences
         self.run = self.shell.run
         self.console = self.shell.console
         if start:

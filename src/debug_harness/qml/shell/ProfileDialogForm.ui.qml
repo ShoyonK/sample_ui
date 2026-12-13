@@ -10,6 +10,7 @@ ColumnLayout {
     spacing: 14
 
     property alias titleLabel: titleLabel
+    property alias fieldLabel: fieldLabel
     property alias nameField: nameField
     property alias profileBox: profileBox
     property alias errorLabel: errorLabel
@@ -36,6 +37,7 @@ ColumnLayout {
         spacing: Theme.s1
 
         Text {
+            id: fieldLabel
             text: "Profile"
             font.family: Theme.fontUi
             font.pixelSize: Theme.fontSm

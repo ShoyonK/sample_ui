@@ -7,6 +7,7 @@ import BenchKit.Components 1.0
 import "shell"
 import "pages/setup"
 import "pages/tests"
+import "pages/sequences"
 import "pages/run"
 
 ApplicationWindow {
@@ -56,10 +57,11 @@ ApplicationWindow {
                 StackLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    currentIndex: ["setup", "tests", "run"].indexOf(app.page)
+                    currentIndex: ["setup", "tests", "sequences", "run"].indexOf(app.page)
 
                     SetupPage { }
                     TestsPage { }
+                    SequencesPage { }
                     RunPage { }
                 }
                 ConsoleDock {

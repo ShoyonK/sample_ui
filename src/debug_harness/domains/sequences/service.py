@@ -1,0 +1,265 @@
+"""SequencesService: the user's sequences and the one being edited (H-SEQ-1, H-SEQ-2), and running it (H-RUN-3).
+
+A sequence is a framework sequence file in the harness's sequences folder, read and written through the
+test_sequence library. Each change to the list is saved as it's made, as the configuration draft is, so there's
+no unsaved sequence to lose. The schema needs at least one instance in a file, so an empty sequence isn't written:
+a new one gets its file with its first instance, and one emptied keeps its last file until an instance is added
+again. Only the list of one position's instances is edited; the rest of the file is kept.
+
+Running sends the instances that would run, selected and in a selected group, in order, at the configuration's
+condition, through the Tests service, which saves the instance being edited first and makes the plan.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from bench_kit.observable import Event
+from debug_harness.core import sequence_doc
+from debug_harness.core.sequence_doc import Entry
+from debug_harness.domains.setup.service import ConfigService
+from debug_harness.domains.tests.service import TestsService
+from debug_harness.state.station import StationState
+from debug_harness.state.status import StatusLine
+from debug_harness.stores.files import NAME_RULE, HarnessFiles, StoreError, valid_name
+from test_sequence import ArrayOfTestSequence, SequenceFileError, check
+from test_sequence.model import DEPRECATED_LISTS
+
+# what the file says that a harness run doesn't use: its own conditions and filters (H-RUN-3, Q-24)
+_NOT_USED = re.compile(r"env-preset|\.(Include|Exclude|" + "|".join(DEPRECATED_LISTS) + r")\b")
+_INSTANCE = re.compile(r"^TestSequence\[(\d+)\]\.TestGroup\[(\d+)\]\.TestInstanceList\[(\d+)\]")
+
+
+class SequencesService:
+    def __init__(self, files: HarnessFiles, tests: TestsService, config: ConfigService, state: StationState,
+                 status: StatusLine) -> None:
+        self.changed = Event()
+        self._files = files
+        self._tests = tests
+        self._config = config
+        self._state = state
+        self._status = status
+        self.names: List[str] = files.sequence_names()
+        self.name = ""                                 # the sequence open, "" for none
+        self.model: Optional[ArrayOfTestSequence] = None
+        self.index = 0                                 # which TestSequence in the file is edited
+        self.entries: List[Entry] = []
+        self.selected = -1                             # the entry whose XML is shown
+        self.problems: Dict[int, List[str]] = {}       # entry index -> its problems
+        self.file_problems: List[str] = []             # problems that aren't any one entry's
+        self.unsaved = False                           # empty, so not written (the schema needs an instance)
+        tests.changed.connect(self._recheck_workspace)
+
+    # ---- the saved sequences ------------------------------------------------------------------------------
+
+    def refresh(self) -> None:
+        self.names = self._files.sequence_names()
+        self.changed.emit()
+
+    def open(self, name: str) -> None:
+        if name == self.name:
+            return
+        try:
+            model = self._files.load_sequence(name)
+        except StoreError as exc:
+            self._status.set(str(exc))
+            self.refresh()
+            return
+        self._show(name, model)
+
+    def new(self, name: str) -> str:
+        """Makes an empty sequence and opens it; the reason it can't, or ""."""
+        name = name.strip()
+        why = self._name_problem(name)
+        if why:
+            return why
+        model = sequence_doc.new_sequence(name, self._state.position, self._tests.root, self._config.config)
+        self._show(name, model)
+        self.unsaved = True
+        self._status.set(f"Made {name}: it's saved once it has an instance")
+        self.changed.emit()
+        return ""
+
+    def save_as(self, name: str) -> str:
+        """Saves the open sequence under another name and opens that; the reason it can't, or ""."""
+        name = name.strip()
+        if self.model is None:
+            return "Open a sequence first"
+        if not self.entries:
+            return "Add an instance first: a sequence file needs at least one"
+        why = self._name_problem(name)
+        if why:
+            return why
+        return self._save_new(name, sequence_doc.renamed(self.model, self.index, name), f"Saved {name}")
+
+    def delete(self) -> None:
+        name = self.name
+        if not name:
+            return
+        try:
+            self._files.delete_sequence(name)    # nothing to delete for a new one never saved
+        except (OSError, StoreError) as exc:
+            self._status.set(f"Couldn't delete {name}: {exc}")
+            return
+        self._status.set(f"Deleted {name}")
+        self.name, self.model, self.entries, self.selected, self.unsaved = "", None, [], -1, False
+        self.problems, self.file_problems = {}, []
+        self.refresh()
+
+    def _name_problem(self, name: str) -> str:
+        if not valid_name(name):
+            return NAME_RULE
+        if name.lower() in (n.lower() for n in [*self.names, self.name] if n):
+            return f"There's already a sequence named {name}"
+        return ""
+
+    def _save_new(self, name: str, model: ArrayOfTestSequence, done: str) -> str:
+        try:
+            self._files.save_sequence(name, model)
+        except SequenceFileError as exc:
+            return f"Couldn't save {name}: {exc.issues[0].message if exc.issues else exc}"
+        except (OSError, StoreError) as exc:
+            return f"Couldn't save {name}: {exc}"
+        self.names = self._files.sequence_names()
+        self._show(name, model)
+        self._status.set(done)
+        return ""
+
+    def _show(self, name: str, model: ArrayOfTestSequence) -> None:
+        self.name, self.model, self.unsaved = name, model, False
+        self.index = sequence_doc.sequence_index(model, self._state.position)
+        self.entries = sequence_doc.entries(model, self.index)
+        self.selected = -1
+        self._recheck()
+        self.select(0 if self.entries else -1)
+        self.changed.emit()
+
+    # ---- editing the list ---------------------------------------------------------------------------------
+
+    def add(self, names: Sequence[str]) -> None:
+        """Adds these instances after the selected entry (or at the end), in the order given."""
+        if self.model is None:
+            self._status.set("Make or open a sequence first")
+            return
+        known = {i.name: i for i in self._tests.instances}
+        new = [n for n in names if n in known]
+        if not new:
+            return
+        at = self.selected + 1 if 0 <= self.selected < len(self.entries) else len(self.entries)
+        before = self.entries[at - 1] if at > 0 else None
+        added = [sequence_doc.new_entry(known[n], before) for n in new]
+        self._commit(self.entries[:at] + added + self.entries[at:], at + len(added) - 1)
+
+    def remove(self, index: int) -> None:
+        if 0 <= index < len(self.entries):
+            items = self.entries[:index] + self.entries[index + 1:]
+            self._commit(items, min(index, len(items) - 1))
+
+    def move(self, index: int, delta: int) -> None:
+        to = index + delta
+        if 0 <= index < len(self.entries) and 0 <= to < len(self.entries):
+            items = list(self.entries)
+            items[index], items[to] = items[to], items[index]
+            self._commit(items, to)
+
+    def clear(self) -> None:
+        if self.entries:
+            self._commit([], -1)
+
+    def _commit(self, items: List[Entry], selected: int) -> None:
+        """The list as edited, saved straight away (unless it's empty). If it can't be saved, nothing changes."""
+        assert self.model is not None
+        model = sequence_doc.with_entries(self.model, self.index, items)
+        if not items:
+            self.model, self.entries, self.unsaved = model, items, True
+            self._status.set(f"{self.name} isn't saved while it's empty: a sequence file needs an instance")
+            self._recheck()
+            self.select(-1)
+            self.changed.emit()
+            return
+        try:
+            self._files.save_sequence(self.name, model)
+        except SequenceFileError as exc:
+            self._status.set(f"Couldn't save {self.name}: {exc.issues[0].message if exc.issues else exc}")
+            return
+        except (OSError, StoreError) as exc:
+            self._status.set(f"Couldn't save {self.name}: {exc}")
+            return
+        if self.unsaved:
+            self._status.set(f"Saved {self.name}")
+        self.model, self.entries, self.unsaved = model, items, False
+        self.names = self._files.sequence_names()
+        self._recheck()
+        self.select(selected)
+        self.changed.emit()
+
+    def select(self, index: int) -> None:
+        """Shows that entry's instance in the editor (the Tests page's current instance too)."""
+        self.selected = index if 0 <= index < len(self.entries) else -1
+        if self.selected >= 0:
+            self._tests.select(self.entries[self.selected].instance.name)
+        self.changed.emit()
+
+    # ---- checking and running -----------------------------------------------------------------------------
+
+    def runs(self, entry: Entry) -> bool:
+        """Whether the runner runs it: selected, in a selected group."""
+        return entry.instance.selected and entry.group.is_selected
+
+    def _recheck_workspace(self) -> None:
+        if self.model is not None and not self._tests.loading:
+            before = (self.problems, self.file_problems)
+            self._recheck()
+            if (self.problems, self.file_problems) != before:
+                self.changed.emit()
+
+    def _recheck(self) -> None:
+        """The library's check of the file, without what a harness run doesn't use, and instances the workspace
+        doesn't have, each on its entry."""
+        self.problems, self.file_problems = {}, []
+        if self.model is None:
+            return
+        first: Dict[Tuple[int, int], int] = {}       # (group, instance) in the edited TestSequence -> entry
+        groups = self.model.sequences[self.index].groups if self.model.sequences else ()
+        number = 0
+        for gi, group in enumerate(groups):
+            for ii, _ in enumerate(group.instances):
+                first[gi, ii] = number
+                number += 1
+        for issue in check(self.model):
+            if issue.severity == "info" or _NOT_USED.search(issue.path):
+                continue
+            found = _INSTANCE.match(issue.path)
+            if found and int(found.group(1)) == self.index:
+                entry = first.get((int(found.group(2)), int(found.group(3))))
+                if entry is not None:
+                    self.problems.setdefault(entry, []).append(issue.message)
+                    continue
+            self.file_problems.append(issue.message)
+        known = {i.name for i in self._tests.instances}
+        if known:
+            for number, entry in enumerate(self.entries):
+                if entry.instance.name not in known:
+                    self.problems.setdefault(number, []).append("Not in the workspace")
+
+    @property
+    def to_run(self) -> List[str]:
+        return [e.instance.name for e in self.entries if self.runs(e)]
+
+    def run(self, once: bool) -> None:
+        """Run Sequence (in the open session) or Run once."""
+        if self.model is None:
+            self._status.set("Make or open a sequence first")
+            return
+        if self.problems or self.file_problems:
+            self._status.set(f"{self.name} has problems: fix them first")
+            return
+        names = self.to_run
+        planned = (self.name, tuple(names))
+        self._tests.run_instances(names, self.name, once, lambda: self._sequence_changed(planned))
+
+    def _sequence_changed(self, planned: Tuple[str, Tuple[str, ...]]) -> str:
+        if (self.name, tuple(self.to_run)) != planned:
+            return f"{planned[0]} changed since this plan was made: run it again from Sequences"
+        return ""
