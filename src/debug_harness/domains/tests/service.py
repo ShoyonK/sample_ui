@@ -6,6 +6,9 @@ automatically before execution"); a file with problems isn't run. The station th
 which the Run page shows for the user to start (H-RUN-5). Editing the instance, or the configuration of a
 one-shot plan, after that means it has to be resolved again (H-RUN-6).
 
+The XML is checked with the shared library a moment after the user stops typing, and again before it's saved
+(H-XML-2): a file with errors isn't saved or run, and its edits stay in the editor.
+
 Saving and resolving are station calls: if no answer comes within ANSWER_TIMEOUT_MS (the link dropped and no
 error reached us), the attempt is given up, so Run Test doesn't stay disabled for good. A late answer to a
 given-up attempt is ignored.
@@ -19,6 +22,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
+from debug_harness.core.instance_check import instance_issues
 from debug_harness.domains.run.service import Activity, Proposal, RunService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.gateway.port import TestsPort, WorkspacePort
@@ -30,6 +34,7 @@ from station_client.timers import Handle
 from station_protocol.errors import ApiError
 
 ANSWER_TIMEOUT_MS = 30_000
+CHECK_PAUSE_MS = 300       # check the XML once typing pauses this long
 
 
 class TestsService:
@@ -41,6 +46,7 @@ class TestsService:
         self._scheduler = scheduler
         self._attempt = 0                  # which save-and-run is current; answers to older ones are dropped
         self._watchdog: Optional[Handle] = None
+        self._pending_check: Optional[Handle] = None
         self._workspace = workspace
         self._tests = tests
         self._config = config
@@ -96,6 +102,7 @@ class TestsService:
         self.missing = ""
         self._config.remember_instance(name)
         self._keep_edits()
+        self._cancel_check()
         self.current, self.text, self.saved_text, self.saved_sha, self.issues = found, "", "", "", ()
         self.conflict = False
         self._read(found)
@@ -116,6 +123,7 @@ class TestsService:
         if current is None or self.busy:
             return
         self._drafts.pop(current.name, None)
+        self._cancel_check()
         self.text, self.saved_text, self.saved_sha, self.conflict = "", "", "", False
         self._read(current)
 
@@ -141,6 +149,7 @@ class TestsService:
             if draft is not None:
                 # the edits stay based on the file as first read: if it changed since, saving says so
                 self.text, self.saved_sha = draft
+                self.issues = instance_issues(found.name, self.text)   # the file's problems aren't the edits'
             self.changed.emit()
 
         def failed(error: ApiError) -> None:
@@ -160,7 +169,21 @@ class TestsService:
     def edit(self, text: str) -> None:
         if self.editable and text != self.text:
             self.text = text
+            self._cancel_check()
+            self._pending_check = self._scheduler.later(CHECK_PAUSE_MS, self._check)
             self.changed.emit()
+
+    def _check(self) -> None:
+        """The edited XML's problems, from the library, replacing what was shown (H-XML-2)."""
+        self._cancel_check()
+        if self.current is not None and self.editable:
+            self.issues = instance_issues(self.current.name, self.text)
+            self.changed.emit()
+
+    def _cancel_check(self) -> None:
+        if self._pending_check is not None:
+            self._pending_check.cancel()
+            self._pending_check = None
 
     def revert(self) -> None:
         self.edit(self.saved_text)
@@ -194,15 +217,17 @@ class TestsService:
         current = self.current
         if current is None or self.busy or not self.editable or self.conflict:
             return
+        if self.edited or self._pending_check is not None:
+            self._check()      # what's about to be saved, not what was there a moment ago
+        if has_errors(self.issues):
+            self._status.set(f"{current.name} has problems: fix them first")
+            return
         self._attempt += 1
         attempt = self._attempt
         self.busy = True
         self._watchdog = self._scheduler.later(ANSWER_TIMEOUT_MS, lambda: self._give_up(attempt))
         self.changed.emit()
         if not self.edited:
-            if has_errors(self.issues):
-                self._stop(f"{current.name} has problems: fix them first")
-                return
             self._end_attempt()
             then(current, self.text)
             return
@@ -281,6 +306,7 @@ class TestsService:
         """Shutting down: no answer is waited for any more."""
         self._attempt += 1
         self._end_attempt()
+        self._cancel_check()
 
     def _give_up(self, attempt: int) -> None:
         if attempt == self._attempt and self.busy:

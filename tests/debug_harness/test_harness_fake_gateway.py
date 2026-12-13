@@ -8,7 +8,7 @@ from bench_kit.scheduler import ManualScheduler
 from debug_harness.core.config_form import default_draft, parse
 from debug_harness.gateway.fake import FakeHarnessGateway
 from debug_harness.gateway.fake.station import SETUP_MS
-from debug_harness.gateway.fake.workspace import check_instance_text
+from debug_harness.core.instance_check import instance_issues
 from debug_harness.models.station import ActivityFinished, ActivityProgress, LogLine
 from station_protocol.errors import ErrorCode
 from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP
@@ -193,8 +193,8 @@ def test_an_unknown_dut_config_or_kind_is_refused(st):
 def test_instance_files_report_bad_values_at_their_line(st):
     file = st.fake.read_instance(PMON).result
     saved = st.fake.save_instance(PMON, file.text.replace('value="20"', 'value="1e3"'), file.sha256).result
-    assert [(i.line, i.message) for i in saved.issues] == [(7, "DC_meas_AvgNum: '1e3' is not a whole number")]
-    assert st.fake.save_instance(PMON, "<Root>", saved.sha256).result.issues[0].code == "bad_xml"
+    assert [(i.line, i.message) for i in saved.issues] == [(7, "DC_meas_AvgNum: '1e3' isn't a whole number")]
+    assert st.fake.save_instance(PMON, "<Root>", saved.sha256).result.issues[0].code == "bad_instance"
     assert st.fake.saves == [PMON, PMON]
     assert error_of(st.fake.read_instance("T.Nope")).code == ErrorCode.NOT_FOUND
 
@@ -285,7 +285,7 @@ def test_resolve_checks_the_instance_files(st):
     file = st.fake.read_instance(PMON).result
     st.fake.edit_on_disk(PMON, file.text.replace('value="20"', 'value="x"'))
     plan = st.fake.resolve([PMON], 1, None).result
-    assert not plan.runnable and plan.issues[0].code == "bad_value"
+    assert not plan.runnable and plan.issues[0].code == "bad_instance"
 
 
 def test_a_save_over_a_file_that_changed_on_disk_is_refused_with_its_hash(st):
@@ -297,10 +297,11 @@ def test_a_save_over_a_file_that_changed_on_disk_is_refused_with_its_hash(st):
 
 
 @pytest.mark.parametrize("prop, message", [
-    ("<prop name='Limit' value='NaN' type='System.Double' />", "Limit: 'NaN' is not a finite number"),
-    ('<prop\n  value="inf" type="System.Double" name="Limit" />', "Limit: 'inf' is not a finite number"),
-    ("<prop type='System.Int32' name='N' value='1.5' />", "N: '1.5' is not a whole number"),
+    ("<prop name='Limit' value='NaN' type='System.Double' />", "Limit: 'NaN' isn't a number"),
+    ('<prop\n  value="inf" type="System.Double" name="Limit" />', "Limit: 'inf' isn't a number"),
+    ("<prop type='System.Int32' name='N' value='1.5' />", "N: '1.5' isn't a whole number"),
 ])
-def test_instance_values_are_checked_whatever_the_attribute_order_or_quotes(prop, message):
-    issues = check_instance_text("T.X", f"<Root>\n{prop}\n</Root>")
-    assert [(i.line, i.message) for i in issues] == [(2, message)]
+def test_instance_values_are_checked_by_the_library_at_their_start_line(prop, message):
+    text = f"<Root>\n<TESTS>\n<TEST test_name='T.X.01' test_class='X'>\n<S>\n{prop}\n</S>\n</TEST>\n</TESTS>\n</Root>"
+    issues = [i for i in instance_issues("T.X.01", text) if i.severity == "error"]
+    assert [(i.line, i.message, i.code) for i in issues] == [(5, message, "bad_instance")]

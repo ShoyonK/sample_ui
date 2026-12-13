@@ -10,6 +10,7 @@ from PyQt5.QtCore import QPointF, Qt, QtMsgType
 from PyQt5.QtGui import QGuiApplication
 
 from debug_harness.app.application import Application
+from debug_harness.domains.tests.service import CHECK_PAUSE_MS
 from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP, DebugHarness
 from qml_driver import FIRST_FRAME_MS, THEME_SWITCH_MS, Ui
 
@@ -234,3 +235,18 @@ def test_the_top_bar_and_run_buttons_fit_at_the_smallest_window_and_largest_text
         edge = item.mapToScene(QPointF(item.width(), 0)).x()
         assert window.visible(name) and edge <= right - 8, name
     assert window.find("instanceEditor").height() > 100
+
+
+def test_a_bad_value_typed_in_the_xml_is_marked_at_its_line_and_its_problem_goes_there(window):
+    window.navigate("tests")
+    window.h.choose(PMON)
+    window.settle()
+    area = window.find("codeEditorArea")
+    area.setProperty("text", window.h.tests.text.replace('value="20"', 'value="1e3"'))   # as if typed
+    window.advance(CHECK_PAUSE_MS)
+    assert window.text("problemChip") == "1 problem"
+    assert window.find("codeEditorLine_7").property("error") and not window.find("codeEditorLine_6").property("error")
+    assert window.text("problem_0").startswith("Line 7: DC_meas_AvgNum")
+    window.click("problem_0")
+    text = str(area.property("text"))
+    assert area.property("cursorPosition") == len("\n".join(text.split("\n")[:6])) + 1

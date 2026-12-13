@@ -16,6 +16,7 @@ TestsPageForm {
     metaLabel.text: vm.currentMeta
     problemChip.text: vm.problemText
     problemChip.visible: vm.problemText !== ""
+    problemChip.tone: vm.problemTone
     problemsList.model: vm.problems
     fileNotice.visible: vm.conflict
     reloadFileButton.onClicked: vm.reloadFile()
@@ -25,6 +26,8 @@ TestsPageForm {
     editor.code: vm.text
     editor.readOnly: !vm.editable
     editor.placeholder: vm.editorNote
+    editor.errorLines: vm.errorLines                                    // H-XML-2
+    editor.warningLines: vm.warningLines
     editor.onEdited: vm.editText(text)
     editor.onDocumentReady: vm.attachHighlighter(doc, Theme.dark)       // H-XML-1
     revertButton.enabled: vm.edited && vm.editable
@@ -41,6 +44,10 @@ TestsPageForm {
     runTestButton.tip: vm.canRunTest ? "Runs this instance in the open session" : vm.runTestWhy
     runTestButton.onClicked: vm.runTest()
 
+    Connections {
+        target: page.problemsList
+        function onLineChosen(line) { page.editor.goToLine(line) }
+    }
     Connections {
         target: Theme
         function onDarkChanged() { page.vm.attachHighlighter(page.editor.editor.textDocument, Theme.dark) }

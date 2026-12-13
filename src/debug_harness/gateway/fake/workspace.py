@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import math
-import re
 from typing import Dict, List, Tuple
-from xml.parsers import expat
 
-from debug_harness.models.tests import InstanceSummary, Issue
+from debug_harness.models.tests import InstanceSummary
 
 ROOT = r"C:\bench\workspaces\six_rf_workspace"
 
@@ -29,7 +26,7 @@ PROPS = [
     ("MEAS_SETTINGS", "System.Int32", "DC_meas_AvgNum", "20"),
     ("MEAS_SETTINGS", "System.Int32", "DC_meas_Delay_ms", "1000"),
     ("RADIO", "System.String", "PHY", "PHY_Bluetooth_1M_prod"),
-    ("RADIO", "System.Collections.Generic.Dictionary[System.String,System.Object]", "overrides", ""),
+    ("RADIO", "System.Collections.Generic.List`1[System.Double]", "DUT_Frequency_Hz", "[2402e6, 2440e6, 2480e6]"),
 ]
 
 
@@ -61,42 +58,5 @@ def instance_xml(name: str, test_class: str, description: str) -> str:
             f"{body}\n  </TEST>\n  </TESTS>\n</Root>\n")
 
 
-def check_instance_text(name: str, text: str) -> Tuple[Issue, ...]:
-    """What the library would say about an instance file: XML that doesn't parse, and values that don't parse as
-    their declared type, each at its line."""
-    props: List[Tuple[int, Dict[str, str]]] = []     # each <prop>'s line and attributes, in any order or quotes
-    parser = expat.ParserCreate()
-    parser.StartElementHandler = lambda tag, attrs: (props.append((parser.CurrentLineNumber, attrs))
-                                                     if tag == "prop" else None)
-    try:
-        parser.Parse(text.encode("utf-8"), True)
-    except expat.ExpatError as exc:
-        return (Issue(name, "bad_xml", f"Not well-formed XML: {expat.errors.messages[exc.code]}",
-                      line=exc.lineno),)
-    issues = []
-    for number, attrs in props:
-        type_name, value, prop = attrs.get("type", ""), attrs.get("value", ""), attrs.get("name", "")
-        if not _parses(type_name, value):
-            issues.append(Issue(name, "bad_value", f"{prop}: {value!r} is not {_KIND.get(type_name, type_name)}",
-                                line=number))
-    return tuple(issues)
-
-
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-_KIND = {"System.Int32": "a whole number", "System.Boolean": "True or False", "System.Double": "a finite number"}
-
-
-def _parses(type_name: str, value: str) -> bool:
-    if type_name == "System.Int32":
-        return re.fullmatch(r"[+-]?\d+", value) is not None
-    if type_name == "System.Boolean":
-        return value in ("True", "False", "true", "false")
-    if type_name == "System.Double":
-        try:
-            return math.isfinite(float(value))     # NaN and infinity are not limits a test can use
-        except ValueError:
-            return False
-    return True

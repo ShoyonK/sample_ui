@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
@@ -13,11 +13,11 @@ from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from debug_harness.core import states, test_tree
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.shell.situation import situation
-from debug_harness.domains.tests.service import TestsService
+from debug_harness.domains.tests.service import TestsService, has_errors
 from debug_harness.state.station import StationState
 
 TREE_ROLES = ["key", "label", "depth", "folder", "expanded", "current", "count"]
-PROBLEM_ROLES = ["line", "message"]
+PROBLEM_ROLES = ["line", "message", "severity"]
 
 
 class TestsViewModel(BaseViewModel):
@@ -42,6 +42,9 @@ class TestsViewModel(BaseViewModel):
         self._text = ""
         self._edited = False
         self._problem_text = ""
+        self._problem_tone = "danger"
+        self._error_lines: List[int] = []
+        self._warning_lines: List[int] = []
         self._busy = False
         self._condition_text = ""
         self._editable = False
@@ -63,6 +66,9 @@ class TestsViewModel(BaseViewModel):
     text = qprop(str, "_text", changed)
     edited = qprop(bool, "_edited", changed)
     problemText = qprop(str, "_problem_text", changed)
+    problemTone = qprop(str, "_problem_tone", changed)     # danger with an error, warn with only warnings
+    errorLines = qprop("QVariantList", "_error_lines", changed)      # marked in the editor's gutter (H-XML-2)
+    warningLines = qprop("QVariantList", "_warning_lines", changed)
     editable = qprop(bool, "_editable", changed)
     editorNote = qprop(str, "_editor_note", changed)     # in the empty editor: reading, or why it couldn't
     conflict = qprop(bool, "_conflict", changed)         # the file changed on disk: Reload or Overwrite
@@ -85,7 +91,9 @@ class TestsViewModel(BaseViewModel):
         t = self._tests
         current = t.current
         self._tree.set_items(test_tree.rows(t.instances, self._expanded, current.name if current else ""))
-        self._problems.set_items([{"line": i.line, "message": i.message} for i in t.issues])
+        self._problems.set_items([{"line": i.line, "message": i.message, "severity": i.severity} for i in t.issues])
+        errors = sorted({i.line for i in t.issues if i.severity == "error" and i.line > 0})
+        warnings = sorted({i.line for i in t.issues if i.severity != "error" and i.line > 0} - set(errors))
         s = situation(self._state, self._config)
         run_test = self._why(states.can_run_in_session(s))
         run_once = self._why(states.can_run_once(s))
@@ -108,6 +116,7 @@ class TestsViewModel(BaseViewModel):
             editable=t.editable and not t.conflict, conflict=t.conflict,
             editor_note=("Reading the file…" if t.reading else t.read_error),
             problem_text="" if not count else "1 problem" if count == 1 else f"{count} problems",
+            problem_tone="danger" if has_errors(t.issues) else "warn", error_lines=errors, warning_lines=warnings,
             can_run_test=run_test[0], run_test_why=run_test[1], can_run_once=run_once[0], run_once_why=run_once[1])
 
     def _why(self, allowed: states.Allowed) -> Tuple[bool, str]:

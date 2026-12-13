@@ -5,6 +5,7 @@ import BenchKit.Theme 1.0
 // A monospace code editor with line numbers (tracebacks name lines). `code` is the ViewModel's text;
 // typing emits edited(text). Tab inserts four spaces; Ctrl+Enter emits runRequested().
 // documentReady(doc) hands the QQuickTextDocument to whoever attaches syntax highlighting.
+// errorLines / warningLines (1-based) mark those line numbers; goToLine(n) puts the cursor at a line's start.
 Rectangle {
     id: root
     property string code: ""
@@ -12,11 +13,22 @@ Rectangle {
     property string shortcutHint: ""   // e.g. "to run": shows [Ctrl] [Enter] to run in the corner
     property string accessibleName: "Code"   // what a screen reader calls it: "Function code", "Test instance XML"
     property bool readOnly: false
+    property var errorLines: []
+    property var warningLines: []
 
     property alias editor: area
     signal edited(string text)
     signal runRequested()
     signal documentReady(var doc)
+
+    function goToLine(line) {
+        var lines = area.text.split("\n")
+        var position = 0
+        for (var i = 0; i < Math.min(line - 1, lines.length - 1); ++i)
+            position += lines[i].length + 1
+        area.forceActiveFocus()
+        area.cursorPosition = position
+    }
 
     radius: Theme.radius
     color: Theme.surface
@@ -58,15 +70,31 @@ Rectangle {
                 width: parent.width
                 Repeater {
                     model: Math.max(1, area.lineCount)
-                    Text {
-                        width: gutter.width - 8
+                    Rectangle {
+                        id: number
+                        readonly property bool error: root.errorLines.indexOf(index + 1) >= 0
+                        readonly property bool warning: !error && root.warningLines.indexOf(index + 1) >= 0
+                        objectName: "codeEditorLine_" + (index + 1)
+                        width: gutter.width
                         height: area.lineCount > 0 ? area.contentHeight / area.lineCount : 16
-                        horizontalAlignment: Text.AlignRight
-                        verticalAlignment: Text.AlignVCenter
-                        text: index + 1
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.fontXs
-                        color: Theme.textMuted
+                        color: error ? Theme.dangerBg : warning ? Theme.warnBg : "transparent"
+                        Rectangle {   // a bar at the edge: the mark doesn't rely on colour alone
+                            visible: number.error || number.warning
+                            width: 3
+                            height: parent.height
+                            color: number.error ? Theme.dangerFg : Theme.warnFg
+                        }
+                        Text {
+                            width: parent.width - 8
+                            height: parent.height
+                            horizontalAlignment: Text.AlignRight
+                            verticalAlignment: Text.AlignVCenter
+                            text: index + 1
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontXs
+                            font.weight: number.error || number.warning ? Font.DemiBold : Font.Normal
+                            color: number.error ? Theme.dangerFg : number.warning ? Theme.warnFg : Theme.textMuted
+                        }
                     }
                 }
             }

@@ -16,7 +16,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from bench_kit.call import Call
 from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
-from debug_harness.gateway.fake.workspace import ROOT, check_instance_text, demo_instances, sha256
+from debug_harness.core.instance_check import instance_issues
+from debug_harness.gateway.fake.workspace import ROOT, demo_instances, sha256
 from debug_harness.models.config import DutLayout, HarnessConfig, RailLayout
 from debug_harness.models.station import (ABORTING, EXECUTING, IDLE, OPEN, ActivityFinished, ActivityProgress,
                                           LogLine, PositionFacts, SessionFacts, StationInfo, StatusChanged)
@@ -147,7 +148,7 @@ class FakeHarnessGateway:
         if name not in self._texts:
             return Call.failed(ApiError(ErrorCode.NOT_FOUND, f"no instance {name}"))
         text = self._texts[name]
-        return Call.succeeded(InstanceFile(name, text, check_instance_text(name, text), sha256(text)))
+        return Call.succeeded(InstanceFile(name, text, instance_issues(name, text), sha256(text)))
 
     def save_instance(self, name: str, text: str, base_sha256: str) -> Call[InstanceFile]:
         if name not in self._texts:
@@ -158,7 +159,7 @@ class FakeHarnessGateway:
                                         {"missing": [UNCHANGED_FILE], "sha256": on_disk}))
         self._texts[name] = text
         self.saves.append(name)
-        return Call.succeeded(InstanceFile(name, text, check_instance_text(name, text), sha256(text)))
+        return Call.succeeded(InstanceFile(name, text, instance_issues(name, text), sha256(text)))
 
     def edit_on_disk(self, name: str, text: str) -> None:
         """Someone else (the Sequence Editor, a text editor) changes an instance file."""
@@ -254,7 +255,7 @@ class FakeHarnessGateway:
             issues.append(Issue("sequence", "empty", "Nothing to run"))
         for name in instances:     # the service reads each file at resolve, with the library's check
             if name in self._texts:
-                issues += [i for i in check_instance_text(name, self._texts[name]) if i.severity == "error"]
+                issues += [i for i in instance_issues(name, self._texts[name]) if i.severity == "error"]
         if kind == "one_shot":
             issues += self._check(config)
         steps = tuple(Step(f"s{i + 1}", i + 1, name, self._summaries[name].test_class if name in self._summaries

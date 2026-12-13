@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bench_kit.call import Call
 from debug_harness.domains.shell.connection import RETRY_MAX_MS, RETRY_MS
-from debug_harness.domains.tests.service import ANSWER_TIMEOUT_MS
+from debug_harness.domains.tests.service import ANSWER_TIMEOUT_MS, CHECK_PAUSE_MS
 from station_protocol.errors import ApiError, ErrorCode
 from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP, DebugHarness
 from debug_harness.gateway.fake.station import STEP_MS
@@ -187,15 +187,50 @@ def test_edits_are_saved_before_the_run(dh):
     assert dh.run.outcomeText == "Passed"
 
 
-def test_a_file_with_problems_is_saved_but_not_run(dh):
-    dh.open_session()
+def test_typing_is_checked_once_it_pauses_and_problems_show_at_their_line(dh):
     dh.choose(PMON)
     dh.tests.editText(dh.tests.text.replace('value="20"', 'value="1e3"'))
-    dh.tests.runTest()
+    assert dh.tests.problemText == ""                       # not while typing
+    dh.advance(CHECK_PAUSE_MS)
+    assert dh.tests.problemText == "1 problem" and dh.tests.problemTone == "danger"
+    assert dh.tests.problems.get(0) == {"line": 7, "message": "DC_meas_AvgNum: '1e3' isn't a whole number",
+                                        "severity": "error"}
+    assert dh.tests.errorLines == [7] and dh.tests.warningLines == []
+    dh.tests.editText(dh.tests.text.replace('value="1e3"', 'value="30"'))
+    dh.advance(CHECK_PAUSE_MS)
+    assert dh.tests.problemText == "" and dh.tests.errorLines == []
+
+
+def test_a_file_with_errors_is_neither_saved_nor_run_and_keeps_its_edits(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    edited = dh.tests.text.replace('value="20"', 'value="1e3"')
+    dh.tests.editText(edited)
+    dh.tests.runTest()                                      # straight away: checked before saving
     assert dh.tests.problemText == "1 problem"
-    assert dh.tests.problems.get(0) == {"line": 7, "message": "DC_meas_AvgNum: '1e3' is not a whole number"}
-    assert dh.shell.statusMessage.endswith("but it has problems: fix them first")
+    assert dh.shell.statusMessage == f"{PMON} has problems: fix them first"
+    assert dh.fake.saves == [] and dh.tests.text == edited and dh.tests.edited
     assert dh.run.title == "Opening the session"     # still the last activity: no run started
+
+
+def test_warnings_show_but_dont_stop_a_run(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.editText(dh.tests.text.replace("<RADIO>", "<RADIO_EXTRA>").replace("</RADIO>", "</RADIO_EXTRA>"))
+    dh.advance(CHECK_PAUSE_MS)
+    assert dh.tests.problemText == "1 problem" and dh.tests.problemTone == "warn"
+    assert dh.tests.warningLines == [10] and dh.tests.problems.get(0)["severity"] == "warning"
+    dh.tests.runTest()
+    assert dh.fake.saves == [PMON] and dh.shell.page == "run"
+
+
+def test_coming_back_to_unsaved_edits_shows_their_problems(dh):
+    dh.choose(PMON)
+    dh.tests.editText(dh.tests.text.replace('value="20"', 'value="1e3"'))
+    dh.choose(SWEEP)
+    assert dh.tests.problemText == ""
+    dh.choose(PMON)
+    assert dh.tests.problemText == "1 problem" and dh.tests.errorLines == [7]
 
 
 def test_revert_goes_back_to_the_saved_file(dh):

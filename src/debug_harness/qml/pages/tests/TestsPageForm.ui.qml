@@ -203,18 +203,14 @@ Item {
                     objectName: "problemsList"
                     Layout.fillWidth: true
                     // many problems scroll here instead of squeezing the editor away
+                    signal lineChosen(int line)
                     Layout.preferredHeight: Math.min(contentHeight, Theme.px(110))
                     visible: count > 0
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: AppScrollBar { }
-                    delegate: Text {
+                    delegate: ProblemRow {
                         width: ListView.view.width
-                        text: (model.line > 0 ? "Line " + model.line + ": " : "") + model.message
-                        wrapMode: Text.WordWrap
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontXs
-                        color: Theme.dangerFg
                     }
                 }
                 RowLayout {

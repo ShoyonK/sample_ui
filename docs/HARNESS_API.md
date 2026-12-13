@@ -119,7 +119,8 @@ What resolve does, in order:
 4. Check overrides: each `SECTION.name` exists among the instance's inputs and its value parses as that input's
    type.
 5. Expand with the library (L-6) in the chosen `order`. Each step is a selected instance of a selected group at a
-   condition its `Include` / `Exclude` allow. An exclusion is an `info` issue with code `excluded`, not a step.
+   condition whose temperature its `Exclude` doesn't name, as the runner decides it (REQUIREMENTS.md appendix B).
+   An exclusion is an `info` issue with code `excluded`, not a step.
 6. Apply the simulation policy (substitutions, `simulated`) and the station's rail policy (`rails_applied`; A-5).
 7. Check what only the station knows (positions exist, rails exist, instrument roles exist).
 

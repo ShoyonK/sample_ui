@@ -84,7 +84,7 @@ app/          composition root: builds everything and wires it (container.py), t
 | Folder | Holds |
 |---|---|
 | `models/` | dataclasses for the configuration, the station's facts and events, instances, plans and results (standard library only) |
-| `core/` | pure logic: the configuration form as data and its checks (`config_form.py`), the section 8 state label and what each action needs (`states.py`), the instance tree (`test_tree.py`) |
+| `core/` | pure logic: the configuration form as data and its checks (`config_form.py`), the section 8 state label and what each action needs (`states.py`), the instance tree (`test_tree.py`), an instance file's problems from the shared library (`instance_check.py`), which the Tests page checks as the user types and the fake station checks on read and save (H-XML-2) |
 | `state/` | `StationState` (link, identity, every position's facts, the open session's config), `PreferencesState`, `StatusLine` |
 | `stores/files.py` | the files in the home folder: atomic writes, schema version, profile names that can't be paths |
 | `gateway/` | `port.py` (one interface per API area), `activities.py` (routes each activity's events to whoever started it), `fake/` (the harness API in memory, with a small workspace) |
