@@ -723,6 +723,8 @@ and samples leave it out. Which number is the format version a file declares, an
 the framework team) and whether the framework's runner uses it to read sequences; while that's settled, it is
 built in this repository like `station_protocol`, importing no tool. Which XSD validator it may depend on
 (`lxml` or `xmlschema`). Whether `TsXMLModel` already contains a model to start from.
+*Partly settled 2026-12-13:* it is built in this repository, and its XSD validator is `lxml`. Whether it moves to
+`labate`, and whether the runner uses it, are still the framework team's call.
 
 **Q-22 The characterization proposal.** Will its owners (the Sequence Editor / characterization harness side)
 agree that its models become the Station API's `tests` methods (section 3.2), with the Sequence Editor as a Station
