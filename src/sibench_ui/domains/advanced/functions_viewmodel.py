@@ -10,7 +10,7 @@ from sibench_ui.core.console import FUNCTION_PLACEHOLDER
 from sibench_ui.domains.advanced.advanced_viewmodel import OutputModel
 from sibench_ui.domains.advanced.functions import CustomFunctionService
 from sibench_ui.models.dialogs import ConfirmRequest, PromptField, PromptRequest
-from sibench_ui.shared.highlighter import HighlighterHost
+from bench_kit.qt.highlighter import HighlighterHost
 from sibench_ui.shared.interactions import InteractionService
 from bench_kit.qt.shims import pyqtProperty
 from bench_kit.qt.viewmodel import BaseViewModel, qprop

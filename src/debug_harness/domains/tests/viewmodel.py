@@ -8,6 +8,7 @@ from typing import Optional, Set, Tuple
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from bench_kit.qt.shims import pyqtProperty
+from bench_kit.qt.highlighter import HighlighterHost, XmlHighlighter
 from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, qprop
 from debug_harness.core import states, test_tree
 from debug_harness.domains.setup.service import ConfigService
@@ -28,6 +29,7 @@ class TestsViewModel(BaseViewModel):
         super().__init__(parent)
         self._tests = tests
         self._config = config
+        self._highlighters = HighlighterHost(XmlHighlighter)   # the instance XML, coloured (H-XML-1)
         self._state = state
         self._expanded: Set[str] = set()
         self._tree = DictListModel(TREE_ROLES, self)
@@ -130,6 +132,10 @@ class TestsViewModel(BaseViewModel):
             return
         self._expanded ^= {key}
         self._refresh()
+
+    @pyqtSlot(QObject, bool)
+    def attachHighlighter(self, document: QObject, dark: bool) -> None:  # noqa: N802
+        self._highlighters.attach(document, dark)
 
     @pyqtSlot()
     def collapseAll(self) -> None:  # noqa: N802

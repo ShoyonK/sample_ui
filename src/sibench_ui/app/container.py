@@ -90,7 +90,8 @@ from sibench_ui.models.registers import PeripheralDef, RegisterDef
 from sibench_ui.models.settings import Preferences
 from sibench_ui.shared.dialogs import DialogsViewModel, QmlInteractions
 from sibench_ui.shared.error_presenter import ErrorPresenter
-from sibench_ui.shared.highlighter import HighlighterHost
+from bench_kit.qt.highlighter import HighlighterHost
+from sibench_ui.shared.highlighter import PythonHighlighter
 from sibench_ui.shared.interactions import InteractionService
 from sibench_ui.state.preferences import PreferencesState
 from sibench_ui.state.selection import SelectionState
@@ -166,7 +167,7 @@ class ServiceContainer:
         self.interactions: InteractionService = interactions or QmlInteractions(self.dialogs)
         if breadcrumb is not None:
             self.interactions = BreadcrumbInteractions(self.interactions, breadcrumb)
-        self.highlighters = HighlighterHost()
+        self.highlighters = HighlighterHost(PythonHighlighter)
         self.services = self._build_services()
         self.selection.changed.connect(self._selection_changed)   # needs the catalog: whose tree a selection is from
         self.shell = self._build_viewmodels()

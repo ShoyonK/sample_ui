@@ -1,6 +1,8 @@
 import QtQuick 2.15
+import BenchKit.Theme 1.0
 
 TestsPageForm {
+    id: page
     readonly property var vm: app.tests
 
     rootLabel.text: vm.root
@@ -24,6 +26,7 @@ TestsPageForm {
     editor.readOnly: !vm.editable
     editor.placeholder: vm.editorNote
     editor.onEdited: vm.editText(text)
+    editor.onDocumentReady: vm.attachHighlighter(doc, Theme.dark)       // H-XML-1
     revertButton.enabled: vm.edited && vm.editable
     revertButton.tip: vm.edited ? "Back to the file as saved" : "No changes"
     revertButton.onClicked: vm.revert()
@@ -37,4 +40,9 @@ TestsPageForm {
     runTestButton.busy: vm.busy
     runTestButton.tip: vm.canRunTest ? "Runs this instance in the open session" : vm.runTestWhy
     runTestButton.onClicked: vm.runTest()
+
+    Connections {
+        target: Theme
+        function onDarkChanged() { page.vm.attachHighlighter(page.editor.editor.textDocument, Theme.dark) }
+    }
 }

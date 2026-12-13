@@ -38,7 +38,8 @@ src/station_protocol/, src/station_client/   the wire, shared by every station G
 | `scheduler.py` | `Scheduler`, and `ManualScheduler` so tests control time exactly, with no sleeps |
 | `observable.py` | `Event`: services publish changes without depending on Qt |
 | `zoom.py` | text size, 70 % to 150 % |
-| `qt/` | the only Qt in the kit: `QtScheduler`, `QtPoster`, the ViewModel base (`qprop`, `BaseViewModel`, `DictListModel`), Ctrl+wheel zoom, typed shims for PyQt5's stubs |
+| `code_colors.py` | the colours code is shown in, light and dark |
+| `qt/` | the only Qt in the kit: `QtScheduler`, `QtPoster`, the ViewModel base (`qprop`, `BaseViewModel`, `DictListModel`), the code editor's highlighters (`HighlighterHost`, `XmlHighlighter`), Ctrl+wheel zoom, typed shims for PyQt5's stubs |
 | `qml/BenchKit/Theme` | the `Theme` singleton: colours, spacing, type, light and dark |
 | `qml/BenchKit/Components` | base components: buttons, fields, cards, chips, status pill, dialogs, code editor, console panel, plots |
 

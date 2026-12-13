@@ -9,11 +9,11 @@ from __future__ import annotations
 import keyword
 from typing import Dict, List, Optional, Tuple
 
-from PyQt5 import sip
-from PyQt5.QtCore import QObject, QRegularExpression
-from PyQt5.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat, QTextDocument
+from PyQt5.QtCore import QRegularExpression
+from PyQt5.QtGui import QColor, QFont, QTextCharFormat, QTextDocument
 
-from sibench_ui.core.highlight import DARK, LIGHT
+from bench_kit.code_colors import DARK, LIGHT
+from bench_kit.qt.highlighter import ThemedHighlighter
 
 _WORDS = sorted(set(keyword.kwlist) | {"True", "False", "None", "self"})
 _RULES: List[Tuple[str, str]] = [
@@ -26,7 +26,7 @@ _RULES: List[Tuple[str, str]] = [
 _TRIPLE = ('"""', "'''")
 
 
-class PythonHighlighter(QSyntaxHighlighter):
+class PythonHighlighter(ThemedHighlighter):
     """Colours an editable QML text document as Python, line by line, with block state for triple quotes."""
 
     def __init__(self, document: QTextDocument, dark: bool = False) -> None:
@@ -108,22 +108,3 @@ def _after_string(text: str, i: int) -> int:
             return i + 1
         i += 1
     return len(text)
-
-
-class HighlighterHost:
-    """Keeps one highlighter per document alive (Qt doesn't own it from Python's side). A highlighter goes with
-    its document, e.g. when its page pops out into another window, so deleted ones are dropped first."""
-
-    def __init__(self) -> None:
-        self._highlighters: List[PythonHighlighter] = []
-
-    def attach(self, quick_document: QObject, dark: bool) -> None:
-        document = quick_document.textDocument() if hasattr(quick_document, "textDocument") else None
-        if not isinstance(document, QTextDocument):
-            return
-        self._highlighters = [h for h in self._highlighters if not sip.isdeleted(h)]
-        for h in self._highlighters:
-            if h.document() is document:
-                h.set_dark(dark)
-                return
-        self._highlighters.append(PythonHighlighter(document, dark))
