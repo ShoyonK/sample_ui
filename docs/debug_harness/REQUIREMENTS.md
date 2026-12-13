@@ -567,7 +567,7 @@ The theme, zoom and base components come from the shared `bench_kit` (H-ARCH-1, 
 │ ⓘ  ├─────────────────────────────────────────────────────────────────────────────────────────┤
 │    │ Console ▴  (bottom dock: test output, harness log)                                      │
 ├────┴─────────────────────────────────────────────────────────────────────────────────────────┤
-│ Workspace C:\…\six_rf_workspace_…  ·  protocol 3 · station 2.4.1  ·  Ready  ·  100 %         │  status bar
+│ Session open on position 1                 LAB0021264 · release 2.4.1 · protocol 3  ·  100 % │  status bar
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -575,8 +575,9 @@ The theme, zoom and base components come from the shared `bench_kit` (H-ARCH-1, 
   Open / Close button; **Save Profile…** and **Load Profile…**; the theme switch; and **Open in SiBench** (the prototype's Launch SiRAT, H-EXT-1),
   **Disconnect DUT** and, only while the position has a fault, **Recover** (H-RUN-11). These
   stay in reach from every page, where the prototype had them in a bottom bar.
-- **Status bar:** workspace path and its check (H-WS-1), protocol and station release, the run's progress while one
-  runs, and the zoom level.
+- **Status bar:** the last thing that happened (a run waiting to start, a save that failed), the station's name,
+  release and protocol, and the zoom level. *Decided 2026-12-13:* it stays this small; the workspace path and its
+  check are on the Tests page, and a run's progress on the Run page.
 
 ### 9.3 Pages
 
