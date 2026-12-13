@@ -9,6 +9,9 @@ one-shot plan, after that means it has to be resolved again (H-RUN-6).
 The XML is checked with the shared library a moment after the user stops typing, and again before it's saved
 (H-XML-2): a file with errors isn't saved or run, and its edits stay in the editor.
 
+The editor works in "\n" line endings, whatever the file has; saving writes the file's own line endings back
+(H-XML-3), so a Windows file isn't shown as edited when it's opened, nor rewritten when it's saved.
+
 Saving and resolving are station calls: if no answer comes within ANSWER_TIMEOUT_MS (the link dropped and no
 error reached us), the attempt is given up, so Run Test doesn't stay disabled for good. A late answer to a
 given-up attempt is ignored.
@@ -61,6 +64,7 @@ class TestsService:
         self.saved_text = ""           # the file as last read or saved
         self.text = ""                 # as edited
         self.saved_sha = ""            # the SHA-256 of the file the edits are based on (H-XML-4)
+        self.newline = "\n"            # the file's line ending, written back on save (H-XML-3)
         self.issues: Tuple[Issue, ...] = ()
         self.reading = ""              # the instance whose file is being read, or ""
         self.read_error = ""
@@ -143,8 +147,9 @@ class TestsService:
             if self.current is not found:
                 return
             self.reading = ""
-            self.saved_text, self.saved_sha, self.issues = file.text, file.sha256, file.issues
-            self.text = file.text
+            self.newline = line_ending(file.text)
+            self.saved_text, self.saved_sha, self.issues = as_lf(file.text), file.sha256, file.issues
+            self.text = self.saved_text
             draft = self._drafts.pop(found.name, None)
             if draft is not None:
                 # the edits stay based on the file as first read: if it changed since, saving says so
@@ -167,7 +172,7 @@ class TestsService:
         return self.current is not None and self.reading == "" and self.read_error == ""
 
     def edit(self, text: str) -> None:
-        if self.editable and text != self.text:
+        if self.editable and not self.conflict and text != self.text:
             self.text = text
             self._cancel_check()
             self._pending_check = self._scheduler.later(CHECK_PAUSE_MS, self._check)
@@ -232,14 +237,21 @@ class TestsService:
             then(current, self.text)
             return
         text = self.text
+        on_disk = with_line_ending(text, self.newline)
 
         def saved(file: InstanceFile) -> None:
             if attempt != self._attempt:
                 return    # given up on: the user was told, and may have started again
             if self.current is current:
-                self.saved_text, self.saved_sha, self.issues = text, file.sha256, file.issues
+                self.saved_text, self.saved_sha = text, file.sha256
+                if self.text == text:
+                    self.issues = file.issues     # otherwise the newer edits' own check stands
             else:
-                self._drafts.pop(current.name, None)
+                draft = self._drafts.get(current.name)
+                if draft is not None and draft[0] == text:
+                    del self._drafts[current.name]
+                elif draft is not None:   # edited again before the save landed: keep those, based on this save
+                    self._drafts[current.name] = (draft[0], file.sha256)
             if has_errors(file.issues):
                 self._stop(f"Saved {current.name}, but it has problems: fix them first")
                 return
@@ -252,7 +264,7 @@ class TestsService:
                 return
             if UNCHANGED_FILE in error.data.get("missing", ()) and self.current is current:
                 disk_sha = str(error.data.get("sha256", ""))
-                if disk_sha == hashlib.sha256(text.encode("utf-8")).hexdigest():
+                if disk_sha == hashlib.sha256(on_disk.encode("utf-8")).hexdigest():
                     # the file already holds these edits (a save we gave up on landed): nothing to choose; the
                     # instance's problems come with the next read, so run only from a fresh click
                     self.saved_text, self.saved_sha = text, disk_sha
@@ -263,7 +275,7 @@ class TestsService:
                 return
             self._stop(f"Couldn't save {current.name}: {error.message}")
 
-        self._workspace.save_instance(current.name, text, self.saved_sha).then(saved, failed)
+        self._workspace.save_instance(current.name, on_disk, self.saved_sha).then(saved, failed)
 
     def _resolve_then_propose(self, current: InstanceSummary, text: str, config: Optional[HarnessConfig]) -> None:
         """No config: a plan for the open session. A config: a one-shot plan. `text` is the instance as saved:
@@ -283,8 +295,9 @@ class TestsService:
             self._end_attempt()
             title = f"Run of {current.test_class}" if kind == "run" else f"Run once of {current.test_class}"
             start = self._tests.run if kind == "run" else self._tests.run_once
+            session = self._state.sessions_ended(position)
             self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id),
-                                        lambda: self._stale(current, text, config)))
+                                        lambda: self._stale(current, text, config, position, session)))
             self._status.set(f"{title}: check the plan, then start it" if plan.runnable
                              else f"{title} can't start: the plan has problems")
             self.changed.emit()
@@ -292,12 +305,18 @@ class TestsService:
         self._tests.resolve([current.name], position, config).then(
             resolved, lambda e: self._stop(f"Can't run: {e.message}", attempt))
 
-    def _stale(self, instance: InstanceSummary, text: str, config: Optional[HarnessConfig]) -> str:
-        """Why a plan made from `instance` as `text` (and `config`, for a one-shot plan) no longer matches what
-        the user has, or "" when it still does."""
-        now = self.text if self.current is instance else self._drafts.get(instance.name, (text, ""))[0]
+    def _stale(self, instance: InstanceSummary, text: str, config: Optional[HarnessConfig], position: int,
+               session: int) -> str:
+        """Why a plan made from `instance` as `text` (and `config`, for a one-shot plan; in the session open at
+        `position` then, for a session plan) no longer matches what the user has, or "" when it still does."""
+        shown = self.current is not None and self.current.name == instance.name
+        now = self.text if shown else self._drafts.get(instance.name, (text, ""))[0]
         if now != text:
             return f"{instance.name} changed since this plan was made: run it again from Tests"
+        if config is None and position != self._state.position:
+            return f"This plan is for position {position}: run it again from Tests"
+        if config is None and self._state.sessions_ended(position) != session:
+            return "The session this plan was made in has ended: run it again from Tests"
         if config is not None and self._config.config != config:
             return "The configuration changed since this plan was made: run it again from Tests"
         return ""
@@ -337,3 +356,17 @@ def issues_by_line(issues: Tuple[Issue, ...]) -> Dict[int, List[str]]:
     for issue in issues:
         lines.setdefault(issue.line, []).append(issue.message)
     return lines
+
+
+def line_ending(text: str) -> str:
+    """The file's line ending: Windows' when its first line ends with one."""
+    first = text.find("\n")
+    return "\r\n" if first > 0 and text[first - 1] == "\r" else "\n"
+
+
+def as_lf(text: str) -> str:
+    return text.replace("\r\n", "\n")
+
+
+def with_line_ending(text: str, newline: str) -> str:
+    return text if newline == "\n" else as_lf(text).replace("\n", newline)

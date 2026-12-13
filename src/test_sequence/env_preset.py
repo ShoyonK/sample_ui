@@ -27,7 +27,7 @@ from test_sequence.issues import Issue, Severity
 
 VOLT_CURRENT_DELIM = "@"
 SPLIT_ENABLE = "Split_Enable"
-_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", re.ASCII)   # 0-9 only, not "²" or "٣"
 
 
 @dataclass(frozen=True)
@@ -82,8 +82,11 @@ def parse_env_preset(text: str, path: str = "env-preset", *,
     if len(header) < 2:
         err("The header needs a temperature column and a soak time column first")
         return EnvTable(columns, ()), tuple(issues)
-    for name in sorted({c for c in columns[2:] if columns[2:].count(c) > 1}):
-        err(f"Column {name} appears more than once; the runner uses only the last", "warning")
+    for name in sorted({c for c in columns if columns.count(c) > 1}):
+        err(f"Column {name or '(no name)'} appears more than once; the runner uses only the last", "warning")
+    for number_, name in enumerate(columns[2:], 3):
+        if not name:
+            err(f"Column {number_} has no name; a value under it sets a channel with no name", "warning")
     if len(rows) == 1:
         err("The table has no conditions, so nothing runs", "warning")
 
@@ -105,7 +108,7 @@ def parse_env_preset(text: str, path: str = "env-preset", *,
             bad = True
         channels: dict[str, Channel] = {}
         split: str | None = None
-        for field in header[2:]:
+        for field in dict.fromkeys(header[2:]):   # a repeated column once: its last cell, as the runner reads it
             value = cell[field]
             if field == SPLIT_ENABLE:
                 split = value
@@ -131,6 +134,9 @@ def parse_env_preset(text: str, path: str = "env-preset", *,
             channels[name] = Channel(name, voltage, current)
         if not channels and require_channel and not bad:
             err(f"{label} sets no channel; a condition needs at least one voltage")
+            bad = True
+        if soak is not None and not math.isfinite(soak * 60.0):
+            err(f"{label}: the soak time ({columns[1]}) is too large")
             bad = True
         if bad or temperature is None or soak is None:
             continue

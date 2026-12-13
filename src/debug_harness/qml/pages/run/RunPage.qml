@@ -40,5 +40,6 @@ RunPageForm {
     issuesView.visible: vm.planShown && issuesView.count > 0
     issuesTitle.visible: issuesView.visible
     // the plan's file paths need more room than the set-up lines
-    sideWidth: vm.planShown ? Math.max(360, Theme.px(420)) : Math.max(300, Theme.px(320))
+    // never more than half the page, so the steps keep room when zoomed in on a small window
+    sideWidth: Math.min(width * 0.5, vm.planShown ? Math.max(360, Theme.px(420)) : Math.max(300, Theme.px(320)))
 }

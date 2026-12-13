@@ -119,14 +119,18 @@ class RunService:
 
     def start(self, activity: Activity, call: Callable[[], Call[str]],
               on_done: Optional[Callable[[Activity], None]] = None) -> bool:
-        """Shows this activity from now on; `call` sends the start call, which resolves with the activity id.
-        Returns False, sending nothing, while the last activity hasn't ended."""
+        """Shows this activity from now on, in place of any plan waiting to be started; `call` sends the start
+        call, which resolves with the activity id. Returns False, sending nothing, while the last activity hasn't
+        ended."""
         if self.active:
             assert self.current is not None
             self._status.set(f"Wait until {self.current.title[0].lower() + self.current.title[1:]} ends")
             return False
         if activity.plan is not None:
             activity.statuses = {s.step_id: PENDING for s in activity.plan.steps}
+        # whatever starts now (a session opening or closing too) is shown, and how it went stays shown: a plan
+        # waiting to be started was made before it, so it goes
+        self.proposal = None
         self.current = activity
         self._status.set(activity.title + "…")
         self.changed.emit()

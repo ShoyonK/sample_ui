@@ -19,6 +19,7 @@ class StationState:
         self.recovering = False
         self._facts: Dict[int, PositionFacts] = {}
         self._session_configs: Dict[int, HarnessConfig] = {}   # the config each session this window opened has
+        self._sessions_ended: Dict[int, int] = {}   # how many open sessions each position has seen end
 
     @property
     def facts(self) -> Optional[PositionFacts]:
@@ -45,8 +46,15 @@ class StationState:
         self.changed.emit()
 
     def set_facts(self, positions: Tuple[PositionFacts, ...]) -> None:
+        for p in positions:
+            if _is_open(self._facts.get(p.position)) and not _is_open(p):
+                self._sessions_ended[p.position] = self._sessions_ended.get(p.position, 0) + 1
         self._facts = {p.position: p for p in positions}
         self.changed.emit()
+
+    def sessions_ended(self, position: int) -> int:
+        """Changes when an open session at this position ends: a plan made in one isn't for the next."""
+        return self._sessions_ended.get(position, 0)
 
     def set_position(self, position: int) -> None:
         if position != self.position:
@@ -57,3 +65,7 @@ class StationState:
         if recovering != self.recovering:
             self.recovering = recovering
             self.changed.emit()
+
+
+def _is_open(facts: Optional[PositionFacts]) -> bool:
+    return facts is not None and facts.session is not None and facts.session.state == OPEN

@@ -54,3 +54,11 @@ def test_dark_mode_changes_the_colours_of_the_same_document(qapp):
     host.attach(Quick(), True)       # the same document again: only its theme changes
     assert colour_at(doc, 0, 1) == DARK["keyword"].upper()
     assert QColor(DARK["keyword"]).isValid()
+
+
+def test_a_quote_inside_a_comment_doesnt_colour_what_follows_it(qapp):
+    doc, _keep = highlighted("<!-- don't --> <prop name='a'/>\n<!-- it's\nstill -->  <b/>")
+    assert colour_at(doc, 0, 16) == LIGHT["keyword"].upper()          # prop, not a string
+    assert colour_at(doc, 0, 21) == LIGHT["function"].upper()         # name
+    assert colour_at(doc, 0, 26) == LIGHT["string"].upper()           # 'a'
+    assert colour_at(doc, 2, 11) == LIGHT["keyword"].upper()          # <b/> after a comment across lines

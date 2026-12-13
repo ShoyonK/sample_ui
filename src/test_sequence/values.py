@@ -39,7 +39,7 @@ def parse_value(type_name: str, text: str) -> Parsed:
     if type_name == INT32:
         stripped = text.strip()
         digits = stripped[1:] if stripped[:1] in "+-" else stripped
-        if not digits.isdigit():
+        if not (digits.isascii() and digits.isdigit()):   # 0-9 only: "²" is a digit to Python but not to int()
             return Parsed(text, f"{text!r} isn't a whole number")
         value = int(stripped)
         if not _INT32[0] <= value <= _INT32[1]:

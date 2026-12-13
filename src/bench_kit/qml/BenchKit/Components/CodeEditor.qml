@@ -3,7 +3,8 @@ import QtQuick.Controls 2.15
 import BenchKit.Theme 1.0
 
 // A monospace code editor with line numbers (tracebacks name lines). `code` is the ViewModel's text;
-// typing emits edited(text). Tab inserts four spaces; Ctrl+Enter emits runRequested().
+// typing emits edited(text), and only typing: setting `code` doesn't, even where the document changes it (it keeps
+// "\n" line endings). Tab inserts four spaces unless read-only; Ctrl+Enter emits runRequested().
 // documentReady(doc) hands the QQuickTextDocument to whoever attaches syntax highlighting.
 // errorLines / warningLines (1-based) mark those line numbers; goToLine(n) puts the cursor at a line's start.
 Rectangle {
@@ -15,6 +16,7 @@ Rectangle {
     property bool readOnly: false
     property var errorLines: []
     property var warningLines: []
+    property bool _syncing: false     // `code` is being copied in: not an edit
 
     property alias editor: area
     signal edited(string text)
@@ -28,6 +30,15 @@ Rectangle {
             position += lines[i].length + 1
         area.forceActiveFocus()
         area.cursorPosition = position
+        flick.follow(area.cursorRectangle)   // even when the cursor was already there
+    }
+
+    function _sync() {
+        if (area.text === code)
+            return
+        _syncing = true
+        area.text = code
+        _syncing = false
     }
 
     radius: Theme.radius
@@ -35,9 +46,9 @@ Rectangle {
     border.color: area.activeFocus ? Theme.textPrimary : Theme.borderStrong
     clip: true
 
-    onCodeChanged: if (area.text !== code) area.text = code
+    onCodeChanged: _sync()
     Component.onCompleted: {
-        area.text = code
+        _sync()
         documentReady(area.textDocument)
     }
 
@@ -122,10 +133,10 @@ Rectangle {
             background: null
             Accessible.name: root.accessibleName
             readOnly: root.readOnly
-            onTextChanged: if (text !== root.code) root.edited(text)
+            onTextChanged: if (!root._syncing && text !== root.code) root.edited(text)
             onCursorRectangleChanged: flick.follow(cursorRectangle)
             Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Tab) {
+                if (event.key === Qt.Key_Tab && !root.readOnly) {
                     area.remove(area.selectionStart, area.selectionEnd)
                     area.insert(area.cursorPosition, "    ")
                     event.accepted = true

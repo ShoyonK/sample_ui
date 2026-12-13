@@ -31,11 +31,15 @@ def parse_filter(text: str | None, path: str) -> tuple[tuple[FilterRow, ...], tu
         return (), ()
     issues: list[Issue] = []
     try:
-        data = json.loads(text)
+        data = json.loads(text, parse_constant=_no_constant)
+    except _NotFinite as e:
+        return (), (Issue("error", path, f"{e} isn't a number the runner can read; write a finite number"),)
+    except RecursionError:
+        return (), (Issue("error", path, "Is nested too deeply to read"),)
     except json.JSONDecodeError as e:
         try:
             data = ast.literal_eval(text.strip())
-        except (ValueError, SyntaxError):
+        except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
             return (), (Issue("error", path, f"Isn't valid JSON: {e.msg} (character {e.pos + 1})"),)
         issues.append(Issue("warning", path, "Isn't JSON, but the runner reads it as Python; write it as JSON"))
     if not isinstance(data, (list, tuple)):
@@ -47,6 +51,15 @@ def parse_filter(text: str | None, path: str) -> tuple[tuple[FilterRow, ...], tu
             continue
         rows.append({str(k): v for k, v in item.items()})
     return tuple(rows), tuple(issues)
+
+
+class _NotFinite(ValueError):
+    pass
+
+
+def _no_constant(name: str) -> object:
+    """JSON's NaN and Infinity: the runner reads the text as Python, where they aren't names."""
+    raise _NotFinite(name)
 
 
 def excluded_temperatures(rows: tuple[FilterRow, ...]) -> tuple[object, ...]:
@@ -61,4 +74,8 @@ def excludes(rows: tuple[FilterRow, ...], temperature_c: float) -> bool:
 def as_temperature(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None   # the runner compares a float with it, which a string never equals
-    return float(value) if math.isfinite(value) else None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None   # an integer too large for a float matches no temperature
+    return number if math.isfinite(number) else None

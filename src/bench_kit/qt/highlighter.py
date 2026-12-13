@@ -52,13 +52,13 @@ class XmlHighlighter(ThemedHighlighter):
         self.rehighlight()
 
     def highlightBlock(self, text: Optional[str]) -> None:  # noqa: N802 (Qt API)
-        text = text or ""
+        text = _blank_comments(text or "", self.previousBlockState() == _IN_COMMENT)
         for kind, regex in self._rules:
             matches = regex.globalMatch(text)
             while matches.hasNext():
                 m = matches.next()
                 self.setFormat(m.capturedStart(), m.capturedLength(), self._formats[kind])
-        self._comments(text)
+        self._comments(self.currentBlock().text())
 
     def _comments(self, text: str) -> None:
         """Comments win over everything, and may span lines: block state 1 = this line starts inside one."""
@@ -75,6 +75,21 @@ class XmlHighlighter(ThemedHighlighter):
             self.setFormat(start, end + 3 - start, self._formats["comment"])
             pos, inside = end + 3, False
         self.setCurrentBlockState(0)
+
+
+def _blank_comments(text: str, inside: bool) -> str:
+    """The line with its comments' text replaced by spaces, so a quote or tag inside a comment can't pair with
+    one outside it. Positions are kept: the comments themselves are coloured afterwards."""
+    out, pos = [], 0
+    while pos < len(text):
+        start = pos if inside else text.find("<!--", pos)
+        if start < 0:
+            break
+        end = text.find("-->", start if inside else start + 4)
+        stop = len(text) if end < 0 else end + 3
+        out.append(text[pos:start] + " " * (stop - start))
+        pos, inside = stop, False
+    return "".join(out) + text[pos:]
 
 
 class HighlighterHost:

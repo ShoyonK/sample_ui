@@ -85,13 +85,45 @@ def test_a_plan_with_problems_shows_them_and_cannot_start(dh):
     assert not dh.run.canStart and dh.run.startWhy == "Fix the problems below, then run it again from Tests"
 
 
-def test_a_session_plan_cannot_start_once_the_session_is_closed(dh):
+def test_closing_the_session_shows_the_closing_in_place_of_a_waiting_plan(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
     dh.shell.closeSession()
     dh.advance(SESSION_OPEN_MS)
-    assert dh.run.planShown and not dh.run.canStart and dh.run.startWhy == "Needs an open session"
+    assert not dh.run.planShown and dh.run.title == "Closing the session"
+
+
+def test_a_session_plan_cannot_start_once_its_session_is_closed_elsewhere(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    config = dh.container.state.session_config
+    dh.fake.close_session(1)                # another client
+    dh.advance(SESSION_OPEN_MS)
+    ended = "The session this plan was made in has ended: run it again from Tests"
+    assert dh.run.planShown and not dh.run.canStart and dh.run.startWhy == ended
+    dh.fake.open_session(config)            # and opens a new one: still not this plan's session
+    dh.advance(SESSION_OPEN_MS)
+    assert not dh.run.canStart and dh.run.startWhy == ended
+
+
+def test_a_session_plan_is_for_the_position_it_was_made_at(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    dh.container.state.set_position(2)
+    assert not dh.run.canStart and dh.run.startWhy == "This plan is for position 1: run it again from Tests"
+
+
+def test_opening_a_session_shows_how_it_went_in_place_of_a_waiting_run_once_plan(dh):
+    dh.configure()
+    dh.choose(PMON)
+    dh.tests.runOnce()
+    assert dh.run.planShown
+    dh.shell.openSession()
+    dh.advance(SESSION_OPEN_MS)
+    assert not dh.run.planShown and dh.run.title == "Opening the session" and dh.run.outcomeText != "Not started"
 
 
 def test_the_station_config_chosen_on_setup_is_the_one_the_plan_uses(dh):

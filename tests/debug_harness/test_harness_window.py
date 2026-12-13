@@ -250,3 +250,24 @@ def test_a_bad_value_typed_in_the_xml_is_marked_at_its_line_and_its_problem_goes
     window.click("problem_0")
     text = str(area.property("text"))
     assert area.property("cursorPosition") == len("\n".join(text.split("\n")[:6])) + 1
+
+
+def test_a_windows_file_opens_in_the_editor_unedited(window):
+    window.h.fake.edit_on_disk(PMON, window.h.fake.instance_text(PMON).replace("\n", "\r\n"))
+    window.navigate("tests")
+    window.h.choose(PMON)
+    window.settle()
+    assert not window.h.tests.edited and not window.enabled("revertButton")
+
+
+def test_tab_doesnt_change_a_read_only_editor(window):
+    window.navigate("tests")
+    window.h.choose(PMON)
+    window.settle()
+    window.find("instanceEditor").setProperty("readOnly", True)
+    area = window.find("codeEditorArea")
+    before = str(area.property("text"))
+    area.forceActiveFocus()
+    window._key(Qt.Key_Tab, "\t")
+    window.settle()
+    assert str(area.property("text")) == before and not window.h.tests.edited

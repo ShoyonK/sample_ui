@@ -64,9 +64,9 @@ def _check_instance(path: str, instance: TestInstance, table: EnvTable) -> list[
                         ("TestTime_hours", instance.time_hours)):
         if value is not None and not math.isfinite(value):
             out.append(Issue("error", f"{path}.{name}", "Must be a finite number"))
-    _, include_issues = parse_filter(instance.include, f"{path}.Include")
+    include_rows, include_issues = parse_filter(instance.include, f"{path}.Include")
     out += include_issues
-    if instance.include and instance.include.strip() and not include_issues:
+    if include_rows:
         out.append(Issue("warning", f"{path}.Include",
                          "The runner doesn't apply Include; this instance runs at every condition not excluded"))
     rows, exclude_issues = parse_filter(instance.exclude, f"{path}.Exclude")
@@ -97,11 +97,21 @@ def _check_instance(path: str, instance: TestInstance, table: EnvTable) -> list[
     return out
 
 
+def _read_instance_file(file: Path) -> tuple[InstanceFile | None, tuple[Issue, ...]]:
+    if not file.is_file():
+        return None, ()
+    try:
+        data = file.read_bytes()
+    except OSError as e:
+        return None, (Issue("error", "", f"Can't be read: {e.strerror or e}"),)
+    return check_instance(data, file.name)
+
+
 def _check_instance_file(path: str, instance: TestInstance, folder: Path,
                          files: dict[Path, tuple[InstanceFile | None, tuple[Issue, ...]]]) -> list[Issue]:
     file = folder / f"{instance.name}.xml"
     if file not in files:
-        files[file] = check_instance(file.read_bytes(), file.name) if file.is_file() else (None, ())
+        files[file] = _read_instance_file(file)
     parsed, issues = files[file]
     where = f"{path}.TestInstanceName"
     if parsed is None and not issues:
@@ -121,7 +131,7 @@ def _check_instance_file(path: str, instance: TestInstance, folder: Path,
         return out
     for oi, prop in enumerate(instance.overrides):
         opath = f"{path}.TestInstanceOverrides.prop[{oi}]"
-        if prop.name is None or "." not in prop.name:
+        if prop.name is None or not all(prop.name.partition(".")[::2]):
             out.append(Issue("error", opath, f"The name {prop.name!r} must have the form SECTION.name"))
             continue
         section_name, _, name = prop.name.partition(".")

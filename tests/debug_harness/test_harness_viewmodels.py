@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from bench_kit.call import Call
 from debug_harness.domains.shell.connection import RETRY_MAX_MS, RETRY_MS
 from debug_harness.domains.tests.service import ANSWER_TIMEOUT_MS, CHECK_PAUSE_MS
@@ -502,3 +504,70 @@ def test_the_top_bar_names_the_session_dut_not_the_one_being_edited(dh):
     dh.shell.closeSession()
     dh.advance(SESSION_OPEN_MS)
     assert dh.shell.benchText == "LAB-FAKE-01 · Pos 1 · EFX"
+
+
+def _hold_saves(dh):
+    """Saves answer only when the returned list's functions are called."""
+    pending = []
+    real_save = dh.fake.save_instance
+
+    def slow_save(name, text, base):
+        call = Call()
+        pending.append(lambda: real_save(name, text, base).then(call.resolve, call.reject))
+        return call
+
+    dh.fake.save_instance = slow_save
+    return pending
+
+
+def test_a_windows_file_opens_unedited_and_is_saved_with_its_own_line_endings(dh):
+    dh.fake.edit_on_disk(PMON, dh.fake.instance_text(PMON).replace("\n", "\r\n"))
+    dh.open_session()
+    dh.choose(PMON)
+    assert not dh.tests.edited and "\r" not in dh.tests.text
+    dh.tests.editText(dh.tests.text.replace('value="20"', 'value="50"'))
+    dh.tests.runTest()
+    saved = dh.fake.instance_text(PMON)
+    assert 'value="50"' in saved and saved.count("\r\n") == saved.count("\n") and not dh.tests.edited
+
+
+def test_edits_made_while_a_save_is_on_its_way_keep_their_own_problems(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    pending = _hold_saves(dh)
+    dh.tests.editText(dh.tests.text.replace('value="20"', 'value="50"'))
+    dh.tests.runTest()
+    dh.tests.editText(dh.tests.text.replace('value="50"', 'value="5x"'))
+    dh.advance(CHECK_PAUSE_MS)
+    assert dh.tests.problemText == "1 problem"
+    pending.pop()()
+    assert dh.tests.problemText == "1 problem" and dh.tests.edited
+
+
+def test_edits_left_while_a_save_is_on_its_way_are_kept(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    pending = _hold_saves(dh)
+    dh.tests.editText(dh.tests.text.replace('value="20"', 'value="50"'))
+    dh.tests.runTest()
+    newer = dh.tests.text.replace('value="50"', 'value="60"')
+    dh.tests.editText(newer)
+    dh.choose(SWEEP)
+    pending.pop()()
+    dh.choose(PMON)
+    assert dh.tests.text == newer and dh.tests.edited
+    dh.tests.runTest()
+    pending.pop()()
+    assert 'value="60"' in dh.fake.instance_text(PMON)      # based on the save that landed: no false conflict
+
+
+def test_a_plan_notices_edits_after_the_tests_are_listed_again(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.tests.runTest()
+    dh.fake._summaries = {k: replace(v) for k, v in dh.fake._summaries.items()}   # as a real station sends anew
+    dh.tests.reload()                     # the instance list again: new summaries for the same instances
+    dh.choose(SWEEP)
+    dh.choose(PMON)
+    dh.tests.editText(dh.tests.text.replace('value="20"', 'value="70"'))
+    assert not dh.run.canStart and dh.run.startWhy.endswith("changed since this plan was made: run it again from Tests")

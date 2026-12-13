@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import threading
 from functools import cache
 from pathlib import Path
 
@@ -20,11 +21,14 @@ from test_sequence.model import (
     DEPRECATED_LISTS, ActionBlockInstance, ArrayOfTestSequence, Conditions, EnvPreset, Limit, OverrideProp,
     TestGroup, TestInstance, TestSequence,
 )
-from test_sequence.xmlparse import parser, syntax_message
+from test_sequence.xmlparse import as_bytes, parser, syntax_message, text_of
 
 SCHEMA_DIR = Path(__file__).with_name("schema")
 SEQUENCE_XSD = SCHEMA_DIR / "TestSequenceLibrary.xsd"
 SCHEMA_VERSION = "1.2"
+
+
+_SCHEMA_LOCK = threading.Lock()   # validating writes the schema's own error log: one call at a time
 
 
 @cache
@@ -37,15 +41,16 @@ def _schema() -> etree.XMLSchema:
 
 def schema_issues(data: str | bytes) -> tuple[tuple[Issue, ...], etree._Element | None]:
     """Whether the text is well-formed and the schema accepts it: its problems, and its root if it parsed."""
-    raw = data.encode("utf-8") if isinstance(data, str) else data
     try:
-        root = etree.fromstring(raw, parser())
+        root = etree.fromstring(as_bytes(data), parser())
     except etree.XMLSyntaxError as e:
         return (Issue("error", "", syntax_message(e), e.lineno),), None
     schema = _schema()
-    if schema.validate(root):
-        return (), root
-    return tuple(Issue("error", _path(e.path), e.message, e.line) for e in schema.error_log), root
+    with _SCHEMA_LOCK:
+        if schema.validate(root):
+            return (), root
+        errors = list(schema.error_log)
+    return tuple(Issue("error", _path(e.path), e.message, e.line) for e in errors), root
 
 
 def parse_sequence(data: str | bytes) -> ArrayOfTestSequence:
@@ -74,7 +79,7 @@ def _sequence(e: etree._Element) -> TestSequence:
         dut_enabled=_bool(_req(e, "DUT_enabled")),
         groups=tuple(_group(g) for g in e.findall("TestGroup")),
         conditions=Conditions(
-            env_preset=EnvPreset(preset.get("name", ""), preset.text or "", preset.get("soak-time-min")),
+            env_preset=EnvPreset(preset.get("name", ""), text_of(preset), preset.get("soak-time-min")),
             release_dir=_req(conditions, "release_dir"), action_block_dir=_opt(conditions, "action_block_dir")),
         limit=Limit(_req(limit, "limit_file")) if limit is not None else None,
         dut_type=_opt(e, "DUT_type"), comments=_opt(e, "Comments"))
@@ -97,7 +102,7 @@ def _instance(e: etree._Element) -> TestInstance:
         description=_req(e, "Description"), type_guid=_opt(e, "TestTypeGUID"),
         time_secs=_double(_opt(e, "TestTime_secs")), time_mins=_double(_opt(e, "TestTime_mins")),
         time_hours=_double(_opt(e, "TestTime_hours")),
-        use_exclude_list=_bool(use_exclude) if use_exclude is not None else None,
+        use_exclude_list=_bool(use_exclude, default=True) if use_exclude is not None else None,
         deprecated_lists=tuple((n, t) for n in DEPRECATED_LISTS if (t := _opt(e, n)) is not None),
         action_blocks=tuple(_block(b) for b in blocks.findall("ActionBlockInstance")) if blocks is not None else None,
         phy_name=_opt(e, "PHYName"), exclude=_opt(e, "Exclude"), include=_opt(e, "Include"),
@@ -111,7 +116,7 @@ def _block(e: etree._Element) -> ActionBlockInstance:
     return ActionBlockInstance(
         group_name=_req(e, "ActionBlockGroupName"), instance_name=_req(e, "ActionBlockInstanceName"),
         block_type=_req(e, "ActionBlockType"), description=_opt(e, "Description"),
-        retry_count=int(retry.strip()) if retry is not None else None,
+        retry_count=int(retry.strip() or "0") if retry is not None else None,   # empty: the schema's default
         halt_testing=_bool(halt) if halt is not None else None)
 
 
@@ -122,22 +127,25 @@ def _child(e: etree._Element, name: str) -> etree._Element:
 
 
 def _req(e: etree._Element, name: str) -> str:
-    return _child(e, name).text or ""
+    return text_of(_child(e, name))
 
 
 def _opt(e: etree._Element, name: str) -> str | None:
     child = e.find(name)
-    return None if child is None else child.text or ""
+    return None if child is None else text_of(child)
 
 
-def _bool(text: str) -> bool:
-    return text.strip() in ("true", "1")
+def _bool(text: str, default: bool = False) -> bool:
+    """An empty element with a default in the schema has that default."""
+    return text.strip() in ("true", "1") if text.strip() else default
 
 
 def _double(text: str | None) -> float | None:
+    """The TestTime elements default to 0 in the schema, so an empty one is 0."""
     if text is None:
         return None
-    return float({"INF": "inf", "-INF": "-inf", "NaN": "nan"}.get(text.strip(), text.strip()))
+    value = text.strip() or "0"
+    return float({"INF": "inf", "-INF": "-inf", "NaN": "nan"}.get(value, value))
 
 
 # ---------------------------------------------------------------- writing

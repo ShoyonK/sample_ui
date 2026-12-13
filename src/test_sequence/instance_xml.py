@@ -14,7 +14,7 @@ from lxml import etree
 
 from test_sequence.issues import Issue, SequenceFileError, Severity, has_errors
 from test_sequence.values import parse_value
-from test_sequence.xmlparse import parser, syntax_message
+from test_sequence.xmlparse import as_bytes, parser, source_lines, syntax_message
 
 SECTIONS = ("TEST_PROPERTIES", "MEAS_SETTINGS", "RADIO", "HW_CONFIG")
 # Instances of this style keep their inputs in a Python module that only the station can import (Q-8).
@@ -65,13 +65,13 @@ class InstanceFile:
 
 def check_instance(data: str | bytes, file_name: str | None = None) -> tuple[InstanceFile | None, tuple[Issue, ...]]:
     """The file and every problem in it. The file is None when its structure is too broken to read."""
-    raw = data.encode("utf-8") if isinstance(data, str) else data
+    raw = as_bytes(data)
     try:
         root = etree.fromstring(raw, parser())
     except etree.XMLSyntaxError as e:
         return None, (Issue("error", "", syntax_message(e), e.lineno),)
     issues: list[Issue] = []
-    lines = raw.decode("utf-8", errors="replace").splitlines()
+    lines = source_lines(raw, root)
 
     def add(severity: Severity, path: str, message: str, element: etree._Element | None) -> None:
         line = _start_line(lines, element) if element is not None else None
@@ -94,9 +94,13 @@ def check_instance(data: str | bytes, file_name: str | None = None) -> tuple[Ins
             add("error", "TEST", f"TEST needs a {name} attribute", test)
 
     sections: list[InstanceSection] = []
+    section_names: set[str] = set()
     for child in test:
         if not isinstance(child.tag, str):
             continue   # comments and processing instructions
+        if child.tag in section_names:
+            add("warning", f"TEST.{child.tag}", f"{child.tag} appears more than once; only the first is read here", child)
+        section_names.add(child.tag)
         if child.tag not in SECTIONS:
             add("warning", f"TEST.{child.tag}", f"{child.tag} isn't a section the runner reads ({', '.join(SECTIONS)})", child)
         props: list[InstanceProp] = []
@@ -116,7 +120,7 @@ def check_instance(data: str | bytes, file_name: str | None = None) -> tuple[Ins
             if name in seen:
                 add("error", path, f"{name} appears more than once in {child.tag}", p)
             seen.add(name)
-            if type_name is None or value is None:
+            if not type_name or value is None:
                 add("error", path, f"{name} needs a type and a value", p)
                 continue
             parsed = parse_value(type_name, value)
