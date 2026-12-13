@@ -1,0 +1,97 @@
+# Debug Harness — architecture
+
+How the Debug Harness's code is laid out and why. What it must do is in [REQUIREMENTS.md](REQUIREMENTS.md); the
+station methods it calls are in [../HARNESS_API.md](../HARNESS_API.md). SiBench's architecture, generated from its
+code, is in [../ARCHITECTURE.md](../ARCHITECTURE.md); the harness follows the same pattern.
+
+**State (2026-12-13):** the shell and the Setup, Tests and Run pages, on an in-memory fake station. Not built yet:
+the Sequences, Diagnostics and Settings pages, the shared test-sequence library, and the protocol 3 client.
+
+## Run and test
+
+```bash
+uv run debug-harness                      # or: python -m debug_harness
+uv run debug-harness --scenario failing   # one instance fails its limits
+uv run debug-harness --scenario fault     # position 1 starts with a fault (try Recover)
+uv run pytest tests/debug_harness
+```
+
+`--home PATH` chooses where the harness keeps its files (default `~/.debug_harness`: preferences, the configuration
+draft, and named profiles under `profiles/`). `--backend fake` is the only backend until protocol 3 exists.
+
+## Three packages
+
+```
+src/bench_kit/       shared with SiBench: plumbing and the look (imports no application)
+src/debug_harness/   this tool (never imports sibench_ui; sibench_ui never imports it)
+src/station_protocol/, src/station_client/   the wire, shared by every station GUI (used once protocol 3 lands)
+```
+
+**`bench_kit`** holds what any bench GUI could use, one implementation of each (REQUIREMENTS.md H-ARCH-1, Q-23):
+
+| Module | What |
+|---|---|
+| `call.py` | `Call`: the async result of one gateway request (`then`, `succeeded`, `failed`) |
+| `scheduler.py` | `Scheduler`, and `ManualScheduler` so tests control time exactly, with no sleeps |
+| `observable.py` | `Event`: services publish changes without depending on Qt |
+| `zoom.py` | text size, 70 % to 150 % |
+| `qt/` | the only Qt in the kit: `QtScheduler`, `QtPoster`, the ViewModel base (`qprop`, `BaseViewModel`, `DictListModel`), Ctrl+wheel zoom, typed shims for PyQt5's stubs |
+| `qml/BenchKit/Theme` | the `Theme` singleton: colours, spacing, type, light and dark |
+| `qml/BenchKit/Components` | base components: buttons, fields, cards, chips, status pill, dialogs, code editor, console panel, plots |
+
+QML imports these by module (`import BenchKit.Theme 1.0`), never by path. A widget or token only one tool uses
+stays in that tool: SiBench's own are in its `SiBench.Widgets` module.
+
+## Layers
+
+As in SiBench (H-ARCH-2). Each layer imports only the ones below it; `tests/debug_harness/test_harness_architecture.py`
+checks every rule here.
+
+```
+qml/          .ui.qml forms (layout only, for Design Studio) and .qml wrappers (bindings to ViewModels)
+domains/*/viewmodel(s).py   ViewModels: Qt properties and slots, no station calls
+domains/*/service.py        services: the behaviour, plain Python, talk to the station only through the port
+gateway/port.py             the station as the harness sees it (HarnessGateway); gateway/fake/ implements it
+state/, stores/, core/, models/   what the GUI knows, its files, pure logic, and dataclasses
+app/          composition root: builds everything and wires it (container.py), the QML engine, the launcher
+```
+
+| Folder | Holds |
+|---|---|
+| `models/` | dataclasses for the configuration, the station's facts and events, instances, plans and results (standard library only) |
+| `core/` | pure logic: the configuration form as data and its checks (`config_form.py`), the section 8 state label and what each action needs (`states.py`), the instance tree (`test_tree.py`) |
+| `state/` | `StationState` (link, identity, every position's facts, the open session's config), `PreferencesState`, `StatusLine` |
+| `stores/files.py` | the files in the home folder: atomic writes, schema version, profile names that can't be paths |
+| `gateway/` | `port.py` (one interface per API area), `activities.py` (routes each activity's events to whoever started it), `fake/` (the harness API in memory, with a small workspace) |
+| `domains/shell/` | connection to the station, the session (open, close, recover, wind-down on quit), the window's state, and `ShellViewModel` (exposed to QML as `app`) |
+| `domains/setup/` | the configuration draft and profiles (Setup page) |
+| `domains/tests/` | the instance tree, the selected instance's XML and its edits, saving with the SHA-256 check, Run Test / Run once (Tests page) |
+| `domains/run/` | the activity in progress: set-up, steps, cleanup, abort, the outcome (Run page) |
+| `domains/console/` | the docked console's bounded lines |
+
+## Rules worth knowing
+
+- **One activity at a time.** `RunService` refuses to start a second hardware activity while one is going
+  (H-RUN-8); the station refuses it too. Abort is queued until the activity's id arrives.
+- **No coercion.** A field holds what the user typed; `core/config_form.py` reports what's wrong with it and
+  never quietly turns it into something else (H-CFG-3).
+- **Edits survive.** Edits to an instance's XML are kept per instance while browsing, saved before a run, and saved
+  only if the file on disk is still the one loaded (H-XML-4); otherwise the user chooses Reload or Overwrite.
+- **Quitting with a session open** closes the session first (H-RUN-13).
+- **No retries** of hardware actions, by the GUI or the fake (H-RUN-12). Only the connection to the station
+  retries.
+
+## Tests
+
+`tests/debug_harness/` (files are named `test_harness_*.py`: a test package called `debug_harness` would shadow the
+real one). The `dh` fixture builds the real container on the fake, a `ManualScheduler` and a temporary home.
+
+| File | Checks |
+|---|---|
+| `test_harness_architecture.py` | the layering, the kit's boundary, no hardware libraries, form rules for Design Studio |
+| `test_harness_fake_gateway.py` | the fake behaves as HARNESS_API.md says |
+| `test_harness_config_form.py`, `test_harness_states.py`, `test_harness_tree.py` | the pure logic |
+| `test_harness_viewmodels.py`, `test_harness_safety.py`, `test_harness_restart.py`, `test_harness_router_and_files.py` | user behaviour through the ViewModels: sessions, runs, aborts, edits, profiles, quitting, restarts |
+| `test_harness_window.py` | the real QML window, where any QML warning fails the test |
+
+`tests/unit/test_architecture.py` (SiBench's) also checks that SiBench never imports the harness.

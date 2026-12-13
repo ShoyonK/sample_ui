@@ -28,6 +28,8 @@ Both produce the same thing, a `TestSequence` in the framework's XML format, and
 
 **Not shared: the front ends.** Each tool has its own package, QML, ViewModels and pages, designed for its own
 users, released on its own schedule. No front-end package is shared between them, and neither imports the other.
+(The Debug Harness does share plumbing and the theme with SiBench, the other station GUI in its repository,
+through `bench_kit`: REQUIREMENTS.md Q-23. That is not shared with the Sequence Editor.)
 
 Why: the two tools serve different jobs (a planning grid used for hours against a quick edit, run, inspect loop), so a
 shared widget would grow options for both and couple their releases; and the Debug Harness is a customer deliverable

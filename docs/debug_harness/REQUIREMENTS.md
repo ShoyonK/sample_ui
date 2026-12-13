@@ -134,19 +134,23 @@ group). The Sequence Editor adds characterization planning (rules, sweeps, cover
 
 ## 4. Architecture requirements (the GUI)
 
-- **H-ARCH-1 Its own package.** The GUI is its own package under `src/` (name: Q-11). It imports
-  `station_client`, `station_protocol`, the shared test-sequence library and the standard library, never
-  `sibench_ui`; a test checks this, as one already does for `station_client`. Only backend code is shared: no
-  front-end code is shared with SiBench or the characterization harness (the Sequence Editor), and none is imported
-  across. A shared front-end package is made only when duplication actually hurts, not in advance. How both
-  harness front ends sit on the shared backend, and the vocabulary they share, is in
+- **H-ARCH-1 Its own package.** The GUI is its own package, `src/debug_harness` (Q-11). It imports
+  `station_client`, `station_protocol`, the shared test-sequence library, the bench kit `bench_kit` and the
+  standard library, never `sibench_ui`; and `sibench_ui` never imports it. Tests check both directions.
+  `bench_kit` (Q-23) holds the front-end plumbing both station GUIs use: `Call`, the schedulers, `Event`, the
+  ViewModel base and list model, zoom, and the QML theme and base components (`BenchKit.Theme`,
+  `BenchKit.Components`). It imports no application, and what only one tool uses stays in that tool. Nothing is
+  shared with the characterization harness's front end (the Sequence Editor), which lives in another repository.
+  How both harness front ends sit on the shared backend, and the vocabulary they share, is in
   [../HARNESS_FRONTENDS.md](../HARNESS_FRONTENDS.md).
 - **H-ARCH-2 Same layering as SiBench.** QML (`.ui.qml` forms for layout, `.qml` wrappers for bindings) →
   ViewModels → services → gateway ports → state/stores/models. No PyQt5 below the ViewModels; ViewModels never
   call the station; only services do, through ports. Checked by an architecture test like
   `tests/unit/test_architecture.py`.
 - **H-ARCH-3 Testable without hardware.** Every port has a fake. The harness is developed and tested against a
-  fake station reached **only over TCP**, like SiBench's API gateway tests. Tests that need a real bench are kept
+  fake station reached **only over TCP**, like SiBench's API gateway tests. Until the protocol 3 methods exist in
+  `station_protocol`, the fake is in-memory behind the same port (decided 2026-12-12); the TCP fake replaces it
+  then. Tests that need a real bench are kept
   apart from unit tests and marked.
 - **H-ARCH-4 Typed boundary.** Station calls use the `station_protocol` dataclasses, and sequences use the shared
   library's model; only JSON crosses the wire. Python 3.10 (the product's version): `str` + `Enum`, no
@@ -498,6 +502,7 @@ the customer contract's session model onto the Station API. What the Debug Harne
 | Workspace, instances, input types (6.1, H-RUN-4) | `tests.list`, `tests.inputs` |
 | The plan shown before a run (H-RUN-5, H-RUN-6, H-SEQ-3) | `tests.resolve`, `tests.plan` |
 | One-shot run (H-RUN-1) | `tests.run_once` |
+| The position's rails for the Setup page (9.3) | `session.layout` |
 | Session open, run, close (H-RUN-1, H-RUN-2, H-RUN-7) | `session.check`, `session.open`, `tests.run`, `session.close` |
 | Results after a reconnect (H-OUT-2) | `activity.result` |
 | Diagnostics (6.7) | `session.info`, `session.firmware`, `session.refresh_firmware`, `tests.modules` |
@@ -547,7 +552,7 @@ content and its flow, and present it the way SiBench does:
 - **H-UI-7 Designable forms.** `.ui.qml` forms with layout only, as in SiBench, so the screens open in Qt Design
   Studio.
 
-How the theme gets from SiBench to the harness is Q-23.
+The theme, zoom and base components come from the shared `bench_kit` (H-ARCH-1, Q-23).
 
 ### 9.2 Window
 
@@ -672,7 +677,8 @@ policies exist, how the service knows a DUT is simulated, and which instances ge
 **Q-10 Limits.** Per-step cleanup time limits; how long an unstarted plan is kept; how long the service keeps
 run records (`activity.result`); console line limit; log file sizes and retention.
 
-**Q-11 Package name.** `debug_harness` (and `debug-harness` as the `sys.hello` client name)?
+**Q-11 Package name.** *Settled 2026-12-12:* `debug_harness`, launched as `debug-harness`. The `sys.hello`
+client name is set with the protocol 3 client.
 
 **Q-12 GUI crash with a session open.** Leave the session open for the GUI to pick up after restart (as DUT
 connections survive a client disconnect today), or close it when its client has been gone for some time?
@@ -725,11 +731,10 @@ maps to (`DirectRunRequest`, `SequenceRunRequest`, `PlanBuilder`, `Runner`) exis
 station service should call it rather than build its own plan and run loop. Do clients need paged result records and
 artifact download, or are the results database and output folder enough?
 
-**Q-23 SiBench's theme in the harness.** The harness should look and behave like SiBench (theme, light and dark,
-zoom, shell; 9.1). Only backend code is shared so far (H-ARCH-1). Either copy SiBench's theme and the few shell
-pieces into the harness, accepting that they may drift, or move them into a small shared package (theme, zoom
-setting, the base components) that both apps use. This is the first front-end duplication that would actually
-matter.
+**Q-23 SiBench's theme in the harness.** *Settled 2026-12-12:* a small shared package, `bench_kit`, that both
+apps use (H-ARCH-1): one implementation per concept instead of copies that drift. Its boundary (2026-12-12):
+generic pieces stay in the kit (including `TimePlot`, `Sparkline`, `SegmentedControl`, `CardHeader`, `HelpTip`,
+`AppMenu`); SiBench-only widgets and tokens live in SiBench's `SiBench.Widgets` QML module.
 
 **Q-24 Sequence files with their own conditions.** A Debug Harness run always uses the configuration's one
 condition (H-CFG-1, H-RUN-3). When the harness opens a sequence whose file has its own `env-preset` or `Include` / `Exclude`

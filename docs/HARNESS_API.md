@@ -176,6 +176,7 @@ one-shot plan started with `run`, or an unrunnable plan → `invalid_params`. A 
 
 | Method | Does | Requires |
 |---|---|---|
+| `session.layout(pos, dut_kind, dut_config)` | `{dut_config, rails: [{name, supply_channel, max_voltage_v}]}`: what the DUT config (`""` = the station default) gives for the position, so the UI offers the rails by name and asks only for values (REQUIREMENTS.md 9.3, Setup). `dut_config` in the reply is the file it read, for display. Reads files only. Unknown `dut_kind` → `invalid_params`; no such config → `not_found`. (A-13) | — |
 | `session.check(pos, config)` | `{issues: [Issue]}`: the checks only the station can make. No hardware touched. | — |
 | `session.open(pos, config)` | Activity: set up, in this order, each step a progress event. | `no_session`, `idle`, `no_fault` |
 | `session.close(pos)` | Activity: cleanup. `result.cleanup` has each outcome. | `session`, `idle` |
@@ -301,3 +302,7 @@ Station API reasons only (STATION_API section 10). How the earlier designs' erro
     (`WorkspacePort`) until this is decided. Either way H-XML-4 holds: `read_instance` returns the file's SHA-256,
     and a save whose `base_sha256` no longer matches the file is refused with `wrong_state`, `missing:
     ["unchanged_file"]` and the file's `sha256` on disk, so the user chooses reload or overwrite.
+13. **A-13 The DUT layout.** The Debug Harness's Setup page asks the station for the position's rails
+    (`session.layout`, section 8) and the station checks the config's rails against it (`bad_rails`). Confirm the
+    method, and where `max_voltage_v` comes from (the DUT config's environment map, or a station limit). The
+    harness's port has it as `dut_layout` and its fake implements it.

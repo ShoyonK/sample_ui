@@ -3,6 +3,12 @@
 PyQt5 + QML frontend for SiBench, built with strict MVVM. Until the Station API service exists, it runs
 against an in-memory fake that follows the same contract (requires rules, error codes, events).
 
+This repository also holds a second station GUI, the **Debug Harness** (`src/debug_harness`, run with
+`uv run debug-harness`): set up a station and DUT, edit test instances, and run them at one condition. Its
+requirements and architecture are in [docs/debug_harness/](docs/debug_harness/), and the station methods it uses
+in [docs/HARNESS_API.md](docs/HARNESS_API.md). Both GUIs share `src/bench_kit`: plumbing (`Call`, schedulers, the
+ViewModel base), the theme and the base QML components.
+
 - Architecture and class diagrams, generated from the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - The Station API contract: [docs/STATION_API.md](docs/STATION_API.md); for the backend: [docs/BACKEND_GUIDE.md](docs/BACKEND_GUIDE.md)
 - The original plan, written before the code: [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md)
@@ -88,6 +94,7 @@ uv run pytest
 | `tests/integration` | cross-tab behaviour with the real container: connect, disconnect recovery, persistence across restarts; chaos; the replay station |
 | `tests/e2e` | real QML window driven by mouse and keyboard through page objects; any QML warning fails the test |
 | `tests/unit/test_architecture.py` | layering rules, file size, and the `.ui.qml` rules for Design Studio |
+| `tests/debug_harness` | the Debug Harness: its own unit, ViewModel, window and architecture tests ([docs/debug_harness/ARCHITECTURE.md](docs/debug_harness/ARCHITECTURE.md)) |
 
 The seeded chaos runner is left out unless you pass `-m chaos` ([docs/CHAOS_TESTING.md](docs/CHAOS_TESTING.md)).
 
@@ -109,6 +116,9 @@ the app uses, so a new QML import has to be added to `KEEP` in `packaging/sibenc
 src/station_protocol/  the Station API as code, shared by every tool and the station service (imports no app)
 src/station_client/    a client any tool can use: connection, reconnect, heartbeat, SyncClient for scripts, the
                        wire trace and sibench-trace (depends only on the protocol)
+src/bench_kit/         shared by both GUIs: Call, schedulers, Event, zoom, the ViewModel base, and the
+                       BenchKit.Theme / BenchKit.Components QML modules (imports no application)
+src/debug_harness/     the Debug Harness (docs/debug_harness/ARCHITECTURE.md)
 src/sibench_ui/
   app/          bootstrap: Application, ServiceContainer (composition root), launch, Qt scheduler
   models/       shared dataclasses (stdlib only)
@@ -124,8 +134,7 @@ src/sibench_ui/
     shell/ connection/ registers/ annotations/ history/ monitoring/ automation/ dumps/
     radio/ instruments/ advanced/ station_tests/ sessions/ settings/ logs/
   qml/
-    theme/      Theme singleton (all colors, spacing, fonts; dark mode)
-    components/ design system: AppButton, Card, Chip, SegmentedControl, Sparkline …
+    SiBench/Widgets/  SiBench's own widgets and tokens (SiTheme); the shared theme and components are in bench_kit
     shell/      window chrome: top bar, nav rail, page host, bottom dock, status bar, pop-outs
     pages/      registers/ watch/ actions/ sequences/ dumps/ radio/ dutcontrol/ instruments/ advanced/
                 tests/ settings/ dock/
@@ -150,7 +159,7 @@ uv run pyrefly check
 ```
 
 `tests/unit/test_typing.py` runs it with the test suite, so a type error fails the tests. Qt names that PyQt5's
-stubs miss or mistype come from `sibench_ui.shared.qt`.
+stubs miss or mistype come from `bench_kit.qt.shims`.
 
 ## Validating what comes from disk
 

@@ -1,4 +1,4 @@
-"""Shared ViewModel plumbing: a property helper, a generic dict-backed list model and a console model."""
+"""Shared ViewModel plumbing: a property helper, the ViewModel base and a generic dict-backed list model."""
 
 from __future__ import annotations
 

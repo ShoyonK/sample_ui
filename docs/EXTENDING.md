@@ -61,7 +61,7 @@ windows and the "every page loads" test all read the table.
 | `qml/pages/<key>/<Name>PageForm.ui.qml` | Form: layout only, `property alias` for every control the wrapper touches | required |
 | ViewModels for the page | See [2. A ViewModel](#2-a-viewmodel-and-its-qml) | required |
 | `domains/shell/tools.py` | A `Tool` row for each part that should open in its own window (title, QML file, window size; `fill=True` if it fills the window rather than keeping a card's height). Put `ToolSlot { toolKey: "<key>" }` in the form where the part goes: it shows the part, or a placeholder while it's popped out. The nav rail's right-click menu lists the parts | optional |
-| `qml/components/Icon.qml` | Only if no existing glyph fits (`glyphs` map) | optional |
+| `bench_kit/qml/BenchKit/Components/Icon.qml` | Only if no existing glyph fits (`glyphs` map; shared with the Debug Harness) | optional |
 | `app/commands.py` | A Ctrl+K entry that opens the page ([8](#8-a-ctrlk-command)) | optional |
 | `tests/e2e/test_<area>_journeys.py` | A journey through the page, in the file for its area (`test_tool_journeys.py` for most pages); the load test in `test_shell_journeys.py` picks the page up from `pages.py` already | recommended |
 | `scripts/screenshot.py`, `docs/GAP_REVIEW.md` | A screenshot and the requirement rows marked done | recommended |
@@ -99,7 +99,7 @@ color exist.
 |---|---|---|
 | `core/ops.py` | `_register(OpKind("my_kind", describe=…, code=…, wire_fields=(…) or to_wire=…, carries_code=…, editable=…))` | required |
 | `stores/schemas/operations.py` | A pydantic model with `type: Literal["my_kind"]`, added to `OPERATION_MODELS` (the file schema) | required |
-| `qml/theme/Theme.qml` | A color in both maps of `kindColor` (light and dark), or a tone in `kindTone` | required |
+| `qml/SiBench/Widgets/SiTheme.qml` | A color in both maps, `kindColorsLight` and `kindColorsDark`, or a tone in `kindTone` | required |
 | `gateway/fake/fake_station.py` | Handle the kind in `_execute_op` so sequences can run it against the fake | required |
 | `station_protocol/automation.py` | The op's wire shape (a `TypedDict` with `type: Literal["my_kind"]`), added to `WireOp`, so the station validates it | required |
 | `docs/STATION_API.md` | The op in section 11, so the real service implements it; then `uv run python scripts/api/build.py` | required |
