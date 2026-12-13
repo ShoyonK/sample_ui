@@ -36,7 +36,7 @@ INTEGER_FIELDS = ("hw.ctune_code",)
 def default_draft(layout: Optional[DutLayout] = None) -> Draft:
     """What a new configuration starts as: the station's defaults, 25 °C with a simulated chamber."""
     draft: Draft = {
-        "position": 1, "dut_kind": "efr32", "dut_config": "", "real_serial_number": False,
+        "position": 1, "dut_kind": "efr32", "dut_config": "", "station_config": "", "real_serial_number": False,
         "power_up_dut": True, "use_power_switch": True,
         "instrument_roles": "", "reset_instruments": True, "calibration": True,
         "chamber.simulated": True, "chamber.temperature_c": "25", "chamber.soak_min": "0",
@@ -129,6 +129,7 @@ def parse(draft: Draft) -> FormResult:
         results_db=ResultsDb(enabled=db_on, queue=str(draft.get("db.queue", "")).strip(),
                              credential_name=str(draft.get("db.credential_name", "")).strip()),
         output_dir=str(draft["output_dir"]).strip(),
+        station_config=str(draft.get("station_config", "")).strip(),
     )
     return FormResult(config, {})
 

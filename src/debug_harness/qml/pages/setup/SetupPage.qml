@@ -22,6 +22,15 @@ SetupPageForm {
     }
     dutConfigError.text: vm.errors["dut_config"] || ""
     dutConfigError.visible: dutConfigError.text !== ""
+    stationConfigField.value: vm.values["station_config"]
+    stationConfigField.invalid: !!vm.errors["station_config"]
+    stationConfigField.placeholderText: "Station default"
+    stationConfigField.onTextEdited: {
+        vm.setText("station_config", stationConfigField.text)
+        stationConfigField.edited = false   // typed text is in the ViewModel: keep following it (a loaded profile)
+    }
+    stationConfigError.text: vm.errors["station_config"] || ""
+    stationConfigError.visible: stationConfigError.text !== ""
     realSerialBox.checked: vm.values["real_serial_number"] === true
     realSerialBox.onToggled: vm.setFlag("real_serial_number", realSerialBox.checked)
     powerUpBox.checked: vm.values["power_up_dut"] === true

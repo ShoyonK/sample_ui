@@ -121,6 +121,7 @@ def test_changing_the_position_moves_the_window_to_it(dh):
 def test_profiles_save_and_load_the_whole_draft(dh):
     dh.configure()
     dh.setup.setText("chamber.temperature_c", "-20")
+    dh.setup.setText("station_config", r"C:\bench\cold_station.json")
     dh.setup.openProfiles("save")
     dh.setup.saveProfile("cold")
     assert dh.setup.profileMode == "" and dh.shell.statusMessage == "Profile cold saved"
@@ -129,6 +130,7 @@ def test_profiles_save_and_load_the_whole_draft(dh):
     assert dh.setup.profileNames == ["cold"]
     dh.setup.loadProfile("cold")
     assert dh.setup.values["chamber.temperature_c"] == "-20" and dh.setup.profileMode == ""
+    assert dh.setup.values["station_config"] == r"C:\bench\cold_station.json"
 
 
 def test_a_bad_profile_name_keeps_the_dialog_open_with_the_reason(dh):

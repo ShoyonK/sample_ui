@@ -84,3 +84,4 @@ class HarnessConfig:
     results_db: ResultsDb
     output_dir: str
     reload_dirs: Tuple[str, ...] = field(default_factory=tuple)
+    station_config: str = ""  # "" = the station's default (H-CFG-1)

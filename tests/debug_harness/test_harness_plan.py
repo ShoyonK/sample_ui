@@ -90,3 +90,19 @@ def test_a_session_plan_cannot_start_once_the_session_is_closed(dh):
     dh.shell.closeSession()
     dh.advance(SESSION_OPEN_MS)
     assert dh.run.planShown and not dh.run.canStart and dh.run.startWhy == "Needs an open session"
+
+
+def test_the_station_config_chosen_on_setup_is_the_one_the_plan_uses(dh):
+    dh.configure()
+    dh.setup.setText("station_config", r"  C:\bench\LAB-FAKE-01_StationConfiguration_rf.json ")
+    dh.choose(PMON)
+    dh.tests.runOnce()
+    assert facts(dh)["Station config"] == r"C:\bench\LAB-FAKE-01_StationConfiguration_rf.json"
+
+
+def test_a_station_config_the_station_does_not_have_stops_the_session_opening(dh):
+    dh.configure()
+    dh.setup.setText("station_config", r"C:\bench\missing.txt")
+    dh.shell.openSession()
+    assert dh.fake.facts(1).session is None
+    assert r"No station config C:\bench\missing.txt" in dh.shell.statusMessage

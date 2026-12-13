@@ -186,6 +186,8 @@ class FakeHarnessGateway:
         if config.position > DUT_CONFIG_POSITIONS:
             issues.append(Issue("config.position", "bad_position",
                                 f"The DUT config lists positions 1 to {DUT_CONFIG_POSITIONS}"))
+        if config.station_config and not config.station_config.lower().endswith(".json"):
+            issues.append(Issue("config.station_config", "not_found", f"No station config {config.station_config}"))
         names = [r.name for r in LAYOUTS.get(config.dut_kind, ())]
         if [r.name for r in config.rails] != names:
             issues.append(Issue("config.rails", "bad_rails", "The rails don't match the DUT config: reload it"))
@@ -264,7 +266,7 @@ class FakeHarnessGateway:
                               chamber.simulated, rails),
                     steps, stop_on_failure=True, rails_applied=False, simulated_dut=False, issues=tuple(issues),
                     dut_config=config.dut_config or self._default_dut_config(config.dut_kind),
-                    station_config=f"Station default ({STATION}_StationConfiguration.json)")
+                    station_config=config.station_config or f"Station default ({STATION}_StationConfiguration.json)")
         self._plans[plan.plan_id] = plan
         self._plan_configs[plan.plan_id] = config
         if kind == "session":

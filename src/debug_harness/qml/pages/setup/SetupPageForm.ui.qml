@@ -14,6 +14,8 @@ Item {
     property alias dutKindBox: dutKindBox
     property alias dutConfigField: dutConfigField
     property alias dutConfigError: dutConfigError
+    property alias stationConfigField: stationConfigField
+    property alias stationConfigError: stationConfigError
     property alias realSerialBox: realSerialBox
     property alias powerUpBox: powerUpBox
     property alias powerSwitchBox: powerSwitchBox
@@ -180,6 +182,33 @@ Item {
                                     objectName: "dutConfigError"
                                     Layout.fillWidth: true
                                     text: "Enter a number"
+                                    wrapMode: Text.WordWrap
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    color: Theme.dangerFg
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s1
+                                Text {
+                                    text: "Station config"
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontSm
+                                    color: Theme.textMuted
+                                }
+                                AppTextField {
+                                    id: stationConfigField
+                                    objectName: "stationConfigField"
+                                    Layout.fillWidth: true
+                                    placeholderText: "Station config"
+                                    mono: true
+                                }
+                                Text {
+                                    id: stationConfigError
+                                    objectName: "stationConfigError"
+                                    Layout.fillWidth: true
+                                    text: "No station config"
                                     wrapMode: Text.WordWrap
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
