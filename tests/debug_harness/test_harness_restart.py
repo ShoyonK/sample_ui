@@ -31,7 +31,7 @@ def test_the_working_position_comes_back_with_the_draft(qapp, tmp_path):
     first = DebugHarness(tmp_path)
     first.setup.setChoice("position", "2")
     first.container.stop()
-    assert DebugHarness(tmp_path).shell.positionText == "Position 2"
+    assert DebugHarness(tmp_path).shell.benchText == "LAB-FAKE-01 · Pos 2 · EFR32"
 
 
 def test_a_draft_from_a_newer_version_is_set_aside_with_a_message(qapp, tmp_path):

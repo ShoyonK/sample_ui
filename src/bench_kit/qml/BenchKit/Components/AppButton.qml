@@ -12,6 +12,9 @@ Button {
     property bool small: false
     property bool busy: false
     property string tip: ""
+    // only the icon, where there's no room for the words: they stay the accessible name, and the tooltip when
+    // there's no other tip
+    property bool iconOnly: false
 
     readonly property color fg: variant === "primary" ? Theme.accentText
                               : variant === "run" ? Theme.runText
@@ -32,8 +35,8 @@ Button {
     Accessible.role: Accessible.Button
     Accessible.name: text
     Accessible.description: tip
-    ToolTip.visible: hovered && tip !== ""
-    ToolTip.text: tip
+    ToolTip.visible: hovered && ToolTip.text !== ""
+    ToolTip.text: tip !== "" ? tip : iconOnly ? text : ""
     ToolTip.delay: 500
 
     contentItem: RowLayout {
@@ -47,6 +50,7 @@ Button {
             Layout.alignment: Qt.AlignVCenter
         }
         Text {
+            visible: !control.iconOnly
             text: control.text
             font: control.font
             color: control.fg

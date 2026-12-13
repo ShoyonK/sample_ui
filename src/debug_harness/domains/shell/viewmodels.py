@@ -32,14 +32,15 @@ PAGES: List[Dict[str, str]] = [
 
 CONFIRMS = {
     # H-RUN-11: recovery after a fault, once the user knows the bench state is unknown
-    "recover": ("Recover position {position}?",
-                "After a fault the bench state is unknown: rails may still be powered and the DUT connected. "
+    "recover": ("Recover position {position} on {station}?",
+                "After a fault the bench state is unknown: rails may still be powered and the {dut} DUT connected. "
                 "Recovery clears the fault so a new session can open; it doesn't rerun anything and doesn't make "
                 "the hardware safe.",
                 "Recover"),
     # H-RUN-13: the window never closes leaving a session silently open
     "quit": ("Close the session before quitting?",
-             "A session is open on position {position}. Quitting now would leave it open, with the DUT as the "
+             "A session is open on {station}, position {position} ({dut}). Quitting now would leave it open, "
+             "with the DUT as the "
              "session left it. Close it first (a running test is cancelled), or keep the window open.",
              "Close session and quit"),
 }
@@ -68,7 +69,7 @@ class ShellViewModel(BaseViewModel):
         self._state_text = states.DISCONNECTED
         self._state_level = "warn"
         self._station_text = ""
-        self._position_text = ""
+        self._bench_text = ""
         self._status_message = ""
         self._session_open = False
         self._can_open = self._can_close = self._can_recover = False
@@ -90,7 +91,7 @@ class ShellViewModel(BaseViewModel):
     stateText = qprop(str, "_state_text", changed)
     stateLevel = qprop(str, "_state_level", changed)
     stationText = qprop(str, "_station_text", changed)
-    positionText = qprop(str, "_position_text", changed)
+    benchText = qprop(str, "_bench_text", changed)        # station · position · DUT kind (section 9.2)
     statusMessage = qprop(str, "_status_message", changed)
     sessionOpen = qprop(bool, "_session_open", changed)
     canOpenSession = qprop(bool, "_can_open", changed)
@@ -123,7 +124,7 @@ class ShellViewModel(BaseViewModel):
             state_text=label, state_level=states.LEVELS[label],
             station_text=(f"{info.name} · release {info.release} · protocol {info.protocol}" if info
                           else "Not connected"),
-            position_text=f"Position {self._state.position}", status_message=self._status.text,
+            bench_text=" · ".join(self._bench()), status_message=self._status.text,
             session_open=bool(facts and facts.session and facts.session.state == "open"),
             can_open=opened.ok, open_why=opened.why_not, can_close=closed.ok, close_why=closed.why_not,
             show_recover=bool(facts and facts.fault) or self._state.recovering,
@@ -175,12 +176,22 @@ class ShellViewModel(BaseViewModel):
         self._sessions.stop_winding_down()
         self._update(confirm_kind="", confirm_busy=False, confirm_error="")
 
+    def _bench(self) -> List[str]:
+        """The station, the position and the DUT kind: the open session's, otherwise Setup's."""
+        info = self._state.info
+        session = self._state.session_config
+        kind = session.dut_kind if session is not None else str(self._config.draft.get("dut_kind", ""))
+        return ([info.name] if info else []) + [f"Pos {self._state.position}", kind.upper()]
+
     def _ask(self, kind: str) -> None:
+        """Hardware actions name the station, position and DUT they act on (section 9.3)."""
         title, text, button = CONFIRMS[kind]
-        position = self._state.position
-        self._update(confirm_kind=kind, confirm_title=title.format(position=position),
-                     confirm_text=text.format(position=position), confirm_button=button, confirm_busy=False,
-                     confirm_error="")
+        info = self._state.info
+        session = self._state.session_config
+        names = {"position": self._state.position, "station": info.name if info else "the station",
+                 "dut": (session.dut_kind if session else str(self._config.draft.get("dut_kind", ""))).upper()}
+        self._update(confirm_kind=kind, confirm_title=title.format(**names), confirm_text=text.format(**names),
+                     confirm_button=button, confirm_busy=False, confirm_error="")
 
     def _wound_down(self) -> None:
         self._update(confirm_kind="", confirm_busy=False)

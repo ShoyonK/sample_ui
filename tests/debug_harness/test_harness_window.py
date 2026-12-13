@@ -218,7 +218,7 @@ def test_closing_the_window_with_a_session_open_asks_and_closes_the_session_firs
     assert window.h.fake.facts(1).session is None
 
 
-def test_the_run_buttons_fit_at_the_smallest_window_and_largest_text(window):
+def test_the_top_bar_and_run_buttons_fit_at_the_smallest_window_and_largest_text(window):
     window.app.window.resize(1100, 680)
     for _ in range(5):
         window.h.shell.zoomIn()
@@ -226,7 +226,7 @@ def test_the_run_buttons_fit_at_the_smallest_window_and_largest_text(window):
     window.h.choose(PMON)
     window.settle()
     right = window.app.window.width()
-    for name in ("runTestButton", "runOnceButton"):
+    for name in ("runTestButton", "runOnceButton", "loadProfileButton", "themeButton"):
         item = window.find(name)
         edge = item.mapToScene(QPointF(item.width(), 0)).x()
         assert window.visible(name) and edge <= right - 8, name

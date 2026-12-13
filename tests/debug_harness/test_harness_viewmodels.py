@@ -52,6 +52,8 @@ def test_a_fault_shows_failed_and_recover_clears_it(dh):
     assert "recover it first" in dh.shell.openSessionWhy
     dh.shell.recover()       # H-RUN-11: asks first, saying the bench state is unknown
     assert dh.shell.confirmKind == "recover" and "bench state is unknown" in dh.shell.confirmText
+    # it names what it acts on (section 9.3)
+    assert dh.shell.confirmTitle == "Recover position 1 on LAB-FAKE-01?" and "the EFR32 DUT" in dh.shell.confirmText
     assert dh.shell.stateText == "Failed"
     dh.shell.confirm()
     assert dh.shell.confirmKind == ""
@@ -113,9 +115,9 @@ def test_a_dut_config_the_station_cannot_find_is_a_problem(dh):
 
 def test_changing_the_position_moves_the_window_to_it(dh):
     dh.setup.setChoice("position", "3")
-    assert dh.shell.positionText == "Position 3"
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 3 · EFR32"
     dh.setup.setChoice("position", "9")
-    assert dh.shell.positionText == "Position 3"
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 3 · EFR32"
 
 
 def test_profiles_save_and_load_the_whole_draft(dh):
@@ -319,13 +321,13 @@ def test_the_position_is_locked_while_a_session_is_open(dh):
     dh.open_session()
     assert dh.setup.positionLocked == "Close the session on position 1 first"
     dh.setup.setChoice("position", "2")
-    assert dh.shell.positionText == "Position 1" and dh.setup.values["position"] == "1"
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 1 · EFR32" and dh.setup.values["position"] == "1"
     assert dh.shell.statusMessage == "Close the session on position 1 first"
     dh.shell.closeSession()
     dh.advance(RUN_MS)
     assert dh.setup.positionLocked == ""
     dh.setup.setChoice("position", "2")
-    assert dh.shell.positionText == "Position 2"
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 2 · EFR32"
 
 
 def test_the_position_is_locked_during_a_one_shot_run(dh):
@@ -348,7 +350,7 @@ def test_a_profile_for_another_position_does_not_load_during_a_session(dh):
     dh.setup.loadProfile("pos2")
     assert dh.setup.profileMode == "load"
     assert dh.setup.profileError == "Profile pos2 is for position 2: close the session on position 1 first"
-    assert dh.shell.positionText == "Position 1"
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 1 · EFR32"
 
 
 def test_a_profile_file_that_does_not_fit_is_refused_with_the_reason(dh):
@@ -455,3 +457,13 @@ def test_a_station_that_is_down_at_start_is_tried_again_until_it_answers(qapp, t
     count = len(tries)
     h.advance(RETRY_MAX_MS * 3)
     assert len(tries) == count       # no more tries once it answered
+
+
+def test_the_top_bar_names_the_session_dut_not_the_one_being_edited(dh):
+    dh.open_session()
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 1 · EFR32"
+    dh.setup.setChoice("dut_kind", "efx")     # Setup is edited for next time; the session keeps its DUT
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 1 · EFR32"
+    dh.shell.closeSession()
+    dh.advance(SESSION_OPEN_MS)
+    assert dh.shell.benchText == "LAB-FAKE-01 · Pos 1 · EFX"

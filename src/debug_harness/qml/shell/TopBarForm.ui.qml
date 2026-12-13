@@ -32,7 +32,7 @@ Rectangle {
         Chip {
             id: positionChip
             objectName: "positionChip"
-            text: "Position 1"
+            text: "LAB-FAKE-01 · Pos 1 · EFR32"
             mono: true
         }
         StatusPill {
