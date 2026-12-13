@@ -228,8 +228,8 @@ and every tool uses that implementation.
   order strategy, and returns the ordered steps they mean. For every strategy it gives the same order as the
   runner's `build_test_order`: `MINIMIZE_NOTHING` keeps each DUT's condition order, and the other strategies order
   temperatures across the DUTs so the chamber changes less often. Each step is a DUT position, a condition, and a
-  selected instance of a selected group (in file order) whose `Include` / `Exclude` (and, while they exist, the
-  deprecated lists and `UseExcludeList`) let it run at that condition, with its overrides. An instance excluded at
+  selected instance of a selected group (in file order) whose `Exclude` doesn't name that condition's temperature,
+  with its overrides (the runner's rule, appendix B; `Include` and the deprecated lists aren't applied). An instance excluded at
   a condition is reported as an `info` issue, not a step. The station runs exactly these steps, the harness shows
   them as the plan (H-RUN-5), and the Sequence Editor can show coverage from them. Splits take part once their
   meaning is settled (Q-16). It is best if the runner itself uses this function (L-9), so the two can't drift
@@ -261,7 +261,9 @@ and every tool uses that implementation.
 Not needed for this release; listed so they're decided once, in the XSD, rather than worked around in each tool:
 typed `Include` / `Exclude` elements instead of JSON text; typed `env-preset` rows instead of comma-separated
 text; typed `prop` values; per-condition overrides; one test-time field instead of three; removing the deprecated
-include/exclude lists.
+include/exclude lists. Also, for the runner: apply `Include` and every key of an `Exclude` row (today only
+`Temperature` counts, appendix B), or drop them from the schema; and break ties in `MINIMIZE_NUMBER_TRANSITIONS`
+by file order, as the library does, so the order is the same on every run.
 
 ## 6. Functional requirements
 
@@ -750,17 +752,11 @@ such a file be refused?
 their GUI has none: the user edits the instance XML. Does v1 edit only the XML, as the prototype does, or also
 offer overrides (H-RUN-4) without changing the file?
 
-**Q-26 What the runner does that we haven't seen.** The library (section 5) follows the runner's code where we've
-seen it, and refuses rather than guesses where we haven't. To finish L-6 it needs, from `sequence_utils.py` and the
-code that applies `Include` / `Exclude`:
-- how a row of `Include` / `Exclude` selects conditions. The library takes the reading the XSD's own example suggests:
-  a row matches a condition when every key equals that condition's value in the `env-preset` column of the same name;
-  `Include` keeps only matching conditions, `Exclude` drops them;
-- what `UseExcludeList` does, and how the deprecated `Include…List` / `Exclude…List` apply. Until then the library
-  refuses to expand an instance that uses them;
-- how `MINIMIZE_NOTHING` orders several enabled DUT positions, and the rules of the other `TestOrderStrategy` values.
-  Until then it expands one enabled position, in the table's order, and refuses the other strategies;
-- that a `TestGroup` without `TestGroupSelected` doesn't run, as the XSD's default (`false`) says.
+**Q-26 What the runner does with Include, Exclude and the order.** *Settled 2026-12-13* from the runner's
+`sequence_utils.py` (appendix B): Exclude stops an instance by `Temperature` only; Include, `UseExcludeList` and the
+deprecated lists aren't applied; a group without `TestGroupSelected` doesn't run; and the four strategies order the
+positions as appendix B says. The library does the same, and warns where a file says something the runner ignores.
+Whether the runner *should* apply Include and the other Exclude keys is the framework team's call (5.4).
 
 ---
 
@@ -886,7 +882,21 @@ How sequences are loaded and ordered:
   doesn't parse is skipped without a message.
 - **Ordering** (`harness_utils/sequence_utils.py`, `build_test_order`): the sequences are ordered with a
   `TestOrderStrategy`, `MINIMIZE_NOTHING` by default. The harness config (`harness_config_mcu.xml`) selects the
-  file and the strategy.
+  file and the strategy. Every position's table takes part, enabled or not; disabled positions are skipped when the
+  steps are produced.
+  - `MINIMIZE_NOTHING`: each position's conditions in table order, position after position.
+  - `MINIMIZE_STATES_ASCENDING` / `_DESCENDING`: each temperature once, sorted; at each, position after position,
+    all of that position's rows at that temperature in table order.
+  - `MINIMIZE_NUMBER_TRANSITIONS`: consecutive repeats of a temperature are merged per position; the positions'
+    temperature orders are merged into one graph, reusing a temperature's node wherever that makes no cycle, and
+    walked breadth first, each node after all its parents. This is tried with each position first, keeping the
+    shortest result (the first on a tie). At each temperature, each position runs its next run of rows at it. Where
+    two nodes could come next, the runner's choice depends on the order of a Python set of objects.
+- **Steps** (`TestOrder.iteritems`): under each condition, for an enabled position, the instances of each group
+  whose `TestGroupSelected` is true, in file order, that are selected, not excluded, and not skipped at run time
+  (an action block that failed in the group). An instance is excluded when a row of its `Exclude` (read with
+  `eval`) has a `Temperature` equal to the condition's; other keys are ignored. `Include`, `UseExcludeList` and the
+  deprecated lists aren't read.
 - **Running** (the harness `conftest.py`): the order becomes pytest cases. The test class is taken from
   `TestInstanceName.split(".")[1]`, and each test module's `verify_hardware_setup` is checked before the run.
 

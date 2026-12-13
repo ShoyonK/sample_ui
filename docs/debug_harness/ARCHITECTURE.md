@@ -56,10 +56,11 @@ has XML code of its own for these files (H-ARCH-5).
 | `model.py` | frozen dataclasses, one per element; absent optional elements are `None`, so files keep their meaning |
 | `sequence_xml.py` | read (refusing what the schema rejects) and write (valid, UTF-8, atomic) sequence files |
 | `env_preset.py` | the `env-preset` table, read by the runner's own rules into typed conditions |
-| `values.py`, `filters.py` | prop values by their .NET type name; `Include` / `Exclude` rows |
+| `values.py`, `filters.py` | prop values by their .NET type name; `Include` / `Exclude`, applied as the runner does |
+| `order.py` | the runner's four run orders across DUT positions |
 | `instance_xml.py` | instance files (`Root/TESTS/TEST`): structure and typed props, each problem at its line |
 | `check.py` | `check()`: every problem in a sequence, with its path, including its instance files and overrides |
-| `expand.py` | `expand()`: the ordered steps; refuses what it can't yet do as the runner does (Q-26) |
+| `expand.py` | `expand()`: the ordered steps, as the runner's `build_test_order` gives them |
 
 Its tests are in `tests/sequence_library/`, with the framework's sample files in `samples/`.
 

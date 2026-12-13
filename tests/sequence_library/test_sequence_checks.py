@@ -48,10 +48,11 @@ def _messages(issues, severity=None):
 
 
 def test_the_framework_samples_have_no_problems_but_their_missing_instance_files(tmp_path):
+    assert check(read_sequence(SAMPLES / "test_sequence_1.xml")) == ()
+    coverage = read_sequence(SAMPLES / "sequence_library_coverage.xml")
+    assert [(i.severity, i.message) for i in check(coverage)] == [("info", "Row 1: no condition is at -20 °C")]
     for name in ("test_sequence_1.xml", "sequence_library_coverage.xml"):
-        model = read_sequence(SAMPLES / name)
-        assert check(model) == ()
-        assert all("No instance file" in m for m in _messages(check(model, tmp_path)))
+        assert all("No instance file" in m for m in _messages(check(read_sequence(SAMPLES / name), tmp_path), "error"))
 
 
 def test_a_sequence_whose_instances_are_on_disk_checks_clean(release):
@@ -62,7 +63,7 @@ def test_check_text_reports_the_schema_first():
     xml = (SAMPLES / "sequence_library_coverage.xml").read_text(encoding="utf-8")
     [issue] = check_text(xml.replace("<TestType>TemplateTest</TestType>", ""))
     assert issue.severity == "error" and issue.line and "TestType" in issue.message
-    assert check_text(xml) == ()
+    assert _messages(check_text(xml), "error") == []
 
 
 def test_an_instance_name_must_name_its_class():
@@ -71,10 +72,21 @@ def test_an_instance_name_must_name_its_class():
     assert "T.<test class>" in issue.message
 
 
-def test_include_and_exclude_keys_must_be_columns_of_the_env_preset():
-    issues = check(_sequence(_instance(include='[{"Temperature": 25, "VDD_RF": 3.3}]', exclude="[oops]")))
+def test_what_the_runner_ignores_in_include_and_exclude_is_a_warning():
+    issues = check(_sequence(_instance(include='[{"Temperature": 25}]',
+                                       exclude='[{"Temperature": 85, "VDD_IO": 3.0}, {"VDD_IO": 3.3}, '
+                                               '{"Temperature": "85"}]')))
+    assert [(i.path.rsplit(".", 1)[1], i.severity, i.message) for i in issues] == [
+        ("Include", "warning", "The runner doesn't apply Include; this instance runs at every condition not excluded"),
+        ("Exclude", "warning", "Row 1: the runner excludes by Temperature only; VDD_IO is ignored"),
+        ("Exclude", "warning", "Row 2 has no Temperature, so it excludes nothing"),
+        ("Exclude", "warning", "Row 3: Temperature '85' isn't a number, so it excludes nothing"),
+    ]
+
+
+def test_malformed_include_or_exclude_is_an_error():
+    issues = check(_sequence(_instance(include="[oops", exclude="25")))
     assert [(i.path.rsplit(".", 1)[1], i.severity) for i in issues] == [("Include", "error"), ("Exclude", "error")]
-    assert "VDD_RF isn't a column of the env-preset (Temperature, Soak Time, VDD_IO)" in issues[0].message
 
 
 def test_env_preset_problems_carry_their_path():
@@ -86,7 +98,7 @@ def test_deprecated_lists_are_warnings_when_they_hold_something():
     issues = check(_sequence(_instance(deprecated_lists=(("ExcludeTemperatureList", "-40"),
                                                          ("IncludeVoltageList", "")))))
     assert [(i.severity, i.message) for i in issues] == [
-        ("warning", "ExcludeTemperatureList is deprecated; use Exclude")]
+        ("warning", "ExcludeTemperatureList is deprecated and the runner doesn't apply it; use Exclude")]
 
 
 def test_a_missing_instance_file_is_an_error(release):
@@ -223,17 +235,17 @@ def test_an_instance_excluded_at_a_condition_is_an_info_not_a_step():
     steps, issues = _steps(_sequence(_instance("T.A.01", exclude='[{"Temperature": 85}]')))
     assert steps == [(25.0, "T.A.01")]
     [issue] = issues
-    assert issue.severity == "info" and "doesn't run at condition 2 (85 °C)" in issue.message
+    assert issue.severity == "info" and "is excluded at 85 °C (condition 2)" in issue.message
 
 
-def test_what_cant_be_expanded_like_the_runner_yet_is_refused():
-    model = _sequence(_instance("T.A.01"))
-    assert "isn't supported yet" in _steps(model, "MINIMIZE_TEMPERATURE_CHANGES")[1][0].message
-    two = replace(model, sequences=(model.sequences[0], replace(model.sequences[0], dut_position=2)))
-    assert "Several DUT positions are enabled (1, 2)" in _steps(two)[1][0].message
-    deprecated = _sequence(_instance("T.A.01", deprecated_lists=(("ExcludeTemperatureList", "85"),)))
-    steps, issues = _steps(deprecated)
-    assert steps == [] and "not applied yet" in issues[0].message
+def test_an_unknown_order_is_refused():
+    assert "There's no FASTEST order" in _steps(_sequence(_instance("T.A.01")), "FASTEST")[1][0].message
+
+
+def test_include_and_the_deprecated_lists_dont_change_the_steps_as_in_the_runner():
+    plain = _steps(_sequence(_instance("T.A.01")))[0]
+    assert _steps(_sequence(_instance("T.A.01", include='[{"Temperature": 85}]')))[0] == plain
+    assert _steps(_sequence(_instance("T.A.01", deprecated_lists=(("ExcludeTemperatureList", "85"),))))[0] == plain
 
 
 def test_a_disabled_dut_is_not_expanded():
@@ -245,4 +257,4 @@ def test_a_disabled_dut_is_not_expanded():
 
 def test_a_broken_table_or_filter_gives_no_steps():
     assert _steps(_sequence(_instance("T.A.01"), table="Temperature,Soak Time,VDD_IO\n25,1,x"))[0] == []
-    assert _steps(_sequence(_instance("T.A.01", include="[oops")))[0] == []
+    assert _steps(_sequence(_instance("T.A.01", exclude="[oops")))[0] == []

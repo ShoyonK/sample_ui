@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 
 from test_sequence.env_preset import EnvTable, parse_env_preset
-from test_sequence.filters import parse_filter
+from test_sequence.filters import TEMPERATURE, as_temperature, parse_filter
 from test_sequence.instance_xml import InstanceFile, check_instance
 from test_sequence.issues import Issue, has_errors
 from test_sequence.model import ArrayOfTestSequence, TestInstance, TestSequence
@@ -64,20 +64,36 @@ def _check_instance(path: str, instance: TestInstance, table: EnvTable) -> list[
                         ("TestTime_hours", instance.time_hours)):
         if value is not None and not math.isfinite(value):
             out.append(Issue("error", f"{path}.{name}", "Must be a finite number"))
-    columns = set(table.columns)
-    for name, text in (("Include", instance.include), ("Exclude", instance.exclude)):
-        rows, issues = parse_filter(text, f"{path}.{name}")
-        out += issues
-        if not table.columns:
+    _, include_issues = parse_filter(instance.include, f"{path}.Include")
+    out += include_issues
+    if instance.include and instance.include.strip() and not include_issues:
+        out.append(Issue("warning", f"{path}.Include",
+                         "The runner doesn't apply Include; this instance runs at every condition not excluded"))
+    rows, exclude_issues = parse_filter(instance.exclude, f"{path}.Exclude")
+    out += exclude_issues
+    temperatures = {c.temperature_c for c in table.conditions}
+    for index, row in enumerate(rows):
+        label = f"Row {index + 1}"
+        if TEMPERATURE not in row:
+            out.append(Issue("warning", f"{path}.Exclude", f"{label} has no Temperature, so it excludes nothing"))
             continue
-        for key in sorted({k for row in rows for k, _ in row}):
-            if key not in columns:
-                out.append(Issue("error", f"{path}.{name}",
-                                 f"{key} isn't a column of the env-preset ({', '.join(table.columns)})"))
+        value = row[TEMPERATURE]
+        temperature = as_temperature(value)
+        if temperature is None:
+            out.append(Issue("warning", f"{path}.Exclude", f"{label}: Temperature {value!r} isn't a number, so it "
+                                                           "excludes nothing"))
+        elif temperatures and temperature not in temperatures:
+            out.append(Issue("info", f"{path}.Exclude", f"{label}: no condition is at {value} °C"))
+        ignored = sorted(k for k in row if k != TEMPERATURE)
+        if ignored:
+            out.append(Issue("warning", f"{path}.Exclude", f"{label}: the runner excludes by Temperature only; "
+                                                           f"{', '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} "
+                                                           "ignored"))
     for name, text in instance.deprecated_lists:
         if text.strip():
             use = "Include" if name.startswith("Include") else "Exclude"
-            out.append(Issue("warning", f"{path}.{name}", f"{name} is deprecated; use {use}"))
+            out.append(Issue("warning", f"{path}.{name}", f"{name} is deprecated and the runner doesn't apply it; "
+                                                          f"use {use}"))
     return out
 
 

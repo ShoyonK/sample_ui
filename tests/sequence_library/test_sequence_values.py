@@ -3,7 +3,7 @@
 import pytest
 
 from test_sequence import Channel, parse_env_preset, parse_filter, parse_value
-from test_sequence.filters import runs_at
+from test_sequence.filters import excludes
 
 
 def _table(text, **kwargs):
@@ -120,26 +120,29 @@ def test_an_unknown_type_is_kept_as_text_never_guessed():
 
 def test_filters_parse_into_rows():
     rows, issues = parse_filter('[{"Temperature":32, "VDD_IO":3.3}, {"Temperature":-40}]', "x")
-    assert issues == () and rows == ((("Temperature", 32.0), ("VDD_IO", 3.3)), (("Temperature", -40.0),))
+    assert issues == () and rows == ({"Temperature": 32, "VDD_IO": 3.3}, {"Temperature": -40})
     assert parse_filter(None, "x") == ((), ()) and parse_filter("  ", "x") == ((), ())
+
+
+def test_a_python_literal_is_read_as_the_runner_reads_it_with_a_warning():
+    rows, issues = parse_filter("[{'Temperature': 25}]", "x")
+    assert rows == ({"Temperature": 25},)
+    assert [(i.severity, i.message) for i in issues] == [
+        ("warning", "Isn't JSON, but the runner reads it as Python; write it as JSON")]
 
 
 @pytest.mark.parametrize("text, message", [
     ('[{"Temperature":}]', "Isn't valid JSON"),
-    ('{"Temperature": 25}', "Must be a JSON list"),
+    ('{"Temperature": 25}', "Must be a list"),
     ('[25]', "Row 1 must be an object"),
-    ('[{"Temperature": true}]', "must be a number or text"),
 ])
 def test_malformed_filters_are_errors(text, message):
     _, issues = parse_filter(text, "x")
-    assert issues and issues[0].severity == "error" and message in issues[0].message
+    assert issues and issues[-1].severity == "error" and message in issues[-1].message
 
 
-def test_include_and_exclude_select_conditions_by_column():
-    table, _ = parse_env_preset("Temperature,Soak Time,VDD_IO\n-20,1,3.3\n25,1,3.3\n25,1,3.0")
-    cold, warm_33, warm_30 = table.conditions
-    include, _ = parse_filter('[{"Temperature": 25}]', "i")
-    exclude, _ = parse_filter('[{"Temperature": 25, "VDD_IO": 3.0}]', "e")
-    assert [runs_at(include, (), c, table.columns) for c in table.conditions] == [False, True, True]
-    assert [runs_at((), exclude, c, table.columns) for c in table.conditions] == [True, True, False]
-    assert [runs_at(include, exclude, c, table.columns) for c in (cold, warm_33, warm_30)] == [False, True, False]
+def test_exclude_stops_an_instance_by_temperature_only_as_the_runner_does():
+    rows, _ = parse_filter('[{"Temperature": 25, "VDD_IO": 3.0}, {"VDD_IO": 3.3}, {"Temperature": "85"}]', "e")
+    assert excludes(rows, 25.0)          # whatever VDD_IO is
+    assert not excludes(rows, 30.0)
+    assert not excludes(rows, 85.0)      # text never equals the runner's float
