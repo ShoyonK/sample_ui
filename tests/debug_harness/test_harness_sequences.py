@@ -228,6 +228,26 @@ def test_two_groups_of_one_name_stay_apart_and_an_instance_added_after_one_that_
     assert [dh.sequences.entries.get(i)["runs"] for i in range(3)] == [True, False, True]
 
 
+def test_an_entry_that_doesnt_run_neither_blocks_the_run_nor_stales_its_plan(dh):
+    """Found in review: unsaved edits to an instance in a group that isn't selected refused the run, and editing it
+    made the plan unstartable, though it wasn't going to run."""
+    _write(dh, "Night", (1, [("Radio", True, [(PMON, ())]), ("Off", False, [(SWEEP, ())])]))
+    dh.open_session()
+    dh.sequences.openSequence("Night")
+    dh.sequences.select(1)                  # SWEEP, which doesn't run
+    dh.advance(0)
+    dh.tests.editText(dh.tests.text.replace("</", "<!-- edited --></", 1))
+    dh.sequences.select(0)                  # its edits are kept as a draft
+    dh.advance(0)
+    dh.sequences.runSequence()
+    dh.advance(0)
+    assert dh.run.planShown and dh.run.canStart, dh.shell.statusMessage
+    dh.sequences.select(1)
+    dh.advance(0)
+    dh.tests.editText(dh.tests.text.replace("<!-- edited -->", "<!-- again -->"))
+    assert dh.run.canStart, dh.run.startWhy
+
+
 def test_a_files_overrides_are_sent_with_the_run_and_shown_on_the_plan(dh):
     _write(dh, "Hot", (1, [("Radio", True, [(PMON, [("TEST_PROPERTIES.gain", "5")]), (SWEEP, ())])]))
     dh.open_session()

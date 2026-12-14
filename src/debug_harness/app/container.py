@@ -50,7 +50,7 @@ class ServiceContainer:
         self.connection = ConnectionService(gateway, self.state, self.status, scheduler)
         self.config = ConfigService(gateway, self.files, self.state, self.status, scheduler)
         self.runs = RunService(gateway, router, self.status, self.console_log.write)
-        self.sessions = SessionService(gateway, gateway, self.config, self.runs, self.state, self.status)
+        self.sessions = SessionService(gateway, gateway, self.config, self.runs, self.state, self.status, gateway)
         self.tests = TestsService(gateway, gateway, self.config, self.runs, self.state, self.status,
                                   scheduler)
         self.sequences = SequencesService(self.files, self.tests, self.config, self.state, self.status)

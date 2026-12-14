@@ -342,3 +342,16 @@ def test_the_xml_pops_out_and_comes_back(window):
     window.wait_for(lambda: not win.isVisible())
     assert not window.h.sequences.xmlPoppedOut
     window.wait_for(lambda: window.visible("sequenceXmlPopOutButton"))
+
+
+def test_closing_the_window_closes_the_popped_out_xml_too(window):
+    """Found in review: the XML's own window stayed open after the main window closed, so the app never quit."""
+    window.navigate("sequences")
+    make_sequence(window, PMON)
+    window.settle()
+    window.click("sequenceXmlPopOutButton")
+    win = window.lookup("sequenceXmlWindow")
+    window.wait_for(lambda: win.isVisible())
+    window.app.window.close()                # no session open: it closes at once
+    window.wait_for(lambda: not win.isVisible())
+    assert not window.app.window.isVisible()

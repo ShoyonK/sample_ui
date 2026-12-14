@@ -40,6 +40,10 @@ from station_protocol.errors import ApiError
 from test_sequence import ArrayOfTestSequence
 
 ANSWER_TIMEOUT_MS = 30_000
+# why a run can't be made without a configuration for its condition: Run once uses Setup's; a run in the session
+# uses the session's, which the station is asked for when this window didn't open it (SessionService)
+NO_CONDITION = {True: "Fix the configuration on Setup first",
+                False: "The open session's configuration hasn't arrived from the station yet: try again in a moment"}
 CHECK_PAUSE_MS = 300       # check the XML once typing pauses this long
 
 
@@ -227,7 +231,7 @@ class TestsService:
     def _run_current(self, once: bool) -> None:
         config = self.condition_config(once)
         if config is None:
-            self._status.set("Fix the configuration on Setup first")
+            self._status.set(NO_CONDITION[once])
             return
         position = config.position if once else self._state.position
         shown = self._runs.current     # what the run bar shows at the click
@@ -448,9 +452,12 @@ def with_line_ending(text: str, newline: str) -> str:
 
 
 def _names(sequence: ArrayOfTestSequence) -> List[str]:
-    """Every instance a sequence lists, once each, in order (the station decides which of them run)."""
+    """The instances the sequence runs (selected, in a selected group), once each, in order: their edits are saved
+    first and make a plan stale. One the file lists but doesn't run can keep unsaved edits: it isn't sent to run.
+    (The station still expands the sequence into the plan itself.)"""
     names: List[str] = []
     for test_sequence in sequence.sequences:
         for group in test_sequence.groups:
-            names += [i.name for i in group.instances if i.name not in names]
+            if group.is_selected:
+                names += [i.name for i in group.instances if i.selected and i.name not in names]
     return names

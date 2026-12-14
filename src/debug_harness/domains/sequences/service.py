@@ -21,7 +21,7 @@ from bench_kit.observable import Event
 from debug_harness.core import sequence_doc
 from debug_harness.core.sequence_doc import Entry
 from debug_harness.domains.setup.service import ConfigService
-from debug_harness.domains.tests.service import TestsService
+from debug_harness.domains.tests.service import NO_CONDITION, TestsService
 from debug_harness.state.station import StationState
 from debug_harness.state.status import StatusLine
 from debug_harness.stores.files import NAME_RULE, HarnessFiles, StoreError, valid_name
@@ -315,7 +315,7 @@ class SequencesService:
             return
         sequence = self._for_run(once)
         if sequence is None:
-            self._status.set("Fix the configuration on Setup first")
+            self._status.set(NO_CONDITION[once])
             return
         name = self.name
         self._tests.run_sequence(sequence, name, once, lambda: self._sequence_changed(name, once, sequence))

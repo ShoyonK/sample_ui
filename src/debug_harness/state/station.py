@@ -32,7 +32,8 @@ class StationState:
 
     @property
     def session_config(self) -> Optional[HarnessConfig]:
-        """The configuration pinned by the working position's open session, when this window opened it."""
+        """The configuration the working position's open session was opened with: this window's, or the station's
+        (session.info) for one opened elsewhere or before this window heard of it (SessionService adopts it)."""
         facts = self.facts
         if facts is None or facts.session is None or facts.session.state != OPEN:
             return None
@@ -48,6 +49,12 @@ class StationState:
         else:
             self._session_configs[position] = (session, config)
         self.changed.emit()
+
+    def adopt_session_config(self, position: int, session_id: str, config: HarnessConfig) -> None:
+        """The station says the session `session_id` was opened with `config`; dropped if it has ended since."""
+        if session_id and self.session_id(position) == session_id:
+            self._session_configs[position] = (session_id, config)
+            self.changed.emit()
 
     def session_id(self, position: int) -> str:
         """The station's id of the session at this position, "" for none: a plan made in one isn't for another."""

@@ -1,6 +1,10 @@
 """SessionService: opens and closes the debug session on the working position, and recovers it after a fault
 (H-RUN-2, H-RUN-11). Each is an activity, shown in the run bar.
 
+An open session's configuration (its condition, its DUT kind) is known for any open session on the working
+position: the one this window opened it with, otherwise the station's (session.info), asked for once per session.
+That covers a session another window opened, and one whose status arrived only after it finished opening here.
+
 Quitting with a session open (H-RUN-13) winds it down first: a run this window started is cancelled, then the
 session is closed, and only then may the window close. If cancelling or closing fails, quitting stops and says
 why; the window stays open.
@@ -8,12 +12,13 @@ why; the window stays open.
 
 from __future__ import annotations
 
-from typing import Callable, Optional, Tuple
+from typing import Callable, Optional, Set, Tuple
 
 from debug_harness.core.states import RUN_KINDS
 from debug_harness.domains.run.service import Activity, RunService
 from debug_harness.domains.setup.service import ConfigService
-from debug_harness.gateway.port import SessionPort, SystemPort
+from debug_harness.gateway.port import DiagnosticsPort, SessionPort, SystemPort
+from debug_harness.models.diagnostics import SessionInfo
 from debug_harness.models.station import IDLE, OPEN
 from debug_harness.state.station import StationState
 from debug_harness.state.status import StatusLine
@@ -22,8 +27,10 @@ from station_protocol.errors import ApiError
 
 class SessionService:
     def __init__(self, sessions: SessionPort, system: SystemPort, config: ConfigService, runs: RunService,
-                 state: StationState, status: StatusLine) -> None:
+                 state: StationState, status: StatusLine, info: Optional[DiagnosticsPort] = None) -> None:
         self._sessions = sessions
+        self._info = info
+        self._config_asked: Set[str] = set()             # the sessions whose configuration was asked for
         self._system = system
         self._config = config
         self._runs = runs
@@ -34,6 +41,8 @@ class SessionService:
         self._quit_closing = False                       # the close for quitting was asked for
         state.changed.connect(self._wind_down)
         runs.changed.connect(self._wind_down)
+        state.changed.connect(self._adopt_config)
+        runs.changed.connect(self._adopt_config)
 
     def open(self) -> None:
         config = self._config.config
@@ -43,6 +52,25 @@ class SessionService:
         self._runs.start(Activity("session_open", "Opening the session"),
                          lambda: self._sessions.open_session(config),
                          lambda a: self._state.set_session_config(config.position, config) if a.ok else None)
+
+    def _adopt_config(self) -> None:
+        """Asks the station what the working position's open session was opened with, when this window doesn't
+        know: never while this window is opening one (it pins its own when that's done)."""
+        position, facts = self._state.position, self._state.facts
+        if self._info is None or facts is None or facts.session is None or facts.session.state != OPEN:
+            return
+        session_id = facts.session.session_id
+        current = self._runs.current
+        if (not session_id or session_id in self._config_asked or self._state.session_config is not None
+                or (current is not None and current.kind == "session_open" and not current.done)):
+            return
+        self._config_asked.add(session_id)
+
+        def answered(info: SessionInfo) -> None:
+            self._state.adopt_session_config(position, session_id, info.config)
+
+        # unanswered, the window goes on without it: runs in the session use Setup's configuration, as before
+        self._info.session_info(position).then(answered, lambda error: None)
 
     def close(self) -> None:
         position = self._state.position

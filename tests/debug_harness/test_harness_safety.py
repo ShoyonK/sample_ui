@@ -432,14 +432,17 @@ def test_edits_then_an_open_session_are_both_asked_about(dh):
 
 
 def test_a_session_that_ends_elsewhere_takes_its_configuration_with_it(dh):
+    from dataclasses import replace
     dh.open_session()
     config = dh.container.state.session_config
     assert config is not None
     dh.fake.close_session(1)
     dh.advance(RUN_MS)
-    dh.fake.open_session(config)             # another client's session, with whatever it set
+    theirs = replace(config, chamber=replace(config.chamber, temperature_c=85.0))
+    dh.fake.open_session(theirs)             # another client's session, with whatever it set
     dh.advance(SESSION_OPEN_MS)
-    assert dh.fake.facts(1).session.state == "open" and dh.container.state.session_config is None
+    # not the ended session's configuration: the new session's, as the station says (session.info)
+    assert dh.fake.facts(1).session.state == "open" and dh.container.state.session_config == theirs
 
 
 def test_a_plan_isnt_shown_over_an_activity_started_while_its_edits_were_saved(dh):
@@ -462,5 +465,41 @@ def test_a_session_reopened_while_the_harness_wasnt_looking_isnt_taken_for_its_o
     assert dh.container.state.session_config is not None
     facts = dh.container.state.facts
     # what the harness sees after a reconnect: a session is open, but the station gave it another id
+    asked: List[int] = []
+    held = dh.fake.session_info
+    dh.fake.session_info = lambda position: (asked.append(position), Call())[1]    # not answered yet
     dh.container.state.set_facts((replace(facts, session=replace(facts.session, session_id="session-99")),))
-    assert dh.container.state.session_config is None
+    assert dh.container.state.session_config is None and asked == [1]   # the station is asked what it has
+    dh.fake.session_info = held
+
+
+def test_a_run_in_a_session_opened_elsewhere_uses_that_sessions_condition_whatever_setup_has(dh):
+    """Found in review: Run Test in a session this window didn't open needed a valid configuration on Setup, and
+    would have sent Setup's condition rather than the session's."""
+    from dataclasses import replace
+    from dh_support import PMON
+    dh.configure()
+    dh.advance(0)
+    theirs = replace(dh.container.config.config, chamber=replace(dh.container.config.config.chamber,
+                                                                 temperature_c=85.0))
+    dh.setup.setText("output_dir", "")       # Setup's configuration has an error now
+    dh.advance(0)
+    assert dh.container.config.config is None
+    dh.fake.open_session(theirs)             # another client's session
+    dh.advance(SESSION_OPEN_MS)
+    assert dh.container.state.session_config == theirs
+    dh.choose(PMON)
+    dh.tests.runTest()
+    dh.advance(0)
+    proposal = dh.container.runs.proposal
+    assert proposal is not None, dh.shell.statusMessage
+    assert proposal.activity.plan.condition.temperature_c == 85.0
+
+
+def test_a_session_whose_configuration_wasnt_pinned_at_open_gets_it_from_the_station(dh):
+    """Found in review: the configuration was pinned only if the status naming the session had arrived by the time
+    the open finished; otherwise it was forgotten for good."""
+    dh.open_session()
+    config = dh.container.state.session_config
+    dh.container.state.set_session_config(1, None)     # what a late status left: nothing pinned
+    assert dh.container.state.session_config == config

@@ -87,7 +87,12 @@ ApplicationWindow {
     PlanDialog { }
 
     // H-RUN-13: with a session open the window asks first, and closes once the session is closed
-    onClosing: function(close) { close.accepted = app.requestQuit() }
+    // Closing, it takes the Sequences XML's own window with it: left open, that window kept the app running
+    onClosing: function(close) {
+        close.accepted = app.requestQuit()
+        if (close.accepted)
+            app.sequences.dockXml()
+    }
     Connections {
         target: app
         function onQuitReady() { window.close() }
