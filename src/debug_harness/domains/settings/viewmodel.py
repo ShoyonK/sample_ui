@@ -69,9 +69,9 @@ class SettingsViewModel(BaseViewModel):
             return
         host, port = plain_host(self._host), int(self._port.strip())
         self._update(host=host, port=str(port))
-        # said first: if the file can't be written, the container's "Couldn't save" replaces it
-        self._status.set(f"Saved the station address {_address(host, port)}: it's used when the harness starts")
-        self._prefs.update(station_host=host, station_port=port)
+        # not written: the address stays as typed, to save again (the container says why it couldn't)
+        if self._prefs.commit(station_host=host, station_port=port):
+            self._status.set(f"Saved the station address {_address(host, port)}: it's used when the harness starts")
 
     @pyqtSlot()
     def revert(self) -> None:

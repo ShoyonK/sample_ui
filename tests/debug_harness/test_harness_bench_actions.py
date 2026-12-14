@@ -90,6 +90,7 @@ def test_a_second_disconnect_isnt_sent_while_the_first_is_on_its_way(dh):
     sent = []
     dh.container.bench._dut = type("Slow", (), {"disconnect_dut": lambda self, p: sent.append(p) or Pending()})()
     assert dh.container.bench.disconnect("Swapping the board") == ""
+    assert not dh.shell.canDisconnect and dh.shell.disconnectWhy == "The DUT is being disconnected already"
     assert dh.container.bench.disconnect("Swapping the board") == "The DUT is being disconnected already"
     assert sent == [1]
 

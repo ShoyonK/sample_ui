@@ -78,3 +78,16 @@ def test_a_save_that_fails_says_so_not_saved(dh):
     dh.settings.setHost("bench-07")
     dh.settings.save()
     assert dh.shell.statusMessage.startswith("Couldn't save preferences")
+    # nothing changed: still edited, to save again, and the saved address is still the old one
+    assert dh.settings.edited and dh.settings.canSave and dh.settings.host == "bench-07"
+    assert dh.container.prefs.value.station_host == "127.0.0.1" and "Saved: 127.0.0.1" in dh.settings.addressNote
+    del dh.container.files.save_preferences            # the file can be written again
+    dh.settings.save()
+    assert dh.container.prefs.value.station_host == "bench-07" and not dh.settings.edited
+    assert dh.shell.statusMessage.startswith("Saved the station address bench-07")
+
+
+@pytest.mark.parametrize("host", ["bench-07]", "bench[07", "[127.0.0.1]", "[bench-07]"])
+def test_brackets_are_only_for_an_ipv6_address(dh, host):
+    dh.settings.setHost(host)
+    assert dh.settings.hostError and dh.settings.edited and not dh.settings.canSave

@@ -6,6 +6,7 @@ SequencesPageForm {
     id: page
     readonly property var vm: app.sequences
     readonly property var xml: app.tests       // the selected entry is the Tests page's current instance
+    onVisibleChanged: if (visible) vm.reselect()   // Tests may have shown another instance meanwhile
 
     collapseButton.onClicked: vm.collapseAll()
     treeView.model: vm.tree
@@ -63,8 +64,9 @@ SequencesPageForm {
     runSequenceButton.onClicked: vm.runSequence()
 
     // the editor shows the selected entry's instance only: one the workspace doesn't have leaves it empty
-    readonly property bool missingInstance: vm.selectedIndex >= 0 && xml.currentName !== vm.selectedInstance
+    readonly property bool missingInstance: vm.selectedMissing
     xmlEmpty.visible: !vm.hasSequence || vm.selectedIndex < 0 || !xml.hasCurrent || missingInstance
+                      || xml.currentName !== vm.selectedInstance
     xmlEmpty.title: missingInstance ? "Not in the workspace" : "No instance selected"
     xmlEmpty.body: missingInstance ? vm.selectedInstance + " isn't in the workspace, so there's no XML to show."
                                    : "Select one in the run order to see and edit its XML."

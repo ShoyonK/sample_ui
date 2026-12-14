@@ -422,8 +422,11 @@ def test_edits_then_an_open_session_are_both_asked_about(dh):
     dh.open_session()
     _edit_pmon(dh)
     dh.shell.requestQuit()
+    kinds: List[str] = []
+    dh.shell.changed.connect(lambda: kinds.append(dh.shell.confirmKind))
     dh.shell.confirm()
     assert dh.shell.confirmKind == "quit"
+    assert "" not in kinds          # the dialog asks the next question in place, without closing between
 
 
 def test_a_session_that_ends_elsewhere_takes_its_configuration_with_it(dh):
@@ -435,3 +438,17 @@ def test_a_session_that_ends_elsewhere_takes_its_configuration_with_it(dh):
     dh.fake.open_session(config)             # another client's session, with whatever it set
     dh.advance(SESSION_OPEN_MS)
     assert dh.fake.facts(1).session.state == "open" and dh.container.state.session_config is None
+
+
+def test_a_plan_isnt_shown_over_an_activity_started_while_its_edits_were_saved(dh):
+    dh.open_session()
+    _edit_pmon(dh)
+    saves = Held(dh.fake, "save_instance")
+    dh.tests.runTest()
+    dh.diagnostics.refreshFirmware()              # another activity, started while the save is on its way
+    assert dh.container.runs.current is not None
+    saves.release()
+    dh.advance(0)
+    assert dh.container.runs.proposal is None
+    assert dh.shell.statusMessage == "The plan wasn't shown: another activity started while it was made"
+

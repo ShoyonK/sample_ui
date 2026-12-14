@@ -154,7 +154,9 @@ class ServiceContainer:
         self.prefs = PreferencesState(Preferences.from_json(self.stores.preferences.load()))
         self.prefs.changed.connect(lambda prefs: self.stores.preferences.save(prefs.to_json()))
         self.state = StationState(self.prefs.value.last_position, backend_label)
-        self.state.position_changed.connect(lambda position: self.prefs.update(last_position=position))
+        self._remember_position = True     # off while a launch shows the position it was asked for
+        self.state.position_changed.connect(
+            lambda position: self._remember_position and self.prefs.update(last_position=position))
         self.state.position_changed.connect(self._position_changed)
         self.selection = SelectionState()
         # What each DUT had open, by name, kept while a tree without it is shown (see _reselect). Per DUT, like a
@@ -451,10 +453,17 @@ class ServiceContainer:
         self.interactions.toast("warning", f"Skipped {count(len(problems), 'invalid setting')} in {', '.join(files)}. "
                                            "Details are in the log; the original files are kept as .bak.")
 
-    def start(self, autoconnect: bool = False, position: int = 1) -> None:
-        """After the window shows: show `position`, report skipped settings, restore the auto-save, start the
-        station handshake, and connect `position` when asked."""
-        self.state.set_position(position)   # the DUT on screen is the one asked for, connected or not
+    def start(self, autoconnect: bool = False, position: Optional[int] = None) -> None:
+        """After the window shows: show `position` (by default the one last used), report skipped settings,
+        restore the auto-save, start the station handshake, and connect it when asked. A position asked for at
+        launch (the Debug Harness opens SiBench on one) isn't remembered as the one last used: picking it is."""
+        if position is not None:
+            self._remember_position = False
+            try:
+                self.state.set_position(position)   # the DUT on screen is the one asked for, connected or not
+            finally:
+                self._remember_position = True
+        position = self.state.position
         self.services.log.info("SiBench window initialized")
         self.report_settings_problems()
         self.services.sessions.restore_autosave()  # req 34: "Restored on next launch if exists"

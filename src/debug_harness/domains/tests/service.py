@@ -211,8 +211,9 @@ class TestsService:
 
     def run_test(self) -> None:
         """Run Test: the current instance, in the open session."""
+        shown = self._runs.current     # what the Run page shows at the click
         self._save_then(lambda inst, text: self._resolve_then_propose(
-            [inst.name], {inst.name: text}, None, inst.test_class, "Tests"))
+            [inst.name], {inst.name: text}, None, inst.test_class, "Tests", shown=shown))
 
     def run_once(self) -> None:
         """Run once: the current instance with the Setup configuration, in a session of its own."""
@@ -220,8 +221,9 @@ class TestsService:
         if config is None:
             self._status.set("Fix the configuration on Setup first")
             return
+        shown = self._runs.current     # what the Run page shows at the click
         self._save_then(lambda inst, text: self._resolve_then_propose(
-            [inst.name], {inst.name: text}, config, inst.test_class, "Tests"))
+            [inst.name], {inst.name: text}, config, inst.test_class, "Tests", shown=shown))
 
     def run_instances(self, names: Sequence[str], label: str, once: bool,
                       also_stale: Optional[Callable[[], str]] = None, overrides: Sequence[Overrides] = ()) -> None:
@@ -243,11 +245,12 @@ class TestsService:
             self._status.set(f"{unsaved} has edits that aren't saved: run or revert them on Tests first")
             return
         current = self.current
+        shown = self._runs.current     # what the Run page shows at the click
         if current is not None and current.name in names and self.editable:
             self._save_then(lambda inst, text: self._resolve_then_propose(
-                names, {inst.name: text}, config, label, "Sequences", also_stale, overrides))
+                names, {inst.name: text}, config, label, "Sequences", also_stale, overrides, shown))
         elif not self.busy:
-            self._resolve_then_propose(names, {}, config, label, "Sequences", also_stale, overrides)
+            self._resolve_then_propose(names, {}, config, label, "Sequences", also_stale, overrides, shown)
 
     def _save_then(self, then: Callable[[InstanceSummary, str], None]) -> None:
         """Saves the edited text, then runs `then` with the instance the user asked to run and the text saved. The station answers
@@ -316,15 +319,15 @@ class TestsService:
 
     def _resolve_then_propose(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig],
                               label: str, where: str, also_stale: Optional[Callable[[], str]] = None,
-                              overrides: Sequence[Overrides] = ()) -> None:
+                              overrides: Sequence[Overrides] = (), shown: Optional[Activity] = None) -> None:
         """No config: a plan for the open session. A config: a one-shot plan. `texts` holds an instance as just
         saved; the others had no edits. The plan holds that content, so editing any of them afterwards makes the
-        plan stale; `where` is the page to run it again from."""
+        plan stale; `where` is the page to run it again from. `shown` is what the Run page showed at the click
+        (before any save): if another activity takes its place meanwhile, the plan isn't shown."""
         kind = "run" if config is None else "run_once"
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
         position = self._state.position if config is None else config.position
         session = self._state.sessions_ended(position)   # the session asked for, not the one open at the answer
-        shown = self._runs.current                       # what the Run page shows while the plan is made
         self._attempt += 1
         attempt = self._attempt
         self.busy = True

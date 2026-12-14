@@ -347,7 +347,7 @@ StatusLine(text: str='Ready')
 flowchart LR
     classDef box text-align:left,fill:#f8f8ff,stroke:#6a6ab0,color:#1c1c1c
     classDef stub fill:#ffffff,stroke:#6a6ab0,stroke-dasharray:4 3,color:#1c1c1c
-    ServiceContainer["<b>ServiceContainer</b><hr/>+stop()<br/>+reload_user_data()<br/>+report_settings_problems()<br/>+start(autoconnect: bool=False, position: int=1)"]:::box
+    ServiceContainer["<b>ServiceContainer</b><hr/>+stop()<br/>+reload_user_data()<br/>+report_settings_problems()<br/>+start(autoconnect: bool=False, position: int?=None)"]:::box
     ShellViewModel["<b>ShellViewModel</b><hr/>+pageSource(key: str) str<br/>+toolSource(key: str) str<br/>+toolFills(key: str) bool<br/>+toolTitle(key: str) str<br/>+navigate(key: str)<br/>+child(name: str) QObject<br/>+2 bindable properties"]:::box
     StateViewModel["<b>StateViewModel</b><hr/>+setPosition(position: int)<br/>+toggleDarkMode()<br/>+zoomIn()<br/>+zoomOut()<br/>+resetZoom()<br/>+16 bindable properties"]:::box
     CommandPaletteViewModel["<b>CommandPaletteViewModel</b><hr/>+open()<br/>+close()<br/>+setQuery(text: str)<br/>+move(delta: int)<br/>+trigger(kind: str, key: str)<br/>+activateCurrent()<br/>+activate(row: int)<br/>+7 bindable properties"]:::box

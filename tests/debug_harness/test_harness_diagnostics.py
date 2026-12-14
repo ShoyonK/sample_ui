@@ -198,3 +198,48 @@ class SlowModules:
 
     def __getattr__(self, name):
         return getattr(self._port, name)
+
+
+def test_a_firmware_check_answered_after_a_snapshot_doesnt_replace_it(dh):
+    dh.open_session()
+    service = dh.container.diagnostics
+    checks = Holding(service._port, "firmware")
+    service._port = checks
+    service.check_firmware()                      # answered with the firmware as it is now, but held back
+    dh.fake.change_firmware(1, r"bindings\rail_lib.py")
+    dh.diagnostics.take()
+    assert dh.diagnostics.changedFiles == [r"bindings\rail_lib.py"]
+    checks.held[0].release()
+    assert dh.diagnostics.changedFiles == [r"bindings\rail_lib.py"]
+
+
+class Held:
+    """A call the station has answered, held back until release()."""
+
+    def __init__(self, call):
+        self._call, self._callbacks = call, (None, None)
+
+    def then(self, on_ok=None, on_err=None):
+        self._callbacks = (on_ok, on_err)
+        return self
+
+    def release(self):
+        self._call.then(*self._callbacks)
+
+
+class Holding:
+    """A port whose `name` answers are held back; everything else is the port's."""
+
+    def __init__(self, port, name):
+        self._port, self._name, self.held = port, name, []
+
+    def __getattr__(self, attr):
+        method = getattr(self._port, attr)
+        if attr != self._name:
+            return method
+
+        def held(*args):
+            call = Held(method(*args))
+            self.held.append(call)
+            return call
+        return held

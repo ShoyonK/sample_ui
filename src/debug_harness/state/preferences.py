@@ -4,8 +4,8 @@ container saves them."""
 from __future__ import annotations
 
 import ipaddress
-from dataclasses import asdict, dataclass
-from typing import Any, Dict
+from dataclasses import asdict, dataclass, replace
+from typing import Any, Callable, Dict
 
 from bench_kit.observable import Event
 from bench_kit.zoom import DEFAULT_FONT_SCALE, MAX_FONT_SCALE, MIN_FONT_SCALE
@@ -45,7 +45,8 @@ class Preferences:
 def plain_host(host: str) -> str:
     """The host as a connection takes it: an IPv6 address typed in brackets ([::1]) without them."""
     host = host.strip()
-    return host[1:-1] if host.startswith("[") and host.endswith("]") else host
+    inner = host[1:-1] if host.startswith("[") and host.endswith("]") else ""
+    return inner if _is_ipv6(inner) else host
 
 
 def _is_ipv6(text: str) -> bool:
@@ -64,7 +65,7 @@ def address_errors(host: str, port: str) -> Dict[str, str]:
         errors["host"] = "Enter the station's host name or IP address"
     elif any(c.isspace() or not c.isprintable() for c in host):
         errors["host"] = "A host name or IP address, without a port or spaces"
-    elif (host.startswith("[") or ":" in host) and not _is_ipv6(plain_host(host)):
+    elif any(c in host for c in "[]:") and not _is_ipv6(plain_host(host)):
         errors["host"] = "A host name or IP address, without a port or spaces"
     text = port.strip()
     if not text.isdigit() or not text.isascii():
@@ -75,11 +76,27 @@ def address_errors(host: str, port: str) -> Dict[str, str]:
 
 
 class PreferencesState:
-    def __init__(self, value: Preferences) -> None:
+    """`save` writes the preferences and says whether it could (it reports a failure itself)."""
+
+    def __init__(self, value: Preferences, save: Callable[[Preferences], bool] = lambda _: True) -> None:
         self.value = value
         self.changed = Event()   # (preferences)
+        self._save = save
 
     def update(self, **changes: Any) -> None:
+        """Used now, and saved: the theme and text size apply even if the file can't be written."""
+        self._apply(changes)
+        self._save(self.value)
+
+    def commit(self, **changes: Any) -> bool:
+        """Saved first and used only once saved, for what matters only as written (the station's address, read
+        when the harness starts); False if it couldn't be written, and nothing changes."""
+        if not self._save(replace(self.value, **changes)):
+            return False
+        self._apply(changes)
+        return True
+
+    def _apply(self, changes: Dict[str, Any]) -> None:
         for key, value in changes.items():
             if not hasattr(self.value, key):
                 raise AttributeError(f"Unknown preference: {key}")

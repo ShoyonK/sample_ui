@@ -138,12 +138,15 @@ class SequencesService:
         if self._state.position == self._position:
             return
         self._position = self._state.position
-        if self.model is not None and not self.unsaved:
-            index = sequence_doc.sequence_index(self.model, self._position)
-            if index != self.index:
-                stamp = self._stamp       # the file as read: a change on disk since is still noticed
-                self._show(self.name, self.model)
-                self._stamp = stamp
+        if self.model is None or sequence_doc.sequence_index(self.model, self._position) == self.index:
+            return
+        if self.unsaved:
+            # a list emptied here was never saved: the other position's list is shown as the file has it
+            self.open(self.name)
+            return
+        stamp = self._stamp       # the file as read: a change on disk since is still noticed
+        self._show(self.name, self.model)
+        self._stamp = stamp
 
     def _show(self, name: str, model: ArrayOfTestSequence) -> None:
         self.name, self.model, self.unsaved = name, model, False
@@ -196,8 +199,13 @@ class SequencesService:
         it returns False."""
         assert self.model is not None
         if self._stamp_changed():
-            self._status.set(f"{self.name} changed on disk since it was opened: choose it again to read it, "
-                             "then make the change again")
+            if self._stamp:
+                self._status.set(f"{self.name} changed on disk since it was opened: choose it again to read it, "
+                                 "then make the change again")
+            else:
+                self._status.set(f"Another program saved a sequence named {self.name} meanwhile: choose it to "
+                                 "read it, or make this one under another name")
+                self.refresh()
             return False
         model = sequence_doc.with_entries(self.model, self.index, items)
         if items:
@@ -228,8 +236,9 @@ class SequencesService:
         return True
 
     def _stamp_changed(self) -> bool:
-        """The file was changed by another program since it was read or written here (a new one: none yet)."""
-        return not self.unsaved and self._files.sequence_stamp(self.name) != self._stamp
+        """The file was changed by another program since it was read or written here: emptied here, it's still
+        the file as read; a new one has none until another program makes one."""
+        return self._files.sequence_stamp(self.name) != self._stamp
 
     def select(self, index: int) -> None:
         """Shows that entry's instance in the editor (the Tests page's current instance too)."""
@@ -244,8 +253,15 @@ class SequencesService:
         """Whether the runner runs it: selected, in a selected group."""
         return entry.instance.selected and entry.group.is_selected
 
+    def reselect(self) -> None:
+        """Back on the page: the editor shows the selected entry's instance again (Tests may have shown another)."""
+        self.select(self.selected)
+
     def _recheck_workspace(self) -> None:
         if self.model is not None and not self._tests.loading:
+            if 0 <= self.selected < len(self.entries) and self._tests.current is None:
+                # opened before the workspace was listed: its instance can be shown now
+                self._tests.select(self.entries[self.selected].instance.name)
             before = (self.problems, self.file_problems)
             self._recheck()
             if (self.problems, self.file_problems) != before:

@@ -311,3 +311,53 @@ def test_an_entry_the_workspace_doesnt_have_shows_no_other_instances_xml(dh):
     dh.sequences.openSequence("Old")
     dh.sequences.select(0)
     assert dh.sequences.selectedInstance != dh.tests.currentName     # the page shows "Not in the workspace"
+
+
+def test_the_xml_pane_shows_the_selected_entry_again_after_tests_showed_another(dh):
+    _make(dh, "Bring-up", PMON, SWEEP)
+    assert dh.sequences.selectedInstance == SWEEP
+    dh.choose(PMON)                                     # on the Tests page
+    assert not dh.sequences.selectedMissing             # it's in the workspace, just not shown
+    dh.sequences.reselect()                             # back on Sequences
+    dh.advance(0)
+    assert dh.tests.currentName == SWEEP
+
+
+def test_a_sequence_opened_before_the_workspace_is_listed_shows_its_entry_once_it_is(tmp_path):
+    dh = DebugHarness(tmp_path, start=False)
+    _write(dh, "Night", (1, [("Radio", True, [(SWEEP, ())])]))
+    dh.sequences.openSequence("Night")
+    dh.container.start()
+    dh.advance(0)
+    assert dh.tests.currentName == SWEEP and not dh.sequences.selectedMissing
+
+
+def test_an_emptied_list_isnt_saved_over_a_change_on_disk(dh):
+    _make(dh, "Bring-up", PMON, SWEEP)
+    dh.sequences.clear()
+    _write(dh, "Bring-up", (1, [("Radio", True, [(TEMP1, ())])]))
+    dh.sequences.toggle(PMON)
+    dh.sequences.addPicked()
+    assert dh.shell.statusMessage.startswith("Bring-up changed on disk since it was opened")
+    assert _groups(dh, "Bring-up") == [("Radio", True, [TEMP1])]
+
+
+def test_a_new_sequence_isnt_saved_over_a_file_another_program_made_meanwhile(dh):
+    _make(dh, "Late")
+    _write(dh, "Late", (1, [("Radio", True, [(SWEEP, ())])]))
+    dh.sequences.toggle(PMON)
+    dh.sequences.addPicked()
+    assert dh.shell.statusMessage.startswith("Another program saved a sequence named Late meanwhile")
+    assert _groups(dh, "Late") == [("Radio", True, [SWEEP])]
+
+
+def test_an_emptied_list_is_dropped_when_the_window_moves_to_another_position(dh):
+    _write(dh, "Both", (1, [("Radio", True, [(PMON, ())])]), (2, [("Radio", True, [(SWEEP, ())])]))
+    dh.sequences.openSequence("Both")
+    dh.sequences.clear()
+    dh.container.state.set_position(2)
+    assert _order(dh) == [SWEEP]
+    dh.sequences.toggle(TEMP1)
+    dh.sequences.addPicked()
+    assert _groups(dh, "Both", 0) == [("Radio", True, [PMON])]      # position 1's list is as it was
+    assert [i for _, _, names in _groups(dh, "Both", 1) for i in names] == [SWEEP, TEMP1]

@@ -41,10 +41,9 @@ class ServiceContainer:
         self.gateway = gateway
         self.scheduler = scheduler
         self.files = HarnessFiles(home)
-        self.prefs = PreferencesState(Preferences.from_dict(self.files.load_preferences()))
-        self.prefs.changed.connect(lambda prefs: self._save_preferences(prefs))
-        self.state = StationState()
         self.status = StatusLine()
+        self.prefs = PreferencesState(Preferences.from_dict(self.files.load_preferences()), self._save_preferences)
+        self.state = StationState()
         router = ActivityRouter(gateway)
         self.console_log = ConsoleLog(gateway)
         self.connection = ConnectionService(gateway, self.state, self.status, scheduler)
@@ -90,8 +89,10 @@ class ServiceContainer:
         self.tests.stop()
         self.config.flush()
 
-    def _save_preferences(self, prefs: Preferences) -> None:
+    def _save_preferences(self, prefs: Preferences) -> bool:
         try:
             self.files.save_preferences(prefs.to_dict())
         except OSError as exc:
             self.status.set(f"Couldn't save preferences: {exc}")
+            return False
+        return True

@@ -43,6 +43,7 @@ class SequencesViewModel(BaseViewModel):
         self._picked_count = 0
         self._selected_index = -1
         self._selected_instance = ""
+        self._selected_missing = False
         self._can_remove = self._can_move_up = self._can_move_down = self._can_clear = False
         self._count_text = ""
         self._problem_text = ""
@@ -64,6 +65,7 @@ class SequencesViewModel(BaseViewModel):
     pickedCount = qprop(int, "_picked_count", changed)
     selectedIndex = qprop(int, "_selected_index", changed)
     selectedInstance = qprop(str, "_selected_instance", changed)   # the selected entry's instance, "" for none
+    selectedMissing = qprop(bool, "_selected_missing", changed)    # the workspace (as listed) doesn't have it
     canRemove = qprop(bool, "_can_remove", changed)
     canMoveUp = qprop(bool, "_can_move_up", changed)
     canMoveDown = qprop(bool, "_can_move_down", changed)
@@ -123,6 +125,8 @@ class SequencesViewModel(BaseViewModel):
             names=list(q.names), current_name=q.name, has_sequence=q.model is not None,
             picked_count=len(self._picked), selected_index=selected,
             selected_instance=q.entries[selected].instance.name if selected >= 0 else "",
+            selected_missing=(selected >= 0 and bool(known) and not self._tests.loading
+                              and q.entries[selected].instance.name not in known),
             can_remove=selected >= 0, can_move_up=selected > 0,
             can_move_down=0 <= selected < len(q.entries) - 1, can_clear=bool(q.entries),
             count_text=("" if q.model is None else
@@ -217,6 +221,10 @@ class SequencesViewModel(BaseViewModel):
     @pyqtSlot(int)
     def select(self, index: int) -> None:
         self._sequences.select(index)
+
+    @pyqtSlot()
+    def reselect(self) -> None:
+        self._sequences.reselect()
 
     @pyqtSlot()
     def remove(self) -> None:

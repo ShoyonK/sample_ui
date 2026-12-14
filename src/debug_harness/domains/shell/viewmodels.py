@@ -229,8 +229,8 @@ class ShellViewModel(BaseViewModel):
                 self._update(confirm_kind="", confirm_reason="")
         elif kind == "edits":
             self._edits_dropped = True
-            self._update(confirm_kind="")
-            if self.requestQuit():
+            if self.requestQuit():      # otherwise the dialog turns into the session question in place
+                self._update(confirm_kind="")
                 self.quitReady.emit()
         elif kind == "quit" and not self._confirm_busy:
             self._update(confirm_busy=True, confirm_error="")

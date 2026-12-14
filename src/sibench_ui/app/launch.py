@@ -190,7 +190,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     crash_guard.install(app.container.services.log, app.container.interactions)
     window = app.load()
     window.showMaximized()  # req 1: initial state maximized
-    app.container.start(autoconnect=scenario.autoconnect, position=args.position or app.container.state.position)
+    app.container.start(autoconnect=scenario.autoconnect, position=args.position)
     return app.exec()
 
 
@@ -208,7 +208,7 @@ def _start_viewer(log_level: int, scenario: str) -> Application:
     _running = app
     app.add_shutdown_step(lambda: _forget(app))   # shut down (the host app quit): a later launch starts afresh
     # the DUT selected when SiBench last closed, as the standalone launch does (it connected DUT 1 before)
-    app.container.start(autoconnect=chosen.autoconnect, position=app.container.state.position)
+    app.container.start(autoconnect=chosen.autoconnect)
     return app
 
 

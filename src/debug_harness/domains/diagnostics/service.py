@@ -83,7 +83,8 @@ class DiagnosticsService:
 
     def _keep(self, info: Optional[SessionInfo], note: str) -> None:
         self.taking = False
-        if info is not None:       # the firmware card says what the snapshot says
+        if info is not None:       # the firmware card says what the snapshot says; an older check's answer is dropped
+            self._firmware_asked += 1
             self.firmware, self.firmware_note = info.firmware, ""
         pinned = self._state.session_config
         if info is not None:

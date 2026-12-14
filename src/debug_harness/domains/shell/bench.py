@@ -55,6 +55,8 @@ class BenchService:
 
     @property
     def can_disconnect(self) -> Allowed:
+        if self._state.position in self._disconnecting:
+            return Allowed(False, "The DUT is being disconnected already")
         return can_disconnect_dut(situation(self._state, self._config))
 
     def disconnect(self, reason: str) -> str:
@@ -66,8 +68,6 @@ class BenchService:
         if not allowed.ok:
             return allowed.why_not
         position = self._state.position
-        if position in self._disconnecting:
-            return "The DUT is being disconnected already"
         record = f"{self._user()} asked to disconnect the DUT on {self.bench_text()}: {reason}"
         self._console.write("warning", record)
         log.warning(record)
