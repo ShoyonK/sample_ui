@@ -70,7 +70,7 @@ def test_rate_and_fields_persist_in_the_original_file(harness):
     harness.shell.logger.setRateText("0.25")
     harness.shell.logger.remove(0)
     saved = json.loads((harness.home / ".sibench/data_logger.json").read_text())
-    assert saved == {"tracked_fields": ["AGC.RSSI.RSSI"], "sample_rate": 0.25}
+    assert (saved["tracked_fields"], saved["sample_rate"]) == (["AGC.RSSI.RSSI"], 0.25)   # DUT 1's, as before
     harness.shell.logger.remove(0)
     restarted = harness.restart()
     assert restarted.shell.logger.fieldCount == 0 and restarted.shell.logger.rateText == "0.25"

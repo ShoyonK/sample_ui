@@ -58,6 +58,12 @@ DEMO_WATCH = [
     "BUFC.LPMODE.LPENBYSEQ", "CMU.CLKEN0.RADIOAES", "GPIO.PA_DOUT.DOUT",
 ]
 
+DEMO_LOGGER = ["SYNTH.FREQ.FREQ", "AGC.RSSI.RSSI"]
+
+# Each DUT keeps its own watch list and logger, and the demo can open on any DUT (the one last used), so every
+# position the fake station has gets the same lists
+DEMO_POSITIONS = range(1, 5)
+
 # Dumps the Diffs page starts with: three snapshots of one bring-up, so comparing neighbours shows a clear diff.
 # Each holds every register a dump would read (readable, not read-sensitive), at its reset value except for these
 # changes.
@@ -101,8 +107,9 @@ def seed_demo_data(stores: UserStores) -> bool:
     stores.favorites.save(write_favorites(DEMO_FAVORITES))
     stores.formulas.save(DEMO_FORMULAS)
     stores.notes.save(DEMO_NOTES)
-    stores.watch_list.save(write_watch_list(DEMO_WATCH, 1.0))
-    stores.data_logger.save(write_data_logger(["SYNTH.FREQ.FREQ", "AGC.RSSI.RSSI"], 0.5))
+    others = [p for p in DEMO_POSITIONS if p != 1]
+    stores.watch_list.save(write_watch_list(DEMO_WATCH, 1.0, {p: DEMO_WATCH for p in others}))
+    stores.data_logger.save(write_data_logger(DEMO_LOGGER, 0.5, {p: DEMO_LOGGER for p in others}))
     return True
 
 

@@ -147,7 +147,7 @@ def test_switching_dut_keeps_the_recorded_samples_as_the_toast_says(harness):
     harness.state.set_position(2)
     harness.scheduler.run_pending()
     assert not logger.recording
-    assert logger.series == [] and logger.sample_count == 0   # DUT 2's own logger
+    assert "MODEM.CTRL" not in logger.saved_names and logger.sample_count == 0   # DUT 2's own logger
     harness.state.set_position(1)
     harness.scheduler.run_pending()
     assert not logger.recording                               # paused by the switch

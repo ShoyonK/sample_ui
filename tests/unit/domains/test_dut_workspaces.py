@@ -93,13 +93,14 @@ def test_each_dut_has_its_own_watch_list_saved_apart(harness):
     dut1 = list(watch.saved_names)
     harness.state.set_position(2)
     run(harness)
-    assert watch.items == []
+    assert "BUFC.LPMODE" not in watch.saved_names   # DUT 2's own list (the demo's)
+    watch.clear()
     watch.add("MODEM.CTRL")
     harness.state.set_position(1)
     run(harness)
     assert watch.saved_names == dut1
     saved = json.loads((harness.home / ".sibench" / "watch_list.json").read_text(encoding="utf-8"))
-    assert saved["watched_fields"] == dut1 and saved["other_duts"] == {"2": ["MODEM.CTRL"]}
+    assert saved["watched_fields"] == dut1 and saved["other_duts"]["2"] == ["MODEM.CTRL"]
     h = harness.restart()
     h.state.set_position(2)
     assert h.services.watch.saved_names == ["MODEM.CTRL"]   # read back, before DUT 2 is even connected
