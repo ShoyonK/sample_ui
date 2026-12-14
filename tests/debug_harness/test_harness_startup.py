@@ -49,7 +49,7 @@ def test_connect_opens_a_session_on_the_chosen_position(qapp, tmp_path):
     h.advance(0)
     assert not vm.shown
     assert h.container.state.position == 2
-    assert h.shell.page == "run"                          # the session's progress shows there
+    assert h.shell.page == "setup" and h.run.pillText == "Opening"    # the run bar shows it; no page change
     h.advance(SESSION_OPEN_MS)
     facts = h.container.state.facts
     assert facts is not None and facts.session is not None and facts.session.state == "open"

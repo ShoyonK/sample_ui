@@ -17,7 +17,7 @@ def test_run_test_shows_the_plan_and_runs_nothing_until_start(dh):
     dh.open_session()
     dh.choose(PMON)
     dh.tests.runTest()
-    assert dh.shell.page == "run" and dh.run.planShown
+    assert dh.shell.page == "setup" and dh.run.planShown        # a popup over the page: no page change
     assert dh.run.title == "Run of GpPmonTest" and dh.run.outcomeText == "Not started"
     assert dh.run.outcomeLevel == "info" and dh.run.summaryText == "1 step"
     assert [(s["instance"], s["statusText"]) for s in dh.run.steps.items] == [(PMON, "Planned")]
@@ -26,7 +26,7 @@ def test_run_test_shows_the_plan_and_runs_nothing_until_start(dh):
     dh.run.start()
     assert not dh.run.planShown and dh.shell.stateText == "Running"
     dh.advance(RUN_MS)
-    assert dh.run.outcomeText == "Passed"
+    assert dh.run.outcomeText == "Passed" and dh.run.pillText == "Passed" and dh.shell.page == "setup"
 
 
 def test_the_plan_says_where_at_what_condition_and_what_is_simulated(dh):
@@ -155,8 +155,10 @@ def test_copy_puts_a_failed_steps_failure_on_the_clipboard(dh):
     dh.run.start()
     dh.advance(RUN_MS)
     step = dh.run.steps.get(0)
-    assert step["failed"] and dh.run.outcomeError == ""      # a test failing isn't the run failing
-    dh.run.copyFailure("s1")
+    # a test failing isn't the run failing, but the run bar's copy has the failure, as the console does
+    assert step["failed"] and dh.run.pillText == "Finished with failures"
+    assert dh.run.outcomeError.startswith(f"Step 1 of Run of RxLpwAgcSweepTest: {SWEEP}")
+    dh.run.copyOutcome()
     copied = clipboard()
     assert copied.startswith(f"Step 1 of Run of RxLpwAgcSweepTest: {SWEEP} (RxLpwAgcSweepTest)\n")
     assert "AssertionError: gain too low\nPhase: measure\nTraceback: run.log:1183" in copied

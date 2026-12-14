@@ -1,11 +1,9 @@
 import QtQuick 2.15
 import BenchKit.Theme 1.0
-import "../tests"
 
 SequencesPageForm {
     id: page
     readonly property var vm: app.sequences
-    readonly property var xml: app.tests       // the selected entry is the Tests page's current instance
     onVisibleChanged: if (visible) vm.reselect()   // Tests may have shown another instance meanwhile
 
     collapseButton.onClicked: vm.collapseAll()
@@ -63,34 +61,11 @@ SequencesPageForm {
     runSequenceButton.tip: vm.canRunSequence ? "Runs the sequence in the open session" : vm.runSequenceWhy
     runSequenceButton.onClicked: vm.runSequence()
 
-    // the editor shows the selected entry's instance only: one the workspace doesn't have leaves it empty
-    readonly property bool missingInstance: vm.selectedMissing
-    xmlEmpty.visible: !vm.hasSequence || vm.selectedIndex < 0 || !xml.hasCurrent || missingInstance
-                      || xml.currentName !== vm.selectedInstance
-    xmlEmpty.title: missingInstance ? "Not in the workspace" : "No instance selected"
-    xmlEmpty.body: missingInstance ? vm.selectedInstance + " isn't in the workspace, so there's no XML to show."
-                                   : "Select one in the run order to see and edit its XML."
-    xmlName.text: xml.currentName
-    editor.code: xml.text
-    editor.readOnly: !xml.editable
-    editor.placeholder: xml.editorNote
-    editor.errorLines: xml.errorLines
-    editor.warningLines: xml.warningLines
-    editor.onEdited: xml.editText(text)
-    editor.onDocumentReady: xml.attachHighlighter(doc, Theme.dark)
-    revertButton.enabled: xml.edited && xml.editable
-    revertButton.tip: xml.edited ? "Back to the file as saved" : "No changes"
-    revertButton.onClicked: xml.revert()
-    problemsList.model: xml.problems
-
-    Connections {
-        target: page.problemsList
-        function onLineChosen(line) { page.editor.goToLine(line) }
+    SequenceXml {
+        parent: page.xmlPane
+        anchors.fill: parent
     }
-    Connections {
-        target: Theme
-        function onDarkChanged() { page.xml.attachHighlighter(page.editor.editor.textDocument, Theme.dark) }
-    }
+    XmlWindow { }
 
     SequenceNameDialog { }
 }

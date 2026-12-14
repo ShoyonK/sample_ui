@@ -51,6 +51,7 @@ class SequencesViewModel(BaseViewModel):
         self._condition_text = ""
         self._file_condition = ""
         self._can_run_sequence = self._can_run_once = False
+        self._xml_popped_out = False
         self._run_sequence_why = self._run_once_why = ""
         self._busy = False
         self._dialog = ""          # new | saveAs | delete | ""
@@ -78,6 +79,7 @@ class SequencesViewModel(BaseViewModel):
     canRunSequence = qprop(bool, "_can_run_sequence", changed)
     runSequenceWhy = qprop(str, "_run_sequence_why", changed)
     canRunOnce = qprop(bool, "_can_run_once", changed)
+    xmlPoppedOut = qprop(bool, "_xml_popped_out", changed)    # the XML is in its own window
     runOnceWhy = qprop(str, "_run_once_why", changed)
     busy = qprop(bool, "_busy", changed)
     dialog = qprop(str, "_dialog", changed)
@@ -250,3 +252,11 @@ class SequencesViewModel(BaseViewModel):
     def runOnce(self) -> None:  # noqa: N802
         self._sequences.run(once=True)
 
+    @pyqtSlot()
+    def popOutXml(self) -> None:  # noqa: N802
+        self._update(xml_popped_out=True)
+
+    @pyqtSlot()
+    def dockXml(self) -> None:  # noqa: N802
+        """The window closed: the XML is back on the page."""
+        self._update(xml_popped_out=False)

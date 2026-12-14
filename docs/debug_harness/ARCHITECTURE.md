@@ -4,8 +4,8 @@ How the Debug Harness's code is laid out and why. What it must do is in [REQUIRE
 station methods it calls are in [../HARNESS_API.md](../HARNESS_API.md). SiBench's architecture, generated from its
 code, is in [../ARCHITECTURE.md](../ARCHITECTURE.md); the harness follows the same pattern.
 
-**State (2026-12-13):** the shell and the Setup, Tests and Run pages, on an in-memory fake station. Not built yet:
-the Sequences, Diagnostics and Settings pages, the shared test-sequence library, and the protocol 3 client.
+**State (2026-12-14):** the shell and the Setup, Tests, Sequences, Diagnostics and Settings pages, on an in-memory
+fake station. Not built yet: the protocol 3 client.
 
 ## Run and test
 
@@ -94,13 +94,13 @@ app/          composition root: builds everything and wires it (container.py), t
 | `domains/sequences/` | the user's sequences (framework files in `~/.debug_harness/sequences`, through the shared library), the run order as edited, saved as it changes, and Run Sequence / Run once through the Tests service (Sequences page). The selected entry is the Tests page's current instance, so both pages share one XML editor state |
 | `domains/diagnostics/` | the snapshot (taken when the page opens and on request, from what the GUI holds and `session.info`), its export and copy; the firmware, read when a session opens and after each activity, and its refresh (an activity that stays on this page); the modules the last run imported (Diagnostics page) |
 | `domains/settings/` | the station's address, kept in the preferences and used when the harness starts; the window's theme and text size are the shell's, shown here too (Settings page) |
-| `domains/run/` | the plan waiting for Start, then the activity in progress: set-up, steps, cleanup, abort, the outcome (Run page) |
+| `domains/run/` | the plan waiting for Start (the plan popup), then the activity in progress: set-up, steps, cleanup, abort, the outcome (the run bar above the console; each line also goes to the console) |
 | `domains/console/` | the docked console's bounded lines |
 
 ## Rules worth knowing
 
-- **The plan is shown before it runs.** Run Test and Run once save the instance and resolve it; the Run page shows
-  the plan (position, config files, condition, rails, what's simulated, the steps, any problems) and nothing
+- **The plan is shown before it runs.** Run Test, Run Sequence and Run once save the instance and resolve it; a popup
+  over the page shows the plan (position, config files, condition, rails, what's simulated, the steps, any problems) and nothing
   touches hardware until Start (H-RUN-5). A plan whose instance was edited since, or a one-shot plan whose
   configuration changed since, can't be started: what runs is what was shown (H-RUN-6).
 - **The station decides what runs.** A run sends a sequence (`core/sequence_doc.py`: `for_run` for a sequence
@@ -116,6 +116,10 @@ app/          composition root: builds everything and wires it (container.py), t
 - **Edits survive.** Edits to an instance's XML are kept per instance while browsing, saved before a run, and saved
   only if the file on disk is still the one loaded (H-XML-4); otherwise the user chooses Reload or Overwrite.
 - **Quitting with a session open** closes the session first (H-RUN-13).
+- **The window never changes page by itself.** What runs is followed in the run bar above the console; the station
+  logs set-up and the tests' output to the console, and `RunService`'s `report` adds each step's result and the
+  outcome; the plan to start is a
+  popup over the page the run was asked from.
 - **Asked at startup.** The app (not the test container, which starts without it) asks which position to work on;
   Connect opens a session there once the station has answered and the DUT config has arrived, through the same
   rules as Open session (H-RUN-14).

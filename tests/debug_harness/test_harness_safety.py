@@ -138,25 +138,27 @@ def test_an_abort_refused_because_the_run_just_ended_keeps_its_result(dh):
     assert dh.run.outcomeText == "Passed" and "Couldn't cancel" not in dh.shell.statusMessage
 
 
-def test_the_run_page_shows_only_once_a_run_starts(dh):
+def test_a_run_never_changes_the_page(dh):
     dh.open_session()
     dh.shell.navigate("tests")
     dh.choose(PMON)
     good = dh.tests.text
     dh.tests.editText(good.replace('value="20"', 'value="x"'))
     dh.tests.runTest()
-    assert dh.shell.page == "tests" and dh.tests.problemText == "1 problem"
+    assert dh.shell.page == "tests" and dh.tests.problemText == "1 problem" and not dh.run.planShown
     dh.tests.editText(good)
     dh.tests.runTest()
     dh.run.start()
-    assert dh.shell.page == "run"
+    dh.advance(RUN_MS)
+    assert dh.shell.page == "tests" and dh.run.outcomeText == "Passed"
 
 
-def test_open_session_shows_the_run_page_only_if_it_starts(dh):
+def test_opening_a_session_never_changes_the_page(dh):
     dh.shell.openSession()          # not configured
     assert dh.shell.page == "setup"
+    dh.shell.navigate("sequences")
     dh.open_session()
-    assert dh.shell.page == "run"
+    assert dh.shell.page == "sequences" and dh.run.pillText == "Session open"
 
 
 # ---- the Tests page ----------------------------------------------------------------------------------------------

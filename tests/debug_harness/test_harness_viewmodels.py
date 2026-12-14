@@ -25,10 +25,10 @@ def test_a_valid_configuration_makes_it_ready(dh):
     assert dh.shell.stateText == "Ready" and dh.shell.canOpenSession
 
 
-def test_opening_a_session_goes_initializing_then_initialized_and_shows_the_run_page(dh):
+def test_opening_a_session_goes_initializing_then_initialized_in_the_run_bar(dh):
     dh.configure()
     dh.shell.openSession()
-    assert dh.shell.page == "run"
+    assert dh.shell.page == "setup" and dh.run.pillText == "Opening"
     dh.advance(200)
     assert dh.shell.stateText == "Initializing" and dh.run.running
     dh.advance(SESSION_OPEN_MS)
@@ -223,7 +223,7 @@ def test_warnings_show_but_dont_stop_a_run(dh):
     assert dh.tests.problemText == "1 problem" and dh.tests.problemTone == "warn"
     assert dh.tests.warningLines == [10] and dh.tests.problems.get(0)["severity"] == "warning"
     dh.tests.runTest()
-    assert dh.fake.saves == [PMON] and dh.shell.page == "run"
+    assert dh.fake.saves == [PMON] and dh.run.planShown
 
 
 def test_coming_back_to_unsaved_edits_shows_their_problems(dh):

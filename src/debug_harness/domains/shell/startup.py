@@ -3,7 +3,7 @@ with the configuration on Setup, so the DUT is connected and the instruments are
 window loads (H-RUN-14).
 
 Connect sets Setup's position, then waits until the station has answered and the DUT config for that position has
-arrived: only then is it known whether a session can open. If one can, it opens as Open session does (the Run page
+arrived: only then is it known whether a session can open. If one can, it opens as Open session does (the run bar
 shows its progress). If not, nothing is opened and the status line says why; a configuration with errors takes
 the user to Setup. Nothing is tried again by itself (H-RUN-12): Open session is the way to try again. Not now
 leaves the window as it was, with no session.
@@ -106,7 +106,7 @@ class StartupService:
         allowed = states.can_open_session(situation(self._state, self._config))
         position = self._state.position
         if allowed.ok:
-            self._sessions.open()       # the Run page shows its progress
+            self._sessions.open()       # the run bar shows its progress
         elif self._config.config is None:
             self._status.set(f"No session opened on position {position}: fix the configuration on Setup, then "
                              "use Open session")

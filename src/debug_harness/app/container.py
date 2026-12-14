@@ -11,7 +11,7 @@ from pathlib import Path
 from bench_kit.scheduler import Scheduler
 from debug_harness.domains.console.service import ConsoleLog
 from debug_harness.domains.console.viewmodel import ConsoleViewModel
-from debug_harness.domains.diagnostics.service import FIRMWARE_REFRESH, DiagnosticsService
+from debug_harness.domains.diagnostics.service import DiagnosticsService
 from debug_harness.domains.diagnostics.viewmodel import DiagnosticsViewModel
 from debug_harness.domains.run.service import RunService
 from debug_harness.domains.run.viewmodel import RunViewModel
@@ -49,7 +49,7 @@ class ServiceContainer:
         self.console_log = ConsoleLog(gateway)
         self.connection = ConnectionService(gateway, self.state, self.status, scheduler)
         self.config = ConfigService(gateway, self.files, self.state, self.status, scheduler)
-        self.runs = RunService(gateway, router, self.status)
+        self.runs = RunService(gateway, router, self.status, self.console_log.write)
         self.sessions = SessionService(gateway, gateway, self.config, self.runs, self.state, self.status)
         self.tests = TestsService(gateway, gateway, self.config, self.runs, self.state, self.status,
                                   scheduler)
@@ -75,14 +75,6 @@ class ServiceContainer:
         self.connection.connected.connect(self.tests.load)
         self.startup.watch(self.connection)     # after config.start: the DUT config is being fetched again by then
         self.startup.needs_setup.connect(lambda: self.shell.navigate("setup"))
-        self.runs.started.connect(self._show_activity)
-        self.runs.proposed.connect(lambda: self.shell.navigate("run"))
-
-    def _show_activity(self) -> None:
-        """A started activity is followed on the Run page, except a firmware refresh: Diagnostics shows it."""
-        current = self.runs.current
-        if current is None or current.kind != FIRMWARE_REFRESH:
-            self.shell.navigate("run")
 
     def start(self, ask_position: bool = False) -> None:
         """Connects to the station; ask_position: first asks which position to open a session on (H-RUN-14)."""

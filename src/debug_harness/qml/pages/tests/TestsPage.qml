@@ -38,7 +38,7 @@ TestsPageForm {
     runOnceButton.busy: vm.busy
     runOnceButton.tip: vm.canRunOnce ? "Opens a session, runs this instance, cleans up: for when no session is open"
                                      : vm.runOnceWhy
-    runOnceButton.onClicked: vm.runOnce()     // the Run page shows once the run starts
+    runOnceButton.onClicked: vm.runOnce()     // its plan shows in a popup first
     runTestButton.enabled: vm.canRunTest
     runTestButton.busy: vm.busy
     runTestButton.tip: vm.canRunTest ? "Runs this instance in the open session" : vm.runTestWhy

@@ -103,14 +103,17 @@ def test_open_a_session_run_an_instance_and_see_it_pass(window):
     window.wait_for(lambda: window.text("instanceName") == PMON)
     assert window.enabled("runTestButton")
     window.click("runTestButton")
-    # the plan first: nothing runs until Start (H-RUN-5)
-    assert window.h.shell.page == "run" and window.text("runOutcome") == "Not started"
-    assert window.visible("planFacts") and window.text("statePill") == "Initialized"
+    # the plan first, in a popup over the page: nothing runs until Start (H-RUN-5)
+    window.wait_for(lambda: window.visible("planDialog"))
+    assert window.h.shell.page == "tests" and window.visible("planFacts")
+    assert window.text("stepStatus_s1") == "Planned" and window.text("statePill") == "Initialized"
     window.click("startButton")
-    assert window.text("statePill") == "Running" and not window.visible("startButton")
+    window.wait_for(lambda: not window.visible("planDialog"))
+    assert window.text("statePill") == "Running" and window.text("runOutcome") == "Running"
     window.advance(RUN_MS)
-    assert window.text("runOutcome") == "Passed" and window.text("stepStatus_s1") == "Passed"
-    assert window.text("statePill") == "Initialized"
+    assert window.text("runOutcome") == "Passed" and window.text("runMessage") == "1 passed · 0 failed · 0 cancelled"
+    assert window.text("statePill") == "Initialized" and window.h.shell.page == "tests"
+    assert any(PMON in line.text and "passed" in line.text for line in window.h.container.console_log.lines)
 
 
 def test_a_failing_run_shows_the_failure_on_its_step(window):
@@ -119,21 +122,28 @@ def test_a_failing_run_shows_the_failure_on_its_step(window):
     window.h.choose(SWEEP)
     window.navigate("tests")
     window.click("runTestButton")
+    window.wait_for(lambda: window.visible("planDialog"))
     window.click("startButton")
     window.advance(RUN_MS)
     assert window.text("runOutcome") == "Finished with failures"
-    assert window.text("stepStatus_s1") == "Failed"
-    assert window.text("runSummary") == "0 passed · 1 failed · 0 cancelled"
-    window.click("copyFailure_s1")      # H-OUT-5
+    assert window.text("runMessage") == "0 passed · 1 failed · 0 cancelled"
+    lines = window.h.container.console_log.lines
+    assert any(line.level == "error" and "AssertionError: gain too low" in line.text for line in lines)
+    assert any(line.level == "error" and SWEEP in line.text and "failed" in line.text for line in lines)
+    window.settle()
+    window.click("copyOutcomeButton")      # H-OUT-5
     assert "AssertionError: gain too low" in QGuiApplication.clipboard().text()
 
 
-def test_cancel_from_the_run_page(window):
+def test_cancel_from_the_run_bar(window):
     window.h.open_session()
     window.h.choose(PMON)
     window.h.tests.runTest()
     window.h.run.start()
-    window.navigate("run")
+    window.navigate("sequences")
+    # the plan's popup fades out over the page first: until it has gone, it takes the click
+    window.wait_for(lambda: not window.find("planDialog").property("visible"))
+    window.wait_for(lambda: window.visible("abortButton") and window.enabled("abortButton"))
     window.click("abortButton")
     assert window.text("statePill") == "Cancelling"
     window.advance(RUN_MS)
@@ -185,7 +195,7 @@ def test_dark_mode_and_zoom_from_the_window(window):
 
 
 def test_every_page_loads_without_warnings(window):
-    for page in ("tests", "sequences", "run", "diagnostics", "settings", "setup"):
+    for page in ("tests", "sequences", "diagnostics", "settings", "setup"):
         window.navigate(page)
         assert window.h.shell.page == page
 
@@ -287,3 +297,48 @@ def test_tab_doesnt_change_a_read_only_editor(window):
     window._key(Qt.Key_Tab, "\t")
     window.settle()
     assert str(area.property("text")) == before and not window.h.tests.edited
+
+
+# ---- the Sequences page: the XML below the run order, and in its own window -----------------------------------
+
+def make_sequence(window, *instances: str) -> None:
+    h = window.h
+    h.sequences.startNew()
+    h.sequences.confirmDialog("Bring-up")
+    for instance in instances:
+        h.sequences.toggle(instance)
+    h.sequences.addPicked()
+    h.sequences.select(0)
+    h.advance(0)
+    window.wait_for(lambda: not window.find("sequenceNameDialog").property("visible"))   # it fades out
+
+
+def test_the_xml_is_below_the_run_order_across_the_page(window):
+    window.navigate("sequences")
+    make_sequence(window, PMON)
+    window.settle()
+    order, xml = window.find("entryList"), window.find("sequenceEditor")
+    page = window.find("sequenceSplit")
+    top = lambda item: item.mapToScene(QPointF(0, 0)).y()          # noqa: E731
+    assert top(xml) > top(order) + order.height() - 1
+    # the editor is as wide as the run order beside the tree: not a narrow column
+    assert xml.width() > page.width() * 0.9
+    assert window.text("sequenceXmlName") == PMON
+
+
+def test_the_xml_pops_out_and_comes_back(window):
+    window.navigate("sequences")
+    make_sequence(window, PMON)
+    window.settle()
+    window.click("sequenceXmlPopOutButton")
+    win = window.lookup("sequenceXmlWindow")
+    window.wait_for(lambda: win.isVisible())
+    assert window.h.sequences.xmlPoppedOut and not window.visible("sequenceXmlPopOutButton")
+    # an edit in the window is the instance's: the Tests page has it too
+    window.h.tests.editText(window.h.tests.text.replace('value="20"', 'value="21"'))
+    window.settle()
+    assert 'value="21"' in window.h.tests.text and window.h.tests.edited
+    win.close()                              # closing it brings the XML back to the page
+    window.wait_for(lambda: not win.isVisible())
+    assert not window.h.sequences.xmlPoppedOut
+    window.wait_for(lambda: window.visible("sequenceXmlPopOutButton"))

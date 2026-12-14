@@ -31,7 +31,6 @@ PAGES: List[Dict[str, str]] = [
     {"key": "setup", "label": "Setup", "icon": "settings"},
     {"key": "tests", "label": "Tests", "icon": "flask"},
     {"key": "sequences", "label": "Sequences", "icon": "list"},
-    {"key": "run", "label": "Run", "icon": "play"},
     {"key": "diagnostics", "label": "Diagnostics", "icon": "pulse"},
     {"key": "settings", "label": "Settings", "icon": "tools"},
 ]
@@ -180,7 +179,7 @@ class ShellViewModel(BaseViewModel):
 
     @pyqtSlot()
     def openSession(self) -> None:  # noqa: N802
-        self._sessions.open()     # the Run page shows once it starts (RunService.started)
+        self._sessions.open()     # the run bar above the console shows it
 
     @pyqtSlot()
     def closeSession(self) -> None:  # noqa: N802

@@ -1,5 +1,5 @@
 """SessionService: opens and closes the debug session on the working position, and recovers it after a fault
-(H-RUN-2, H-RUN-11). Each is an activity shown on the Run page.
+(H-RUN-2, H-RUN-11). Each is an activity, shown in the run bar.
 
 Quitting with a session open (H-RUN-13) winds it down first: a run this window started is cancelled, then the
 session is closed, and only then may the window close. If cancelling or closing fails, quitting stops and says

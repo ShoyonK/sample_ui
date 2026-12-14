@@ -1,6 +1,7 @@
-"""RunViewModel: the Run page (H-RUN-5..10). Before a run: the plan the station resolved, what it will do and any
-problems, with Start and Discard. Then: what's running, its set-up and cleanup, each step's status, the failure of
-a failed step, and Cancel."""
+"""RunViewModel: the run, wherever the user is (H-RUN-5..10), exposed as app.run. Before a run: the plan the station
+resolved, what it will do and any problems, with Start and Discard, in a popup over the page (PlanDialog). Then, in
+the run bar above the console: what's running, what it's doing now or how it went, and Cancel. Each step's result
+and failure is written to the console (RunService)."""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ PHASE_ROLES = ["kind", "message"]
 FACT_ROLES = ["label", "value"]
 ISSUE_ROLES = ["severity", "message", "path"]
 ORDER_TEXT = {AS_LISTED: "As listed"}
+BUSY_PILL = {"session_open": "Opening", "session_close": "Closing", "firmware_refresh": "Refreshing"}
 STATUS_TEXT = {PENDING: "Pending", RUNNING: "Running", PASSED: "Passed", FAILED: "Failed", ERROR: "Error",
                SKIPPED: "Skipped", CANCELLED: "Cancelled", INTERRUPTED: "Interrupted"}
 STATUS_TONE = {PENDING: "mute", RUNNING: "info", PASSED: "ok", FAILED: "danger", ERROR: "danger",
@@ -108,6 +110,8 @@ class RunViewModel(BaseViewModel):
         self._running = False
         self._condition_text = ""
         self._summary_text = ""
+        self._message_text = ""
+        self._pill_text = ""
         self._log_path = ""
         self._can_abort = False
         self._abort_why = ""
@@ -123,6 +127,8 @@ class RunViewModel(BaseViewModel):
     running = qprop(bool, "_running", changed)
     conditionText = qprop(str, "_condition_text", changed)
     summaryText = qprop(str, "_summary_text", changed)
+    messageText = qprop(str, "_message_text", changed)    # the run bar: what it's doing now, or how it went
+    pillText = qprop(str, "_pill_text", changed)          # the run bar's pill: short, the message has the rest
     logPath = qprop(str, "_log_path", changed)
     canAbort = qprop(bool, "_can_abort", changed)
     abortWhy = qprop(str, "_abort_why", changed)
@@ -198,8 +204,19 @@ class RunViewModel(BaseViewModel):
         if a.done and a.error:
             error = f"{a.title}: {a.outcome_text}" + (f"\nRun log: {a.result.log_path}"
                                                       if a.result and a.result.log_path else "")
-        self._update(has_activity=True, title=a.title, outcome_text=a.outcome_text, outcome_level=level,
-                     running=not a.done, condition_text=condition, summary_text=summary,
+        elif a.done and self._failures:     # the run bar's copy button: the failed steps, as the console has them
+            error = "\n\n".join(self._failures.values())
+        head, _, why = a.outcome_text.partition(": ")
+        if a.done:
+            message = " · ".join(part for part in (why, summary) if part)
+        elif a.plan is not None and a.plan.steps:
+            finished = sum(1 for s in a.plan.steps if a.statuses.get(s.step_id, PENDING) not in (PENDING, RUNNING))
+            message = f"{a.message} · {finished} of {len(a.plan.steps)} done"
+        else:
+            message = a.message
+        pill = head if a.done else "Cancelling…" if a.abort_requested else BUSY_PILL.get(a.kind, "Running")
+        self._update(pill_text=pill, has_activity=True, title=a.title, outcome_text=a.outcome_text, outcome_level=level,
+                     running=not a.done, condition_text=condition, summary_text=summary, message_text=message,
                      log_path=a.result.log_path if a.result else "",
                      can_abort=abort.ok and own_run and not a.abort_requested, outcome_error=error,
                      abort_why="Cancelling…" if a.abort_requested else abort.why_not)
@@ -225,10 +242,11 @@ class RunViewModel(BaseViewModel):
             why = allowed.why_not
         count = len(plan.steps)
         summary = f"{count} step" + ("" if count == 1 else "s")
-        self._update(plan_shown=True, has_activity=True, title=a.title, outcome_error="",
+        self._update(pill_text="", plan_shown=True, has_activity=True, title=a.title, outcome_error="",
                      outcome_text="Not started" if plan.runnable else "Has problems",
                      outcome_level="info" if plan.runnable else "danger", running=False,
-                     condition_text="", summary_text=summary, log_path="", can_abort=False, abort_why="",
+                     condition_text="", summary_text=summary, message_text="", log_path="", can_abort=False,
+                     abort_why="",
                      can_start=plan.runnable and not stale and allowed.ok, start_why=why)
 
     @pyqtSlot(str)

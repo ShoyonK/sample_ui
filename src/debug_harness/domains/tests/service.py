@@ -3,7 +3,7 @@
 Run Test runs the current instance in the open session; Run once runs it with the Setup configuration in a
 session of its own (set-up, run, cleanup). Either way the edited XML is saved first ("Changes are saved
 automatically before execution"); a file with problems isn't run. The station then resolves it into a plan,
-which the Run page shows for the user to start (H-RUN-5). Editing the instance, or the configuration of a
+which a popup over the page shows for the user to start (H-RUN-5). Editing the instance, or the configuration of a
 one-shot plan, after that means it has to be resolved again (H-RUN-6).
 
 The XML is checked with the shared library a moment after the user stops typing, and again before it's saved
@@ -230,7 +230,7 @@ class TestsService:
             self._status.set("Fix the configuration on Setup first")
             return
         position = config.position if once else self._state.position
-        shown = self._runs.current     # what the Run page shows at the click
+        shown = self._runs.current     # what the run bar shows at the click
         self._save_then(lambda inst, text: self._resolve_then_propose(
             sequence_doc.single(inst, position, self.root, config), {inst.name: text}, config if once else None,
             inst.test_class, "Tests", shown=shown))
@@ -254,7 +254,7 @@ class TestsService:
             self._status.set(f"{unsaved} has edits that aren't saved: run or revert them on Tests first")
             return
         current = self.current
-        shown = self._runs.current     # what the Run page shows at the click
+        shown = self._runs.current     # what the run bar shows at the click
         if current is not None and current.name in names and self.editable:
             self._save_then(lambda inst, text: self._resolve_then_propose(
                 sequence, {inst.name: text}, config, label, "Sequences", also_stale, shown))
@@ -332,7 +332,7 @@ class TestsService:
                               shown: Optional[Activity] = None) -> None:
         """No config: a plan for the open session. A config: a one-shot plan. `texts` holds an instance as just
         saved; the others had no edits. The plan holds that content, so editing any of them afterwards makes the
-        plan stale; `where` is the page to run it again from. `shown` is what the Run page showed at the click
+        plan stale; `where` is the page to run it again from. `shown` is what the run bar showed at the click
         (before any save): if another activity takes its place meanwhile, the plan isn't shown."""
         kind = "run" if config is None else "run_once"
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
@@ -354,7 +354,7 @@ class TestsService:
                 return
             self._end_attempt()
             if self._runs.current is not shown:
-                # an activity started meanwhile (Close Session, say): its outcome stays on the Run page
+                # an activity started meanwhile (Close Session, say): its outcome stays in the run bar
                 self._status.set("The plan wasn't shown: another activity started while it was made")
                 self.changed.emit()
                 return

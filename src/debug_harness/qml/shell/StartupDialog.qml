@@ -10,8 +10,8 @@ ModalDialog {
 
     contentItem: StartupDialogForm {
         messageLabel.text: "Connect opens a session on it with the configuration on Setup: the DUT is connected "
-                           + "(and powered, if Setup says so) and the instruments are checked. The Run page "
-                           + "shows the progress."
+                           + "(and powered, if Setup says so) and the instruments are checked. The bar above "
+                           + "the console shows the progress."
         positionPicker.model: dialog.vm.positions
         positionPicker.currentIndex: dialog.vm.currentIndex
         positionPicker.enabled: !dialog.vm.waiting

@@ -53,7 +53,8 @@ Rectangle {
         anchors.margins: Theme.s3
         clip: true
         model: panel.model
-        onCountChanged: positionViewAtEnd()
+        // after the new rows are laid out: at once, a burst of lines left the view short of the newest
+        onCountChanged: Qt.callLater(positionViewAtEnd)
         ScrollBar.vertical: AppScrollBar {}
         delegate: Text {
             width: ListView.view ? ListView.view.width : 400

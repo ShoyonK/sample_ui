@@ -10,7 +10,6 @@ import "pages/tests"
 import "pages/sequences"
 import "pages/diagnostics"
 import "pages/settings"
-import "pages/run"
 
 ApplicationWindow {
     id: window
@@ -59,14 +58,16 @@ ApplicationWindow {
                 StackLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    currentIndex: ["setup", "tests", "sequences", "run", "diagnostics", "settings"].indexOf(app.page)
+                    currentIndex: ["setup", "tests", "sequences", "diagnostics", "settings"].indexOf(app.page)
 
                     SetupPage { }
                     TestsPage { }
                     SequencesPage { }
-                    RunPage { }
                     DiagnosticsPage { }
                     SettingsPage { }
+                }
+                RunBar {
+                    Layout.fillWidth: true
                 }
                 ConsoleDock {
                     Layout.fillWidth: true
@@ -83,6 +84,7 @@ ApplicationWindow {
     ProfileDialog { }
     ConfirmDialog { }
     StartupDialog { }
+    PlanDialog { }
 
     // H-RUN-13: with a session open the window asks first, and closes once the session is closed
     onClosing: function(close) { close.accepted = app.requestQuit() }

@@ -140,7 +140,7 @@ def test_run_sequence_shows_the_plan_and_runs_the_steps_in_order(dh):
     _make(dh, "Bring-up", PMON, SWEEP)
     assert dh.sequences.canRunSequence and not dh.sequences.canRunOnce
     dh.sequences.runSequence()
-    assert dh.shell.page == "run" and dh.run.planShown and dh.run.title == "Run of Bring-up"
+    assert dh.shell.page == "setup" and dh.run.planShown and dh.run.title == "Run of Bring-up"
     assert [dh.run.steps.get(i)["instance"] for i in range(2)] == [PMON, SWEEP]
     dh.run.start()
     dh.advance(RUN_MS * 2)
