@@ -3,6 +3,7 @@ container saves them."""
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import asdict, dataclass
 from typing import Any, Dict
 
@@ -32,7 +33,7 @@ class Preferences:
             prefs.font_scale = float(scale)
         host, port = data.get("station_host"), data.get("station_port")
         if isinstance(host, str) and not address_errors(host, str(port)).get("host"):
-            prefs.station_host = host.strip()
+            prefs.station_host = plain_host(host)
         if isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535:
             prefs.station_port = port
         return prefs
@@ -41,13 +42,29 @@ class Preferences:
         return asdict(self)
 
 
+def plain_host(host: str) -> str:
+    """The host as a connection takes it: an IPv6 address typed in brackets ([::1]) without them."""
+    host = host.strip()
+    return host[1:-1] if host.startswith("[") and host.endswith("]") else host
+
+
+def _is_ipv6(text: str) -> bool:
+    try:
+        return isinstance(ipaddress.ip_address(text), ipaddress.IPv6Address)
+    except ValueError:
+        return False
+
+
 def address_errors(host: str, port: str) -> Dict[str, str]:
-    """What's wrong with a station address as typed: {"host": ..., "port": ...}, empty when it's usable."""
+    """What's wrong with a station address as typed: {"host": ..., "port": ...}, empty when it's usable. An IPv6
+    address may be typed with or without brackets; a colon anywhere else is a port, which has its own field."""
     errors: Dict[str, str] = {}
     host = host.strip()
     if not host:
         errors["host"] = "Enter the station's host name or IP address"
-    elif any(c.isspace() for c in host) or ":" in host and not host.startswith("["):
+    elif any(c.isspace() or not c.isprintable() for c in host):
+        errors["host"] = "A host name or IP address, without a port or spaces"
+    elif (host.startswith("[") or ":" in host) and not _is_ipv6(plain_host(host)):
         errors["host"] = "A host name or IP address, without a port or spaces"
     text = port.strip()
     if not text.isdigit() or not text.isascii():

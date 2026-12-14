@@ -112,7 +112,19 @@ def can_refresh_firmware(s: Situation) -> Allowed:
 
 
 def can_disconnect_dut(s: Situation) -> Allowed:
-    return _blocked(s, ("dut",)) or YES
+    """While the DUT is connected, and a test may be running (H-EXT-2 warns it may fail), but not while the
+    position is being set up, cleaned up, recovered or refreshed: it's never used in place of cleanup."""
+    blocked = _blocked(s, ("dut",))
+    if blocked is not None:
+        return blocked
+    facts = s.facts
+    assert facts is not None
+    session = facts.session.state if facts.session else ""
+    if s.recovering:
+        return Allowed(False, "Wait until the recovery ends")
+    if session in (OPENING, CLOSING) or (facts.activity != IDLE and facts.activity_kind not in RUN_KINDS):
+        return Allowed(False, "Wait until the current activity ends")
+    return YES
 
 
 def can_open_sibench(s: Situation) -> Allowed:

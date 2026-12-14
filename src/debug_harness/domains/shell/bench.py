@@ -2,7 +2,8 @@
 
 Open in SiBench (H-EXT-1) starts SiBench as a separate program on the session's position, doesn't wait for it, and
 says whether it started and its process id. Disconnect DUT (H-EXT-2) closes the DUT connection after the user
-confirmed and gave a reason; who, when and why go to the console and the harness's log before the call is sent.
+confirmed and gave a reason; who, when and why go to the console and the harness's log as it's asked for, and
+how it went once the station answers.
 It's never used in place of cleanup: closing the session does that.
 """
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 
 import getpass
 import logging
-from typing import Callable
+from typing import Callable, Set
 
 from debug_harness.core.states import Allowed, can_disconnect_dut, can_open_sibench
 from debug_harness.domains.console.service import ConsoleLog
@@ -43,6 +44,7 @@ class BenchService:
         self._status = status
         self._launch = launch
         self._user = user
+        self._disconnecting: Set[int] = set()     # positions whose disconnect hasn't been answered yet
 
     def bench_text(self) -> str:
         """The station, position and DUT an action acts on."""
@@ -63,17 +65,28 @@ class BenchService:
         allowed = self.can_disconnect
         if not allowed.ok:
             return allowed.why_not
-        record = f"{self._user()} disconnected the DUT on {self.bench_text()}: {reason}"
+        position = self._state.position
+        if position in self._disconnecting:
+            return "The DUT is being disconnected already"
+        record = f"{self._user()} asked to disconnect the DUT on {self.bench_text()}: {reason}"
         self._console.write("warning", record)
         log.warning(record)
-        position = self._state.position
+        self._disconnecting.add(position)
+
+        def done(_: None) -> None:
+            self._disconnecting.discard(position)
+            self._status.set("DUT disconnected")
+            self._console.write("info", f"The DUT on position {position} is disconnected")
+            log.info("The DUT on position %s is disconnected", position)
 
         def failed(error: ApiError) -> None:
+            self._disconnecting.discard(position)
             self._status.set(f"Couldn't disconnect the DUT: {error.message}")
             self._console.write("error", f"Disconnecting the DUT on position {position} failed: {error.message}")
+            log.error("Disconnecting the DUT on position %s failed: %s", position, error.message)
 
         self._status.set("Disconnecting the DUT…")
-        self._dut.disconnect_dut(position).then(lambda _: self._status.set("DUT disconnected"), failed)
+        self._dut.disconnect_dut(position).then(done, failed)
         return ""
 
     @property

@@ -188,3 +188,126 @@ def test_an_instance_left_with_edits_on_tests_must_be_saved_there_first(dh):
     dh.sequences.runSequence()
     assert not dh.run.planShown
     assert dh.shell.statusMessage == f"{PMON} has edits that aren't saved: run or revert them on Tests first"
+
+
+# ---- a file's groups, positions and overrides ----------------------------------------------------------------------
+
+def _write(dh: DebugHarness, name: str, *sequences) -> None:
+    """A sequence file made elsewhere: `sequences` are (position, [(group, selected, [(instance, overrides)])])."""
+    from test_sequence import (ArrayOfTestSequence, Conditions, EnvPreset, OverrideProp, TestGroup, TestInstance,
+                               TestSequence, write_sequence)
+    classes = {i.name: i.test_class for i in dh.container.tests.instances}
+    model = ArrayOfTestSequence(sequences=tuple(
+        TestSequence(name=name, dut_position=position, dut_enabled=True, conditions=Conditions(
+            EnvPreset("Room", "Temperature,Soak Time\n25,0"), dh.container.tests.root), groups=tuple(
+            TestGroup(group, tuple(TestInstance(group_name=group, name=instance,
+                                                test_type=classes.get(instance, "GpTest"), selected=True,
+                                                description="", overrides=tuple(OverrideProp(n, v)
+                                                                                for n, v in overrides) or None)
+                                   for instance, overrides in instances), selected=selected)
+            for group, selected, instances in groups))
+        for position, groups in sequences))
+    folder = dh.home / "sequences"
+    folder.mkdir(parents=True, exist_ok=True)
+    write_sequence(model, folder / f"{name}.xml")
+    dh.container.sequences.refresh()
+
+
+def _groups(dh: DebugHarness, name: str, index: int = 0):
+    return [(g.name, g.is_selected, [i.name for i in g.instances]) for g in _file(dh, name).sequences[index].groups]
+
+
+def test_two_groups_of_one_name_stay_apart_and_an_instance_added_after_one_that_doesnt_run_runs(dh):
+    _write(dh, "Night", (1, [("Radio", True, [(PMON, ())]), ("Radio", False, [(SWEEP, ())])]))
+    dh.sequences.openSequence("Night")
+    dh.sequences.select(1)
+    dh.sequences.toggle(TEMP1)
+    dh.sequences.addPicked()
+    assert _groups(dh, "Night") == [("Radio", True, [PMON]), ("Radio", False, [SWEEP]),
+                                    ("Debug Harness", True, [TEMP1])]
+    assert [dh.sequences.entries.get(i)["runs"] for i in range(3)] == [True, False, True]
+
+
+def test_a_files_overrides_are_sent_with_the_run_and_shown_on_the_plan(dh):
+    _write(dh, "Hot", (1, [("Radio", True, [(PMON, [("TEST_PROPERTIES.gain", "5")]), (SWEEP, ())])]))
+    dh.open_session()
+    dh.sequences.openSequence("Hot")
+    dh.sequences.runSequence()
+    plan = dh.container.runs.proposal.activity.plan
+    assert [s.overrides for s in plan.steps] == [(("TEST_PROPERTIES.gain", "5"),), ()]
+    assert dh.run.steps.get(0)["note"] == "Overrides: TEST_PROPERTIES.gain = 5"
+    assert dh.run.steps.get(1)["note"] == ""
+
+
+def test_the_list_follows_the_windows_position_and_other_positions_problems_dont_stop_a_run(dh):
+    _write(dh, "Both", (1, [("Radio", True, [(PMON, ())])]), (2, [("Radio", True, [("T.Nope.01", ())])]))
+    dh.open_session()
+    dh.sequences.openSequence("Both")
+    assert _order(dh) == [PMON] and dh.sequences.problemText == "" and dh.sequences.canRunSequence
+    dh.container.state.set_position(2)
+    assert _order(dh) == ["T.Nope.01"] and dh.sequences.problemText == "1 problem"
+
+
+def test_an_instance_that_doesnt_run_doesnt_stop_the_run(dh):
+    _write(dh, "Old", (1, [("Radio", True, [(PMON, ())]), ("Gone", False, [("T.Nope.01", ())])]))
+    dh.open_session()
+    dh.sequences.openSequence("Old")
+    assert dh.sequences.problemText == "" and dh.sequences.canRunSequence
+
+
+def test_moving_an_entry_makes_the_plan_stale_even_with_the_same_instance_shown(dh):
+    dh.open_session()
+    _make(dh, "Bring-up", PMON, SWEEP)
+    dh.sequences.select(1)
+    dh.sequences.runSequence()
+    assert dh.run.canStart
+    dh.sequences.moveUp()
+    assert not dh.run.canStart
+    assert dh.run.startWhy == "Bring-up changed since this plan was made: run it again from Sequences"
+    dh.sequences.openSequence("Bring-up")
+    assert dh.run.startWhy == "Bring-up changed since this plan was made: run it again from Sequences"
+
+
+def test_choosing_the_open_sequence_again_reads_it_back_after_clear(dh):
+    _make(dh, "Bring-up", PMON, SWEEP)
+    dh.sequences.clear()
+    assert "choose it again" in dh.shell.statusMessage
+    dh.sequences.openSequence("Bring-up")
+    assert _order(dh) == [PMON, SWEEP]
+
+
+def test_a_file_changed_by_another_program_isnt_overwritten(dh):
+    _make(dh, "Bring-up", PMON)
+    _write(dh, "Bring-up", (1, [("Radio", True, [(SWEEP, ())])]))
+    dh.sequences.toggle(TEMP1)
+    dh.sequences.addPicked()
+    assert dh.shell.statusMessage.startswith("Bring-up changed on disk since it was opened")
+    assert _groups(dh, "Bring-up") == [("Radio", True, [SWEEP])]
+    assert dh.sequences.pickedCount == 1                # kept, to add again once it's read
+    dh.sequences.openSequence("Bring-up")
+    dh.sequences.addPicked()
+    assert _order(dh) == [SWEEP, TEMP1]
+
+
+def test_a_name_another_program_used_since_is_refused(dh):
+    _write(dh, "Night", (1, [("Radio", True, [(PMON, ())])]))
+    (dh.home / "sequences" / "Late.xml").write_bytes((dh.home / "sequences" / "Night.xml").read_bytes())
+    dh.sequences.startNew()
+    dh.sequences.confirmDialog("late")
+    assert dh.sequences.dialogError == "There's already a sequence named late"
+
+
+def test_a_sequence_made_before_setup_gets_the_configurations_condition_when_saved(dh):
+    _make(dh, "Early")
+    dh.configure()
+    dh.sequences.toggle(PMON)
+    dh.sequences.addPicked()
+    assert _file(dh, "Early").sequences[0].conditions.env_preset.text.startswith("Temperature,Soak Time")
+
+
+def test_an_entry_the_workspace_doesnt_have_shows_no_other_instances_xml(dh):
+    _install(dh, "test_sequence_1.xml", "Old")
+    dh.choose(PMON)
+    dh.sequences.openSequence("Old")
+    dh.sequences.select(0)
+    assert dh.sequences.selectedInstance != dh.tests.currentName     # the page shows "Not in the workspace"

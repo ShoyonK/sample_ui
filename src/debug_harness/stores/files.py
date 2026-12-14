@@ -9,6 +9,7 @@ message rather than guessed at.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -153,6 +154,14 @@ class HarnessFiles:
         path = self.sequence_path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         write_sequence(model, path)
+
+    def sequence_stamp(self, name: str) -> str:
+        """The SHA-256 of the sequence's file as it is on disk now, "" when there's none: whether another program
+        (the Sequence Editor, say) changed it since the harness read or wrote it."""
+        try:
+            return hashlib.sha256(self.sequence_path(name).read_bytes()).hexdigest()
+        except (OSError, StoreError):
+            return ""
 
     def delete_sequence(self, name: str) -> None:
         self.sequence_path(name).unlink(missing_ok=True)

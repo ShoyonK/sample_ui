@@ -51,8 +51,9 @@ AbstractButton {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: model.test + (model.description !== "" ? " · " + model.description : "")
-                          + (model.runs ? "" : " · not selected in the file: won't run")
+                    // the notice first, so a long description doesn't push it out of sight
+                    text: (model.runs ? "" : "Won't run: not selected in the file · ") + model.test
+                          + (model.description !== "" ? " · " + model.description : "")
                     elide: Text.ElideRight
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontXs

@@ -52,7 +52,8 @@ class ConfigService:
         self.layout_pending = False
         self._draft: Dict[str, Any] = default_draft()
         try:
-            saved, problem = read_draft(files.load_draft() or {})
+            raw = files.load_draft()
+            saved, problem = read_draft({} if raw is None else raw)   # a draft that's [] or "" is set aside too
         except StoreError as exc:
             saved, problem = None, str(exc)
         if saved is not None:

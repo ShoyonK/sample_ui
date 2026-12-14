@@ -12,14 +12,15 @@ from bench_kit.qt.shims import pyqtProperty
 from bench_kit.qt.viewmodel import BaseViewModel, DictListModel, copy_to_clipboard, qprop
 from debug_harness.core import states
 from debug_harness.domains.run.service import PENDING, RUNNING, Activity, RunService
+from debug_harness.domains.sequences.service import SequencesService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.shell.situation import situation
 from debug_harness.domains.tests.service import TestsService
 from debug_harness.models.tests import (CANCELLED, COMPLETED_WITH_FAILURES, ERROR, FAILED, INTERRUPTED, PASSED,
-                                        RUN_CANCELLED, RUN_FAILED, RUN_INTERRUPTED, SKIPPED, SUCCEEDED, Plan)
+                                        RUN_CANCELLED, RUN_FAILED, RUN_INTERRUPTED, SKIPPED, SUCCEEDED, Plan, Step)
 from debug_harness.state.station import StationState
 
-STEP_ROLES = ["stepId", "ordinal", "instance", "testClass", "status", "statusText", "tone", "duration", "failure",
+STEP_ROLES = ["stepId", "ordinal", "instance", "testClass", "note", "status", "statusText", "tone", "duration", "failure",
               "failed"]
 PHASE_ROLES = ["kind", "message"]
 FACT_ROLES = ["label", "value"]
@@ -72,11 +73,21 @@ def plan_facts(plan: Plan) -> List[Dict[str, str]]:
     return [{"label": label, "value": value} for label, value in rows if value]
 
 
+def step_note(step: Step) -> str:
+    """What the plan says about a step beyond its instance: a simulated substitute, the sequence's overrides."""
+    notes = []
+    if step.substituted_by:
+        notes.append(f"Simulated: runs {step.substituted_by} instead")
+    if step.overrides:
+        notes.append("Overrides: " + ", ".join(f"{name} = {value}" for name, value in step.overrides))
+    return " · ".join(notes)
+
+
 class RunViewModel(BaseViewModel):
     changed = pyqtSignal()
 
     def __init__(self, runs: RunService, config: ConfigService, state: StationState, tests: TestsService,
-                 parent: Optional[QObject] = None) -> None:
+                 sequences: SequencesService, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._runs = runs
         self._config = config
@@ -100,7 +111,8 @@ class RunViewModel(BaseViewModel):
         self._log_path = ""
         self._can_abort = False
         self._abort_why = ""
-        for source in (runs.changed, state.changed, config.changed, tests.changed):
+        # a plan goes stale when any of these changes what it was made from
+        for source in (runs.changed, state.changed, config.changed, tests.changed, sequences.changed):
             source.connect(self._refresh)
         self._refresh()
 
@@ -138,7 +150,7 @@ class RunViewModel(BaseViewModel):
     def _refresh(self) -> None:
         proposal = self._runs.proposal
         if proposal is not None and not self._runs.active and proposal.activity.plan is not None:
-            self._show_plan(proposal.activity, proposal.activity.plan, proposal.stale())
+            self._show_plan(proposal.activity, proposal.activity.plan, proposal.stale(), proposal.where)
             return
         self._facts.set_items([])
         self._issues.set_items([])
@@ -168,7 +180,7 @@ class RunViewModel(BaseViewModel):
                     f"{f.exception_type}: {f.message}\nPhase: {f.phase}\nTraceback: {f.traceback_ref}"
                     + (f"\nRun log: {a.result.log_path}" if a.result and a.result.log_path else ""))
             rows.append({"stepId": step.step_id, "ordinal": step.ordinal, "instance": step.instance,
-                         "testClass": step.test_class, "status": status, "statusText": STATUS_TEXT.get(status, status),
+                         "testClass": step.test_class, "note": step_note(step), "status": status, "statusText": STATUS_TEXT.get(status, status),
                          "tone": STATUS_TONE.get(status, "mute"), "duration": duration, "failure": failure,
                          "failed": failure != ""})
         self._steps.set_items(rows)
@@ -192,11 +204,10 @@ class RunViewModel(BaseViewModel):
                      can_abort=abort.ok and own_run and not a.abort_requested, outcome_error=error,
                      abort_why="Cancelling…" if a.abort_requested else abort.why_not)
 
-    def _show_plan(self, a: Activity, plan: Plan, stale: str) -> None:
+    def _show_plan(self, a: Activity, plan: Plan, stale: str, where: str) -> None:
         self._steps.set_items([{"stepId": s.step_id, "ordinal": s.ordinal, "instance": s.instance,
-                                "testClass": s.test_class, "status": PENDING, "statusText": "Planned",
-                                "tone": "mute", "duration": "",
-                                "failure": f"Simulated: runs {s.substituted_by} instead" if s.substituted_by else "",
+                                "testClass": s.test_class, "note": step_note(s), "status": PENDING,
+                                "statusText": "Planned", "tone": "mute", "duration": "", "failure": "",
                                 "failed": False}
                                for s in plan.steps])
         self._phases.set_items([])
@@ -207,7 +218,7 @@ class RunViewModel(BaseViewModel):
         s = situation(self._state, self._config)
         allowed = states.can_run_in_session(s) if a.kind == "run" else states.can_run_once(s)
         if not plan.runnable:
-            why = "Fix the problems below, then run it again from Tests"
+            why = f"Fix the problems below, then run it again from {where}"
         elif stale:
             why = stale
         else:

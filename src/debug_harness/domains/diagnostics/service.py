@@ -83,6 +83,8 @@ class DiagnosticsService:
 
     def _keep(self, info: Optional[SessionInfo], note: str) -> None:
         self.taking = False
+        if info is not None:       # the firmware card says what the snapshot says
+            self.firmware, self.firmware_note = info.firmware, ""
         pinned = self._state.session_config
         if info is not None:
             config, in_use = info.config, True
@@ -161,6 +163,8 @@ class DiagnosticsService:
     def _load_modules(self, activity: Activity) -> None:
         self._modules_for = activity.activity_id
         self.modules_run = activity.title
+        self.modules, self.modules_note = (), "Reading the modules…"     # not the last run's under this title
+        self.changed.emit()
 
         def answered(modules: Tuple[ImportedModule, ...]) -> None:
             if self._modules_for == activity.activity_id:
@@ -191,6 +195,8 @@ class DiagnosticsService:
         if session != self._session:      # one opened or ended, or the window moved to another position
             self._session = session
             self.check_firmware()
+            if self.taking:               # its answer would mix that session with what's shown now
+                self.take()
 
     def _on_runs(self) -> None:
         current = self._runs.current

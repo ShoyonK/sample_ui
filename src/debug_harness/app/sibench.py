@@ -11,6 +11,8 @@ import subprocess
 import sys
 from typing import List
 
+_started: List[subprocess.Popen] = []     # kept, so a SiBench still running isn't reported as a leaked process
+
 
 def sibench_command(position: int) -> List[str]:
     return [sys.executable, "-m", "sibench_ui", "--backend", "fake", "--position", str(position)]
@@ -18,7 +20,9 @@ def sibench_command(position: int) -> List[str]:
 
 def launch_sibench(position: int) -> int:
     """Starts SiBench on `position` and returns its process id; raises OSError if it can't start."""
-    flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+    # its own process group, and no console window of its own: it's a window program
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     process = subprocess.Popen(sibench_command(position), creationflags=flags, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    _started[:] = [p for p in _started if p.poll() is None] + [process]
     return process.pid

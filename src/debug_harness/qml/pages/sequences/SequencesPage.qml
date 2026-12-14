@@ -19,7 +19,11 @@ SequencesPageForm {
     sequenceBox.currentIndex: vm.names.indexOf(vm.currentName)
     sequenceBox.displayText: vm.currentName !== "" ? vm.currentName
                              : (vm.names.length ? "Choose a sequence" : "No sequences yet")
-    sequenceBox.onActivated: function(index) { vm.openSequence(vm.names[index]) }
+    sequenceBox.onActivated: function(index) {
+        vm.openSequence(vm.names[index])
+        // back to the one open: a pick that couldn't be opened doesn't stay shown
+        page.sequenceBox.currentIndex = Qt.binding(function() { return vm.names.indexOf(vm.currentName) })
+    }
     newButton.onClicked: vm.startNew()
     newButton.tip: "Makes an empty sequence"
     saveAsButton.enabled: vm.hasSequence
@@ -58,7 +62,12 @@ SequencesPageForm {
     runSequenceButton.tip: vm.canRunSequence ? "Runs the sequence in the open session" : vm.runSequenceWhy
     runSequenceButton.onClicked: vm.runSequence()
 
-    xmlEmpty.visible: !vm.hasSequence || vm.selectedIndex < 0 || !xml.hasCurrent
+    // the editor shows the selected entry's instance only: one the workspace doesn't have leaves it empty
+    readonly property bool missingInstance: vm.selectedIndex >= 0 && xml.currentName !== vm.selectedInstance
+    xmlEmpty.visible: !vm.hasSequence || vm.selectedIndex < 0 || !xml.hasCurrent || missingInstance
+    xmlEmpty.title: missingInstance ? "Not in the workspace" : "No instance selected"
+    xmlEmpty.body: missingInstance ? vm.selectedInstance + " isn't in the workspace, so there's no XML to show."
+                                   : "Select one in the run order to see and edit its XML."
     xmlName.text: xml.currentName
     editor.code: xml.text
     editor.readOnly: !xml.editable

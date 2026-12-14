@@ -169,7 +169,7 @@ def test_dark_mode_and_zoom_from_the_window(window):
 
 
 def test_every_page_loads_without_warnings(window):
-    for page in ("tests", "run", "setup"):
+    for page in ("tests", "sequences", "run", "diagnostics", "settings", "setup"):
         window.navigate(page)
         assert window.h.shell.page == page
 

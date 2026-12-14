@@ -54,3 +54,27 @@ def test_revert_and_defaults(dh):
 def test_a_bad_saved_address_falls_back_to_the_default(data):
     prefs = Preferences.from_dict(json.loads(json.dumps(data)))
     assert (prefs.station_host, prefs.station_port) == ("127.0.0.1", DEFAULT_PORT)
+
+
+@pytest.mark.parametrize("host, saved", [("::1", "::1"), ("[::1]", "::1"), (" fe80::1 ", "fe80::1"),
+                                         ("bench-07", "bench-07"), ("10.0.0.7", "10.0.0.7")])
+def test_ipv6_addresses_are_taken_with_or_without_brackets_and_kept_without(dh, host, saved):
+    dh.settings.setHost(host)
+    assert dh.settings.hostError == ""
+    dh.settings.save()
+    assert dh.container.prefs.value.station_host == saved
+
+
+@pytest.mark.parametrize("host", ["[::1]:47800", "[::1", "[bench]", "bench:80", "be\x00nch", "a\tb"])
+def test_a_port_or_a_control_character_in_the_host_is_refused(dh, host):
+    dh.settings.setHost(host)
+    assert dh.settings.hostError == "A host name or IP address, without a port or spaces"
+
+
+def test_a_save_that_fails_says_so_not_saved(dh):
+    def refuse(_data):
+        raise PermissionError(13, "Access is denied")
+    dh.container.files.save_preferences = refuse
+    dh.settings.setHost("bench-07")
+    dh.settings.save()
+    assert dh.shell.statusMessage.startswith("Couldn't save preferences")

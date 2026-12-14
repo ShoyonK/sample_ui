@@ -42,7 +42,9 @@ def with_entries(model: ArrayOfTestSequence, index: int, items: Sequence[Entry])
     """The model with that TestSequence's groups rebuilt from the entries, in order."""
     groups: List[TestGroup] = []
     for entry in items:
-        if groups and groups[-1].name == entry.group.name:
+        # the same group only if everything but its instances is the same: two groups of one name, one of them
+        # not selected, stay two, so no instance starts or stops running because the list was edited
+        if groups and replace(groups[-1], instances=()) == replace(entry.group, instances=()):
             groups[-1] = replace(groups[-1], instances=groups[-1].instances + (entry.instance,))
         else:
             groups.append(replace(entry.group, instances=(entry.instance,)))
@@ -52,9 +54,9 @@ def with_entries(model: ArrayOfTestSequence, index: int, items: Sequence[Entry])
 
 
 def new_entry(summary: InstanceSummary, after: Optional[Entry]) -> Entry:
-    """An instance as the harness adds it: selected, in the group of the entry before it (or the harness's own,
-    selected group)."""
-    group = after.group if after is not None else TestGroup(GROUP, (), selected=True)
+    """An instance as the harness adds it: selected, in the group of the entry before it when that group runs (or
+    the harness's own, selected group): an instance added never lands where it wouldn't run."""
+    group = after.group if after is not None and after.group.is_selected else TestGroup(GROUP, (), selected=True)
     return Entry(group, TestInstance(group_name=group.name, name=summary.name, test_type=summary.test_class,
                                      selected=True, description=summary.description))
 
@@ -66,6 +68,21 @@ def new_sequence(name: str, position: int, release_dir: str, config: Optional[Ha
     return ArrayOfTestSequence(sequences=(TestSequence(
         name=name, dut_position=position, dut_enabled=True, groups=(),
         conditions=Conditions(EnvPreset(CONDITION_PRESET, text), release_dir)),))
+
+
+def with_conditions(model: ArrayOfTestSequence, index: int, config: Optional[HarnessConfig]) -> ArrayOfTestSequence:
+    """A sequence made before there was a configuration gets the configuration's condition once there is one, so
+    the file isn't written with an empty table (which the library's check refuses). Any other table is kept."""
+    if config is None or not model.sequences:
+        return model
+    conditions = model.sequences[index].conditions
+    preset = conditions.env_preset
+    if preset.name != CONDITION_PRESET or preset.text.strip():
+        return model
+    sequences = list(model.sequences)
+    sequences[index] = replace(sequences[index], conditions=replace(
+        conditions, env_preset=EnvPreset(CONDITION_PRESET, condition_table(config))))
+    return replace(model, sequences=tuple(sequences))
 
 
 def renamed(model: ArrayOfTestSequence, index: int, name: str) -> ArrayOfTestSequence:

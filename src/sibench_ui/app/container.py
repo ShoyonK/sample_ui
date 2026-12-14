@@ -452,8 +452,9 @@ class ServiceContainer:
                                            "Details are in the log; the original files are kept as .bak.")
 
     def start(self, autoconnect: bool = False, position: int = 1) -> None:
-        """After the window shows: report skipped settings, restore the auto-save, start the station handshake,
-        and connect `position` when asked."""
+        """After the window shows: show `position`, report skipped settings, restore the auto-save, start the
+        station handshake, and connect `position` when asked."""
+        self.state.set_position(position)   # the DUT on screen is the one asked for, connected or not
         self.services.log.info("SiBench window initialized")
         self.report_settings_problems()
         self.services.sessions.restore_autosave()  # req 34: "Restored on next launch if exists"

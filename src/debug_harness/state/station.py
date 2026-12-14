@@ -49,6 +49,8 @@ class StationState:
         for p in positions:
             if _is_open(self._facts.get(p.position)) and not _is_open(p):
                 self._sessions_ended[p.position] = self._sessions_ended.get(p.position, 0) + 1
+                # however it ended (closed here or elsewhere, or a fault), its config isn't the next one's
+                self._session_configs.pop(p.position, None)
         self._facts = {p.position: p for p in positions}
         self.changed.emit()
 

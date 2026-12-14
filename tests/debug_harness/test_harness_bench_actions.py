@@ -70,11 +70,35 @@ def test_disconnect_records_who_when_and_why_then_disconnects(dh):
     dh.shell.setConfirmReason("Swapping the  board")
     dh.shell.confirm()
     assert dh.shell.confirmKind == ""
-    line = dh.container.console_log.lines[-1]
-    assert line.level == "warning"
-    assert line.text == "bench-user disconnected the DUT on LAB-FAKE-01, position 1 (EFR32): Swapping the board"
+    asked, answered = dh.container.console_log.lines[-2:]
+    assert asked.level == "warning"
+    assert asked.text == "bench-user asked to disconnect the DUT on LAB-FAKE-01, position 1 (EFR32): Swapping the board"
+    assert answered.text == "The DUT on position 1 is disconnected"
     assert not dh.fake.facts(1).dut_connected and dh.shell.statusMessage == "DUT disconnected"
     assert not dh.shell.showDisconnect
+
+
+def test_disconnect_waits_while_the_session_is_cleaned_up(dh):
+    dh.open_session()
+    dh.shell.closeSession()
+    assert dh.fake.facts(1).dut_connected
+    assert not dh.shell.canDisconnect and dh.shell.disconnectWhy == "Wait until the current activity ends"
+
+
+def test_a_second_disconnect_isnt_sent_while_the_first_is_on_its_way(dh):
+    dh.open_session()
+    sent = []
+    dh.container.bench._dut = type("Slow", (), {"disconnect_dut": lambda self, p: sent.append(p) or Pending()})()
+    assert dh.container.bench.disconnect("Swapping the board") == ""
+    assert dh.container.bench.disconnect("Swapping the board") == "The DUT is being disconnected already"
+    assert sent == [1]
+
+
+class Pending:
+    """A call the station hasn't answered."""
+
+    def then(self, *_):
+        return self
 
 
 def test_cancelling_disconnect_changes_nothing(dh):

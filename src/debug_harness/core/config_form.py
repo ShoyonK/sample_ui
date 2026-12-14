@@ -215,6 +215,9 @@ RAIL_FIELDS = {"name": str, "supply_channel": str, "max_voltage_v": (int, float)
                "current_limit_a": str, "enabled": bool}
 
 
+CHOICES = {"dut_kind": DUT_KINDS, "hw.rf_port": RF_PORTS, "hw.hfxo_mode": HFXO_MODES, "hw.dcdc_mode": DCDC_MODES}
+
+
 def read_draft(raw: Any) -> Tuple[Optional[Draft], str]:
     """A draft from a file (the saved draft, a profile), checked before use: (draft, "") or (None, the problem).
 
@@ -237,6 +240,9 @@ def read_draft(raw: Any) -> Tuple[Optional[Draft], str]:
             problem = _rails_problem(value)
             if problem:
                 return None, problem
+        elif key in CHOICES and value not in CHOICES[key]:
+            # Setup picks these from a list, which has no place to say a value isn't one of them
+            return None, f"{key} isn't one of {', '.join(CHOICES[key])}"
         elif not isinstance(value, type(expected)):
             return None, f"{key} should be {'true or false' if isinstance(expected, bool) else 'text'}"
         draft[key] = copy.deepcopy(value)

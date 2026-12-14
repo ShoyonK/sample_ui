@@ -8,9 +8,14 @@ from typing import Optional
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from bench_kit.qt.viewmodel import BaseViewModel, qprop
-from debug_harness.state.preferences import DEFAULT_HOST, PreferencesState, address_errors
+from debug_harness.state.preferences import DEFAULT_HOST, PreferencesState, address_errors, plain_host
 from debug_harness.state.status import StatusLine
 from station_protocol.framing import DEFAULT_PORT
+
+
+def _address(host: str, port: int) -> str:
+    """host:port as people write it, an IPv6 address in brackets."""
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
 
 
 class SettingsViewModel(BaseViewModel):
@@ -41,8 +46,8 @@ class SettingsViewModel(BaseViewModel):
     def _refresh(self) -> None:
         errors = address_errors(self._host, self._port)
         saved = self._prefs.value
-        edited = self._host.strip() != saved.station_host or self._port.strip() != str(saved.station_port)
-        note = (f"Saved: {saved.station_host}:{saved.station_port}, used when the harness starts."
+        edited = plain_host(self._host) != saved.station_host or self._port.strip() != str(saved.station_port)
+        note = (f"Saved: {_address(saved.station_host, saved.station_port)}, used when the harness starts."
                 + (" It runs on its demo station now, so the address isn't used yet."
                    if self._backend == "demo" else ""))
         self._update(host_error=errors.get("host", ""), port_error=errors.get("port", ""), edited=edited,
@@ -62,10 +67,11 @@ class SettingsViewModel(BaseViewModel):
     def save(self) -> None:
         if not self._can_save:
             return
-        host, port = self._host.strip(), int(self._port.strip())
+        host, port = plain_host(self._host), int(self._port.strip())
         self._update(host=host, port=str(port))
+        # said first: if the file can't be written, the container's "Couldn't save" replaces it
+        self._status.set(f"Saved the station address {_address(host, port)}: it's used when the harness starts")
         self._prefs.update(station_host=host, station_port=port)
-        self._status.set(f"Saved the station address {host}:{port}: it's used when the harness starts")
 
     @pyqtSlot()
     def revert(self) -> None:

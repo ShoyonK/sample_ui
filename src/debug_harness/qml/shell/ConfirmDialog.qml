@@ -23,7 +23,7 @@ ModalDialog {
         okButton.busy: app.confirmBusy
         okButton.enabled: !app.confirmBusy && (!app.confirmNeedsReason || app.confirmReason.trim() !== "")
         okButton.onClicked: app.confirm()
-        cancelButton.text: app.confirmKind === "quit" ? "Keep open" : "Cancel"
+        cancelButton.text: app.confirmCancel
         cancelButton.onClicked: app.cancelConfirm()
     }
     Shortcut {

@@ -16,7 +16,7 @@ from bench_kit.observable import Event
 from debug_harness.models.config import DutLayout, HarnessConfig
 from debug_harness.models.diagnostics import Firmware, ImportedModule, SessionInfo
 from debug_harness.models.station import PositionFacts, StationInfo
-from debug_harness.models.tests import InstanceFile, Issue, Plan, Workspace
+from debug_harness.models.tests import InstanceFile, Issue, Overrides, Plan, Workspace
 
 
 class EventSource(Protocol):
@@ -46,7 +46,8 @@ class SessionPort(EventSource, Protocol):
 
 
 class TestsPort(EventSource, Protocol):
-    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig]) -> Call[Plan]: ...
+    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig],
+                overrides: Sequence[Overrides] = ()) -> Call[Plan]: ...   # overrides: by place in instances
     def run(self, plan_id: str) -> Call[str]: ...
     def run_once(self, plan_id: str) -> Call[str]: ...
     def abort(self, activity_id: str) -> Call[None]: ...

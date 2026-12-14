@@ -42,6 +42,7 @@ class SequencesViewModel(BaseViewModel):
         self._has_sequence = False
         self._picked_count = 0
         self._selected_index = -1
+        self._selected_instance = ""
         self._can_remove = self._can_move_up = self._can_move_down = self._can_clear = False
         self._count_text = ""
         self._problem_text = ""
@@ -62,6 +63,7 @@ class SequencesViewModel(BaseViewModel):
     hasSequence = qprop(bool, "_has_sequence", changed)
     pickedCount = qprop(int, "_picked_count", changed)
     selectedIndex = qprop(int, "_selected_index", changed)
+    selectedInstance = qprop(str, "_selected_instance", changed)   # the selected entry's instance, "" for none
     canRemove = qprop(bool, "_can_remove", changed)
     canMoveUp = qprop(bool, "_can_move_up", changed)
     canMoveDown = qprop(bool, "_can_move_down", changed)
@@ -120,6 +122,7 @@ class SequencesViewModel(BaseViewModel):
         self._update(
             names=list(q.names), current_name=q.name, has_sequence=q.model is not None,
             picked_count=len(self._picked), selected_index=selected,
+            selected_instance=q.entries[selected].instance.name if selected >= 0 else "",
             can_remove=selected >= 0, can_move_up=selected > 0,
             can_move_down=0 <= selected < len(q.entries) - 1, can_clear=bool(q.entries),
             count_text=("" if q.model is None else
@@ -141,6 +144,9 @@ class SequencesViewModel(BaseViewModel):
             return False, "Add instances first" if not q.entries else "None of its instances is selected to run"
         if q.problems or q.file_problems:
             return False, "Fix the sequence's problems first"
+        current = self._tests.current
+        if self._tests.conflict and current is not None and current.name in q.to_run:
+            return False, f"{current.name} changed on disk since it was opened: reload or overwrite it on Tests"
         if self._tests.busy:
             return False, "Saving and checking…"
         return allowed.ok, allowed.why_not
@@ -202,8 +208,8 @@ class SequencesViewModel(BaseViewModel):
     def addPicked(self) -> None:  # noqa: N802
         """Adds the picked instances in the tree's order, after the selected entry."""
         order = [i.name for i in self._tests.instances if i.name in self._picked]
-        self._picked = []
-        self._sequences.add(order)
+        if self._sequences.add(order):
+            self._picked = []          # kept when they couldn't be added, to try again
         self._refresh()
 
     # ---- the run order ------------------------------------------------------------------------------------

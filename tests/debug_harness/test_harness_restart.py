@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from debug_harness.domains.setup.service import SAVE_DELAY_MS
 from dh_support import PMON, SWEEP, DebugHarness
 
@@ -118,3 +120,10 @@ def test_a_hand_edited_last_instance_that_is_not_text_is_ignored(qapp, tmp_path)
     (tmp_path / "draft.json").write_text(json.dumps({"schema": 1, "draft": {}, "selection": {"instance": 7}}))
     h = DebugHarness(tmp_path)
     assert not h.tests.hasCurrent and h.tests.missingNote == ""
+
+
+@pytest.mark.parametrize("draft", [[], "", 0, False])
+def test_an_empty_draft_of_the_wrong_kind_is_set_aside_too(qapp, tmp_path, draft):
+    (tmp_path / "draft.json").write_text(json.dumps({"schema": 1, "draft": draft}))
+    h = DebugHarness(tmp_path, start=False)
+    assert h.shell.statusMessage == "The saved configuration was set aside: it isn't a configuration"

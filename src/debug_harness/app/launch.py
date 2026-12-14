@@ -45,7 +45,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--scenario", choices=SCENARIOS, default="happy")
     parser.add_argument("--home", type=Path, help="where preferences, the draft and profiles live")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     app, _ = build_app(args.scenario, args.home)
     app.load()
     return app.exec()

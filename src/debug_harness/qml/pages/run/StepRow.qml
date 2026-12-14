@@ -3,7 +3,8 @@ import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
 
-// One step of the plan: its number, instance, status and time, and the failure of a failed step.
+// One step of the plan: its number, instance, status and time, what the plan says about it (a simulated
+// substitute, the sequence's overrides), and the failure of a failed step.
 Rectangle {
     id: row
     objectName: "step_" + model.stepId
@@ -49,6 +50,17 @@ Rectangle {
                 text: model.statusText
                 tone: model.tone
             }
+        }
+        Text {
+            objectName: "stepNote_" + model.stepId
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.px(24) + Theme.s2
+            visible: model.note !== ""
+            text: model.note
+            wrapMode: Text.WordWrap
+            font.family: Theme.fontMono
+            font.pixelSize: Theme.fontXs
+            color: Theme.textMuted
         }
         RowLayout {
             Layout.fillWidth: true

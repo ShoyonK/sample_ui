@@ -54,6 +54,9 @@ class Condition:
     rails: Tuple[RailValue, ...] = ()
 
 
+Overrides = Tuple[Tuple[str, str], ...]     # an instance's overrides in a sequence: (SECTION.name, value), in order
+
+
 @dataclass(frozen=True)
 class Step:
     step_id: str
@@ -61,6 +64,7 @@ class Step:
     instance: str
     test_class: str
     substituted_by: str = ""     # the instance the simulation policy runs instead, or ""
+    overrides: Overrides = ()    # the inputs the sequence sets for this step, over the instance file's
 
 
 @dataclass(frozen=True)

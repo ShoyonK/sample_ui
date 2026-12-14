@@ -305,3 +305,30 @@ def test_instance_values_are_checked_by_the_library_at_their_start_line(prop, me
     text = f"<Root>\n<TESTS>\n<TEST test_name='T.X.01' test_class='X'>\n<S>\n{prop}\n</S>\n</TEST>\n</TESTS>\n</Root>"
     issues = [i for i in instance_issues("T.X.01", text) if i.severity == "error"]
     assert [(i.line, i.message, i.code) for i in issues] == [(5, message, "bad_instance")]
+
+
+def test_a_fault_in_a_later_step_interrupts_that_step(st):
+    st.open()
+    plan = st.fake.resolve([PMON, OPT], 1, None).result
+    st.fake.run(plan.plan_id).result
+    while not any(isinstance(e, ActivityProgress) and e.kind == "step_finished" for e in st.events):
+        st.s.advance(10)             # the second step starts as the first finishes
+    st.fake.set_fault(1, "runner_crashed")
+    assert [s.status for s in st.finished()[-1].result.steps] == ["passed", "interrupted"]
+
+
+def test_a_one_shot_run_connects_the_dut_while_it_runs_and_its_cleanup_disconnects_it(st):
+    plan = st.fake.resolve([PMON], 1, st.config()).result
+    st.fake.run_once(plan.plan_id).result
+    st.s.advance(SESSION_OPEN_MS)
+    assert st.fake.facts(1).dut_connected
+    st.s.advance(RUN_MS * 2)
+    assert st.finished()[-1].result.outcome == "succeeded" and not st.fake.facts(1).dut_connected
+
+
+def test_a_run_stopped_before_its_first_step_has_imported_nothing(st):
+    plan = st.fake.resolve([PMON], 1, st.config()).result
+    activity = st.fake.run_once(plan.plan_id).result
+    st.fake.abort(activity)
+    st.s.advance(RUN_MS)
+    assert st.fake.modules(activity).result == ()

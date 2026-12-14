@@ -143,3 +143,10 @@ def test_a_draft_from_a_file_takes_the_defaults_for_what_it_lacks():
 ])
 def test_a_draft_from_a_file_that_does_not_fit_is_refused_whole(raw, problem):
     assert read_draft(raw) == (None, problem)
+
+
+@pytest.mark.parametrize("key, value", [("dut_kind", "efx99"), ("hw.rf_port", "nope"), ("hw.hfxo_mode", ""),
+                                        ("hw.dcdc_mode", "x")])
+def test_a_list_value_setup_doesnt_offer_is_refused_whole(key, value):
+    draft, problem = read_draft({key: value})
+    assert draft is None and problem.startswith(f"{key} isn't one of ")

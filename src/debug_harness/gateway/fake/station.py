@@ -25,7 +25,7 @@ from debug_harness.models.station import (ABORTING, EXECUTING, IDLE, OPEN, Activ
 from debug_harness.models.tests import (CANCELLED, FAILED, INTERRUPTED, PASSED, RUN_CANCELLED, RUN_INTERRUPTED,
                                         SUCCEEDED, UNCHANGED_FILE,
                                         COMPLETED_WITH_FAILURES, CleanupStep, Condition, Failure, InstanceFile, Issue,
-                                        Plan, RailValue,
+                                        Overrides, Plan, RailValue,
                                         RunResult, Step, StepResult, Workspace)
 from station_protocol.errors import ApiError, ErrorCode
 
@@ -85,6 +85,7 @@ class _Run:
         self.aborted = False
         self.bench: Optional[SessionFacts] = None   # a one-shot run: what it powered and connected, for cleanup
         self.dut_lost = False                       # dut.disconnect was asked for while it ran
+        self.running = ""                           # the step running now, "" between steps
 
 
 class FakeHarnessGateway:
@@ -127,9 +128,9 @@ class FakeHarnessGateway:
             result = None
             if run.plan is not None:
                 done = {r.step_id for r in run.results}
-                steps = tuple(run.results) + tuple(StepResult(s.step_id, INTERRUPTED if i == len(done) else CANCELLED)
-                                                   for i, s in enumerate(
-                                                       s for s in run.plan.steps if s.step_id not in done))
+                steps = tuple(run.results) + tuple(
+                    StepResult(s.step_id, INTERRUPTED if s.step_id == run.running else CANCELLED)
+                    for s in run.plan.steps if s.step_id not in done)
                 result = RunResult(run.plan.plan_id, RUN_INTERRUPTED, steps, tuple(run.cleanup))
             self.events.emit(ActivityFinished(run.activity_id, False, result,
                                               ApiError(ErrorCode.HARDWARE_ERROR, cause)))
@@ -337,7 +338,8 @@ class FakeHarnessGateway:
 
     # ---- plans and runs ----------------------------------------------------------------------------------
 
-    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig]) -> Call[Plan]:
+    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig],
+                overrides: Sequence[Overrides] = ()) -> Call[Plan]:
         if config is None:
             session_config = self._configs.get(position)
             facts = self._facts[position]
@@ -359,7 +361,8 @@ class FakeHarnessGateway:
         if kind == "one_shot":
             issues += self._check(config)
         steps = tuple(Step(f"s{i + 1}", i + 1, name, self._summaries[name].test_class if name in self._summaries
-                           else "") for i, name in enumerate(instances))
+                           else "", overrides=tuple(overrides[i]) if i < len(overrides) else ())
+                      for i, name in enumerate(instances))
         chamber = config.chamber
         rails = tuple(RailValue(r.name, r.voltage_v, r.current_limit_a) for r in config.rails if r.enabled)
         plan = Plan(f"plan-{next(self._ids)}", kind, position,
@@ -407,8 +410,14 @@ class FakeHarnessGateway:
         if kind == "session":
             self._condition(run)
         else:
-            self._steps_then(run, list(SETUP_STEPS[:-1]), "setup", lambda: self._condition(run))
+            self._steps_then(run, list(SETUP_STEPS[:-1]), "setup", lambda: self._set_up_once(run))
         return Call.succeeded(run.activity_id)
+
+    def _set_up_once(self, run: _Run) -> None:
+        """A one-shot run's set-up connected the DUT (if it wasn't already); then the condition."""
+        if self._alive(run) and not run.aborted:
+            self._set(run.position, dut_connected=True)
+        self._condition(run)
 
     def abort(self, activity_id: str) -> Call[None]:
         run = self._runs.get(activity_id)
@@ -446,6 +455,7 @@ class FakeHarnessGateway:
             self._end_run(run)
             return
         step = plan.steps[index]
+        run.running = step.step_id
         started = self._clock()
         self._imported(run, step.test_class)
         self._progress(run, "step_started", step.instance, index + 1, len(plan.steps), step.step_id)
@@ -454,8 +464,9 @@ class FakeHarnessGateway:
         def finish() -> None:
             if not self._alive(run):
                 return
+            run.running = ""
             failure = self._failures.get(step.instance)
-            if run.dut_lost:
+            if run.dut_lost or not self._facts[run.position].dut_connected:
                 failure = Failure("measure", "ConnectionError", "The DUT was disconnected", "run.log:1")
             status = CANCELLED if run.aborted else (FAILED if failure else PASSED)
             if status == FAILED and failure is not None:
@@ -497,6 +508,8 @@ class FakeHarnessGateway:
         result = RunResult(plan.plan_id, outcome, tuple(run.results), tuple(run.cleanup),
                            log_path=f"C:\\bench\\runs\\{run.activity_id}.log")
         error = ApiError(ErrorCode.ABORTED, "aborted") if outcome == RUN_CANCELLED else None
+        if run.kind == "run_once" and run.bench is not None and run.bench.connected_by_session:
+            self._set(run.position, dut_connected=False)     # its cleanup disconnected the DUT it connected
         self._finish(run, outcome == SUCCEEDED, result, error)
 
     # ---- plumbing ----------------------------------------------------------------------------------------
@@ -519,6 +532,8 @@ class FakeHarnessGateway:
     def _start(self, kind: str, position: int, plan: Optional[Plan]) -> _Run:
         run = _Run(f"act-{next(self._ids)}", kind, position, plan)
         self._runs[run.activity_id] = run
+        if plan is not None:
+            self._modules[run.activity_id] = []     # a run stopped before its first step imported nothing
         self._set(position, activity=EXECUTING, activity_id=run.activity_id, activity_kind=kind)
         return run
 

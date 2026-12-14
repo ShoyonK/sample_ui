@@ -30,7 +30,8 @@ from debug_harness.domains.run.service import Activity, Proposal, RunService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.gateway.port import TestsPort, WorkspacePort
 from debug_harness.models.config import HarnessConfig
-from debug_harness.models.tests import UNCHANGED_FILE, InstanceFile, InstanceSummary, Issue, Plan, Workspace
+from debug_harness.models.tests import (UNCHANGED_FILE, InstanceFile, InstanceSummary, Issue, Overrides, Plan,
+                                        Workspace)
 from debug_harness.state.station import StationState
 from debug_harness.state.status import StatusLine
 from station_client.timers import Handle
@@ -78,6 +79,11 @@ class TestsService:
     @property
     def edited(self) -> bool:
         return self.text != self.saved_text
+
+    def unsaved_names(self) -> List[str]:
+        """The instances with edits that aren't saved: the one shown and any left with edits."""
+        shown = [self.current.name] if self.current is not None and self.editable and self.edited else []
+        return shown + sorted(n for n in self._drafts if n not in shown)
 
     def load(self) -> None:
         self.loading = True
@@ -218,11 +224,12 @@ class TestsService:
             [inst.name], {inst.name: text}, config, inst.test_class, "Tests"))
 
     def run_instances(self, names: Sequence[str], label: str, once: bool,
-                      also_stale: Optional[Callable[[], str]] = None) -> None:
+                      also_stale: Optional[Callable[[], str]] = None, overrides: Sequence[Overrides] = ()) -> None:
         """Run Sequence (in the open session) or Run once of a sequence: these instances in this order, at the
         configuration's condition (H-RUN-3). Edits to them are saved first (H-XML-5): the one on the editor is
         saved here; one left with edits on Tests is refused until it's run or reverted there. `also_stale` says
-        why the plan no longer matches the sequence, or ""."""
+        why the plan no longer matches the sequence, or "". `overrides` are each instance's, by its place in
+        `names`; the plan holds them."""
         names = list(names)
         if not names:
             self._status.set("Add instances to the sequence first")
@@ -238,16 +245,19 @@ class TestsService:
         current = self.current
         if current is not None and current.name in names and self.editable:
             self._save_then(lambda inst, text: self._resolve_then_propose(
-                names, {inst.name: text}, config, label, "Sequences", also_stale))
+                names, {inst.name: text}, config, label, "Sequences", also_stale, overrides))
         elif not self.busy:
-            self._resolve_then_propose(names, {}, config, label, "Sequences", also_stale)
+            self._resolve_then_propose(names, {}, config, label, "Sequences", also_stale, overrides)
 
     def _save_then(self, then: Callable[[InstanceSummary, str], None]) -> None:
         """Saves the edited text, then runs `then` with the instance the user asked to run and the text saved. The station answers
         later, and the user may choose another instance meanwhile: everything below uses the instance captured
         here, and the editor's state changes only if it still shows that instance."""
         current = self.current
-        if current is None or self.busy or not self.editable or self.conflict:
+        if current is not None and self.conflict:
+            self._status.set(f"{current.name} changed on disk since it was opened: reload it or overwrite it first")
+            return
+        if current is None or self.busy or not self.editable:
             return
         if self.edited or self._pending_check is not None:
             self._check()      # what's about to be saved, not what was there a moment ago
@@ -305,7 +315,8 @@ class TestsService:
         self._workspace.save_instance(current.name, on_disk, self.saved_sha).then(saved, failed)
 
     def _resolve_then_propose(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig],
-                              label: str, where: str, also_stale: Optional[Callable[[], str]] = None) -> None:
+                              label: str, where: str, also_stale: Optional[Callable[[], str]] = None,
+                              overrides: Sequence[Overrides] = ()) -> None:
         """No config: a plan for the open session. A config: a one-shot plan. `texts` holds an instance as just
         saved; the others had no edits. The plan holds that content, so editing any of them afterwards makes the
         plan stale; `where` is the page to run it again from."""
@@ -313,6 +324,7 @@ class TestsService:
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
         position = self._state.position if config is None else config.position
         session = self._state.sessions_ended(position)   # the session asked for, not the one open at the answer
+        shown = self._runs.current                       # what the Run page shows while the plan is made
         self._attempt += 1
         attempt = self._attempt
         self.busy = True
@@ -323,6 +335,11 @@ class TestsService:
             if attempt != self._attempt:
                 return
             self._end_attempt()
+            if self._runs.current is not shown:
+                # an activity started meanwhile (Close Session, say): its outcome stays on the Run page
+                self._status.set("The plan wasn't shown: another activity started while it was made")
+                self.changed.emit()
+                return
             title = f"Run of {label}" if kind == "run" else f"Run once of {label}"
             start = self._tests.run if kind == "run" else self._tests.run_once
 
@@ -330,12 +347,12 @@ class TestsService:
                 return (self._stale(names, texts, config, position, session, where)
                         or (also_stale() if also_stale is not None else ""))
 
-            self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id), stale))
+            self._runs.propose(Proposal(Activity(kind, title, plan), lambda: start(plan.plan_id), stale, where))
             self._status.set(f"{title}: check the plan, then start it" if plan.runnable
                              else f"{title} can't start: the plan has problems")
             self.changed.emit()
 
-        self._tests.resolve(names, position, config).then(
+        self._tests.resolve(names, position, config, overrides).then(
             resolved, lambda e: self._stop(f"Can't run: {e.message}", attempt))
 
     def _stale(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig], position: int,

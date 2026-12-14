@@ -161,3 +161,40 @@ def test_reload_folders_are_checked_on_setup(dh):
     dh.setup.setText("reload_dirs", r"C:\a;;C:\b; ")
     assert "reload_dirs" not in dh.setup.errors
     assert dh.container.config.config.reload_dirs == (r"C:\a", r"C:\b")
+
+
+def test_a_snapshot_and_the_firmware_card_agree(dh):
+    dh.open_session()
+    dh.fake.change_firmware(1, r"bindings\rail_lib.py")
+    dh.diagnostics.take()
+    assert dh.diagnostics.changedFiles == [r"bindings\rail_lib.py"]
+
+
+def test_the_modules_of_a_new_run_dont_show_the_last_runs_meanwhile(dh):
+    dh.open_session()
+    _run(dh)
+    service = dh.container.diagnostics
+    assert service.modules
+    service._port = SlowModules(service._port)
+    _run(dh)
+    assert service.modules == () and dh.diagnostics.modulesNote == "Reading the modules…"
+
+
+class Pending:
+    """A call the station hasn't answered."""
+
+    def then(self, *_):
+        return self
+
+
+class SlowModules:
+    """The station, except that it doesn't answer for the modules yet."""
+
+    def __init__(self, port):
+        self._port = port
+
+    def modules(self, _activity_id):
+        return Pending()
+
+    def __getattr__(self, name):
+        return getattr(self._port, name)

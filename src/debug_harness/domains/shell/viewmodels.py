@@ -7,7 +7,7 @@ Disconnect DUT, Open in SiBench) with the reason each is disabled, the confirmat
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Sequence
 
 from PyQt5.QtCore import QObject, pyqtSignal, pyqtSlot
 
@@ -47,6 +47,11 @@ CONFIRMS = {
              "with the DUT as the "
              "session left it. Close it first (a running test is cancelled), or keep the window open.",
              "Close session and quit"),
+    # H-XML-4: edits are never dropped silently
+    "edits": ("Quit without saving your edits?",
+              "{edits} {have} edits that aren't saved. Quitting now loses them. Keep the window open to run or "
+              "revert them.",
+              "Quit without saving"),
     # H-EXT-2: an explicit disconnect, never instead of cleanup
     "disconnect": ("Disconnect the DUT on {station}, position {position}?",
                    "This closes the connection to the {dut} DUT. A test running now may fail. Nothing is powered "
@@ -62,7 +67,7 @@ class ShellViewModel(BaseViewModel):
 
     def __init__(self, state: StationState, prefs: PreferencesState, status: StatusLine, config: ConfigService,
                  sessions: SessionService, bench: BenchService, children: Dict[str, QObject],
-                 parent: Optional[QObject] = None) -> None:
+                 unsaved: Callable[[], Sequence[str]] = lambda: (), parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._state = state
         self._prefs = prefs
@@ -70,6 +75,8 @@ class ShellViewModel(BaseViewModel):
         self._config = config
         self._sessions = sessions
         self._actions = bench
+        self._unsaved = unsaved          # the instances with unsaved edits
+        self._edits_dropped = False      # the user chose to quit without saving them
         self._children = children
         for child in children.values():
             child.setParent(self)
@@ -93,6 +100,9 @@ class ShellViewModel(BaseViewModel):
         self._confirm_title = self._confirm_text = self._confirm_button = self._confirm_error = ""
         self._confirm_busy = False
         self._confirm_reason = ""       # Disconnect DUT asks why
+        # kept as they were while the dialog fades out after it's answered
+        self._confirm_needs_reason = False
+        self._confirm_cancel = "Cancel"
         for source in (state.changed, prefs.changed, status.changed, config.changed):
             source.connect(lambda *_: self._refresh())
         self._refresh()
@@ -129,9 +139,8 @@ class ShellViewModel(BaseViewModel):
     canOpenSibench = qprop(bool, "_can_open_sibench", changed)
     openSibenchWhy = qprop(str, "_open_sibench_why", changed)
 
-    @pyqtProperty(bool, notify=changed)
-    def confirmNeedsReason(self) -> bool:  # noqa: N802
-        return self._confirm_kind == "disconnect"
+    confirmNeedsReason = qprop(bool, "_confirm_needs_reason", changed)
+    confirmCancel = qprop(str, "_confirm_cancel", changed)
 
     @pyqtProperty("QVariantList", constant=True)
     def pages(self) -> List[Dict[str, str]]:
@@ -194,7 +203,12 @@ class ShellViewModel(BaseViewModel):
 
     @pyqtSlot(result="bool")
     def requestQuit(self) -> bool:  # noqa: N802
-        """The window is closing: True lets it close now; False keeps it open and asks first (H-RUN-13)."""
+        """The window is closing: True lets it close now; False keeps it open and asks first: about edits that
+        aren't saved (H-XML-4), then about an open session (H-RUN-13)."""
+        if self._unsaved() and not self._edits_dropped:
+            if self._confirm_kind != "edits":
+                self._ask("edits")
+            return False
         if not self._sessions.must_wind_down:
             return True
         if self._confirm_kind != "quit":
@@ -213,6 +227,11 @@ class ShellViewModel(BaseViewModel):
                 self._update(confirm_error=why)
             else:
                 self._update(confirm_kind="", confirm_reason="")
+        elif kind == "edits":
+            self._edits_dropped = True
+            self._update(confirm_kind="")
+            if self.requestQuit():
+                self.quitReady.emit()
         elif kind == "quit" and not self._confirm_busy:
             self._update(confirm_busy=True, confirm_error="")
             self._sessions.wind_down(self._wound_down, lambda why: self._update(confirm_busy=False,
@@ -226,6 +245,7 @@ class ShellViewModel(BaseViewModel):
     @pyqtSlot()
     def cancelConfirm(self) -> None:  # noqa: N802
         self._sessions.stop_winding_down()
+        self._edits_dropped = False     # asked again next time: there may be other edits by then
         self._update(confirm_kind="", confirm_busy=False, confirm_error="")
 
     def _bench(self) -> List[str]:
@@ -240,10 +260,14 @@ class ShellViewModel(BaseViewModel):
         title, text, button = CONFIRMS[kind]
         info = self._state.info
         session = self._state.session_config
+        edits = list(self._unsaved())
         names = {"position": self._state.position, "station": info.name if info else "the station",
-                 "dut": (session.dut_kind if session else str(self._config.draft.get("dut_kind", ""))).upper()}
+                 "dut": (session.dut_kind if session else str(self._config.draft.get("dut_kind", ""))).upper(),
+                 "edits": ", ".join(edits), "have": "has" if len(edits) == 1 else "have"}
         self._update(confirm_kind=kind, confirm_title=title.format(**names), confirm_text=text.format(**names),
-                     confirm_button=button, confirm_busy=False, confirm_error="", confirm_reason="")
+                     confirm_button=button, confirm_busy=False, confirm_error="", confirm_reason="",
+                     confirm_needs_reason=kind == "disconnect",
+                     confirm_cancel="Keep open" if kind in ("quit", "edits") else "Cancel")
 
     def _wound_down(self) -> None:
         self._update(confirm_kind="", confirm_busy=False)

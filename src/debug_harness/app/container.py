@@ -61,11 +61,11 @@ class ServiceContainer:
             "setup": SetupViewModel(self.config, self.state),
             "tests": TestsViewModel(self.tests, self.config, self.state),
             "sequences": SequencesViewModel(self.sequences, self.tests, self.config, self.state),
-            "run": RunViewModel(self.runs, self.config, self.state, self.tests),
+            "run": RunViewModel(self.runs, self.config, self.state, self.tests, self.sequences),
             "diagnostics": DiagnosticsViewModel(self.diagnostics, self.runs, self.state, self.status),
             "settings": SettingsViewModel(self.prefs, self.status, backend),
             "console": ConsoleViewModel(self.console_log),
-        })
+        }, unsaved=self.tests.unsaved_names)
 
         # what was fetched from the station is fetched again each time it answers hello: at start, and after it
         # was unreachable

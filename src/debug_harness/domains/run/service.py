@@ -77,6 +77,7 @@ class Proposal:
     activity: Activity                    # what Start shows, its plan included
     call: Callable[[], Call[str]]         # sends the start call
     stale: Callable[[], str]              # why the plan no longer matches what the user has, or ""
+    where: str = "Tests"                  # the page it's run again from
 
 
 class RunService:
@@ -103,6 +104,7 @@ class RunService:
         why = proposal.stale()
         if why:
             self._status.set(why)
+            self.changed.emit()      # the page shows why too, in case it hadn't noticed
             return
         if self.start(proposal.activity, proposal.call):
             self.proposal = None

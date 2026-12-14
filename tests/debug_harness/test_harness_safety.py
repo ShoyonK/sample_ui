@@ -394,3 +394,44 @@ def test_an_interrupted_run_says_why_and_counts_the_interrupted_step(dh):
     dh.fake.set_fault(1, "runner_crashed")
     assert dh.run.outcomeText == "Interrupted: runner_crashed"
     assert dh.run.summaryText == "0 passed · 0 failed · 0 cancelled · 1 interrupted"
+
+
+def _edit_pmon(dh) -> None:
+    dh.choose(PMON)
+    dh.tests.editText(dh.tests.text.replace('value="20"', 'value="40"'))
+
+
+def test_quitting_with_unsaved_edits_asks_first(dh):
+    """H-XML-4: edits are never dropped silently, quitting included."""
+    _edit_pmon(dh)
+    quits = quit_now(dh)
+    assert not dh.shell.requestQuit() and dh.shell.confirmKind == "edits"
+    assert PMON in dh.shell.confirmText and dh.shell.confirmCancel == "Keep open"
+    dh.shell.confirm()
+    assert quits == ["quit"] and dh.shell.requestQuit()
+
+
+def test_keeping_the_window_open_for_edits_asks_again_next_time(dh):
+    _edit_pmon(dh)
+    dh.shell.requestQuit()
+    dh.shell.cancelConfirm()
+    assert not dh.shell.requestQuit() and dh.shell.confirmKind == "edits"
+
+
+def test_edits_then_an_open_session_are_both_asked_about(dh):
+    dh.open_session()
+    _edit_pmon(dh)
+    dh.shell.requestQuit()
+    dh.shell.confirm()
+    assert dh.shell.confirmKind == "quit"
+
+
+def test_a_session_that_ends_elsewhere_takes_its_configuration_with_it(dh):
+    dh.open_session()
+    config = dh.container.state.session_config
+    assert config is not None
+    dh.fake.close_session(1)
+    dh.advance(RUN_MS)
+    dh.fake.open_session(config)             # another client's session, with whatever it set
+    dh.advance(SESSION_OPEN_MS)
+    assert dh.fake.facts(1).session.state == "open" and dh.container.state.session_config is None
