@@ -12,6 +12,8 @@ Rectangle {
     property alias statePill: statePill
     property alias sessionButton: sessionButton
     property alias recoverButton: recoverButton
+    property alias sibenchButton: sibenchButton
+    property alias disconnectButton: disconnectButton
     property alias saveProfileButton: saveProfileButton
     property alias loadProfileButton: loadProfileButton
     property alias themeButton: themeButton
@@ -53,6 +55,20 @@ Rectangle {
             text: "Recover"
             iconName: "refresh"
             variant: "danger"
+            small: true
+        }
+        AppButton {
+            id: sibenchButton
+            objectName: "sibenchButton"
+            text: "Open in SiBench"
+            iconName: "cpu"
+            small: true
+        }
+        AppButton {
+            id: disconnectButton
+            objectName: "disconnectButton"
+            text: "Disconnect DUT"
+            iconName: "close"
             small: true
         }
         Item {

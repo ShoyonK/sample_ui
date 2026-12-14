@@ -159,6 +159,8 @@ def _parse(argv: List[str]) -> argparse.Namespace:
     parser.add_argument("--host", default="127.0.0.1", help="station service host (api)")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="station service port (api)")
     parser.add_argument("--home", type=Path, default=None, help="folder holding user settings")
+    parser.add_argument("--position", type=int, choices=range(1, 5), default=None, metavar="1-4",
+                        help="connect this position's DUT at start (the Debug Harness opens SiBench this way)")
     parser.add_argument("--no-demo-data", action="store_true", help="don't seed demo favorites/actions")
     parser.add_argument("--record-trace", type=Path, default=None, metavar="FILE",
                         help="record the whole wire to FILE, with no limits (fake-tcp, api, replay); without it, "
@@ -187,7 +189,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     crash_guard.install(app.container.services.log, app.container.interactions)
     window = app.load()
     window.showMaximized()  # req 1: initial state maximized
-    app.container.start(autoconnect=scenario.autoconnect, position=app.container.state.position)
+    app.container.start(autoconnect=scenario.autoconnect or args.position is not None,
+                        position=args.position or app.container.state.position)
     return app.exec()
 
 

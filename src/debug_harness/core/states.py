@@ -84,6 +84,8 @@ def _blocked(s: Situation, needs: Tuple[str, ...]) -> Optional[Allowed]:
             return Allowed(False, "A session is open: close it first")
         if need == "fault" and not facts.fault:
             return Allowed(False, "Only after a fault")
+        if need == "dut" and not facts.dut_connected:
+            return Allowed(False, "The DUT isn't connected")
         if need == "run" and not (facts.activity_kind in RUN_KINDS and facts.activity == EXECUTING):
             return Allowed(False, "No run in progress")
     return None
@@ -107,6 +109,14 @@ def can_run_once(s: Situation) -> Allowed:
 
 def can_refresh_firmware(s: Situation) -> Allowed:
     return _blocked(s, ("session", "idle")) or YES
+
+
+def can_disconnect_dut(s: Situation) -> Allowed:
+    return _blocked(s, ("dut",)) or YES
+
+
+def can_open_sibench(s: Situation) -> Allowed:
+    return _blocked(s, ("session",)) or YES
 
 
 def can_abort(s: Situation) -> Allowed:

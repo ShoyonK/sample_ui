@@ -6,7 +6,7 @@ Lives beside support.py (SiBench's); the harness tests sit in tests/debug_harnes
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from bench_kit.scheduler import ManualScheduler
 from debug_harness.app.container import ServiceContainer
@@ -26,7 +26,8 @@ class DebugHarness:
         self.home = home
         self.scheduler = ManualScheduler()
         self.fake = fake or FakeHarnessGateway(self.scheduler, clock=self._clock)
-        self.container = ServiceContainer(self.fake, home, self.scheduler)
+        self.launched: List[int] = []        # positions Open in SiBench started SiBench on
+        self.container = ServiceContainer(self.fake, home, self.scheduler, launch=self._launch)
         self.shell = self.container.shell
         self.setup = self.shell.setup
         self.tests = self.shell.tests
@@ -37,6 +38,10 @@ class DebugHarness:
         if start:
             self.container.start()
             self.advance(0)
+
+    def _launch(self, position: int) -> int:
+        self.launched.append(position)
+        return 4242
 
     def _clock(self) -> float:
         return 1_700_000_000 + self.scheduler.now_ms / 1000.0

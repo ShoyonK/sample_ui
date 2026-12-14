@@ -19,6 +19,8 @@ from debug_harness.domains.sequences.service import SequencesService
 from debug_harness.domains.sequences.viewmodel import SequencesViewModel
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.setup.viewmodel import SetupViewModel
+from debug_harness.app.sibench import launch_sibench
+from debug_harness.domains.shell.bench import BenchService, Launch
 from debug_harness.domains.shell.connection import ConnectionService
 from debug_harness.domains.shell.session import SessionService
 from debug_harness.domains.shell.viewmodels import ShellViewModel
@@ -33,7 +35,8 @@ from debug_harness.stores.files import HarnessFiles
 
 
 class ServiceContainer:
-    def __init__(self, gateway: HarnessGateway, home: Path, scheduler: Scheduler) -> None:
+    def __init__(self, gateway: HarnessGateway, home: Path, scheduler: Scheduler,
+                 launch: Launch = launch_sibench) -> None:
         self.gateway = gateway
         self.scheduler = scheduler
         self.files = HarnessFiles(home)
@@ -52,7 +55,8 @@ class ServiceContainer:
         self.sequences = SequencesService(self.files, self.tests, self.config, self.state, self.status)
         self.diagnostics = DiagnosticsService(gateway, self.runs, self.state, self.config, self.tests,
                                               self.sequences, self.status)
-        self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, {
+        self.bench = BenchService(gateway, self.state, self.config, self.console_log, self.status, launch)
+        self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, self.bench, {
             "setup": SetupViewModel(self.config, self.state),
             "tests": TestsViewModel(self.tests, self.config, self.state),
             "sequences": SequencesViewModel(self.sequences, self.tests, self.config, self.state),

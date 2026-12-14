@@ -4,7 +4,7 @@ import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
 
 // A question before an action the user should think about: Recover after a fault (H-RUN-11), quitting with a
-// session open (H-RUN-13).
+// session open (H-RUN-13), disconnecting the DUT, which also asks why (H-EXT-2).
 ColumnLayout {
     id: root
     width: 480
@@ -12,6 +12,8 @@ ColumnLayout {
 
     property alias titleLabel: titleLabel
     property alias messageLabel: messageLabel
+    property alias reasonBox: reasonBox
+    property alias reasonField: reasonField
     property alias errorLabel: errorLabel
     property alias errorRow: errorRow
     property alias copyErrorButton: copyErrorButton
@@ -43,6 +45,25 @@ ColumnLayout {
         font.family: Theme.fontUi
         font.pixelSize: Theme.fontSm
         color: Theme.textPrimary
+    }
+    ColumnLayout {
+        id: reasonBox
+        Layout.fillWidth: true
+        Layout.leftMargin: 20
+        Layout.rightMargin: 20
+        spacing: Theme.s1
+        Text {
+            text: "Reason"
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fontSm
+            color: Theme.textMuted
+        }
+        AppTextField {
+            id: reasonField
+            objectName: "confirmReasonField"
+            Layout.fillWidth: true
+            placeholderText: "Why, for the log"
+        }
     }
     RowLayout {
         id: errorRow

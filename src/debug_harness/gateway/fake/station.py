@@ -84,6 +84,7 @@ class _Run:
         self.cleanup: List[CleanupStep] = []
         self.aborted = False
         self.bench: Optional[SessionFacts] = None   # a one-shot run: what it powered and connected, for cleanup
+        self.dut_lost = False                       # dut.disconnect was asked for while it ran
 
 
 class FakeHarnessGateway:
@@ -136,6 +137,16 @@ class FakeHarnessGateway:
         self._configs.pop(position, None)
         self._sessions.pop(position, None)
         self._firmware.pop(position, None)
+
+    def disconnect_dut(self, position: int) -> Call[None]:
+        """dut.disconnect: closes the DUT connection. Nothing is powered down; a step running now fails."""
+        if position not in self._facts:
+            return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, f"no position {position}"))
+        for run in self._runs.values():
+            if run.position == position:
+                run.dut_lost = True
+        self._set(position, dut_connected=False)
+        return Call.succeeded(None)
 
     def connect_dut(self, position: int) -> None:
         """A DUT already connected before the session (by SiBench, say): the session reuses it."""
@@ -444,6 +455,8 @@ class FakeHarnessGateway:
             if not self._alive(run):
                 return
             failure = self._failures.get(step.instance)
+            if run.dut_lost:
+                failure = Failure("measure", "ConnectionError", "The DUT was disconnected", "run.log:1")
             status = CANCELLED if run.aborted else (FAILED if failure else PASSED)
             if status == FAILED and failure is not None:
                 self._log(run, f"{failure.exception_type}: {failure.message}", "stderr")

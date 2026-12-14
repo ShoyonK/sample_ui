@@ -61,5 +61,10 @@ class DiagnosticsPort(EventSource, Protocol):
     def modules(self, activity_id: str) -> Call[Tuple[ImportedModule, ...]]: ...
 
 
-class HarnessGateway(SystemPort, WorkspacePort, SessionPort, TestsPort, DiagnosticsPort, Protocol):
+class DutPort(Protocol):
+    """The Station API's dut group, as far as the harness uses it: the explicit disconnect (H-EXT-2)."""
+    def disconnect_dut(self, position: int) -> Call[None]: ...
+
+
+class HarnessGateway(SystemPort, WorkspacePort, SessionPort, TestsPort, DiagnosticsPort, DutPort, Protocol):
     """All areas: only app/ and gateway/ name it."""

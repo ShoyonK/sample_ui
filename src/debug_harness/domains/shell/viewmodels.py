@@ -1,8 +1,8 @@
 """ShellViewModel: the window around the pages (H-UI-2..5). Exposed to QML as `app`; the page ViewModels are its
 constant children (app.setup, app.tests, app.sequences, app.run, app.console).
 
-It holds the navigation, the theme and text size, the state pill, the top bar's session buttons with the reason
-each is disabled, and the status bar.
+It holds the navigation, the theme and text size, the state pill, the top bar's buttons (the session, Recover,
+Disconnect DUT, Open in SiBench) with the reason each is disabled, the confirmations, and the status bar.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from bench_kit.qt.viewmodel import BaseViewModel, copy_to_clipboard, qprop
 from bench_kit.zoom import DEFAULT_FONT_SCALE, MAX_FONT_SCALE, MIN_FONT_SCALE, step_font_scale, zoom_percent
 from debug_harness.core import states
 from debug_harness.domains.setup.service import ConfigService
+from debug_harness.domains.shell.bench import BenchService
 from debug_harness.domains.shell.session import SessionService
 from debug_harness.domains.shell.situation import situation
 from debug_harness.state.preferences import PreferencesState
@@ -45,6 +46,12 @@ CONFIRMS = {
              "with the DUT as the "
              "session left it. Close it first (a running test is cancelled), or keep the window open.",
              "Close session and quit"),
+    # H-EXT-2: an explicit disconnect, never instead of cleanup
+    "disconnect": ("Disconnect the DUT on {station}, position {position}?",
+                   "This closes the connection to the {dut} DUT. A test running now may fail. Nothing is powered "
+                   "down, and it isn't a substitute for closing the session, which cleans up. Your user name, the "
+                   "time and the reason are written to the log.",
+                   "Disconnect"),
 }
 
 
@@ -53,13 +60,15 @@ class ShellViewModel(BaseViewModel):
     quitReady = pyqtSignal()        # the session is closed: the window may close now
 
     def __init__(self, state: StationState, prefs: PreferencesState, status: StatusLine, config: ConfigService,
-                 sessions: SessionService, children: Dict[str, QObject], parent: Optional[QObject] = None) -> None:
+                 sessions: SessionService, bench: BenchService, children: Dict[str, QObject],
+                 parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._state = state
         self._prefs = prefs
         self._status = status
         self._config = config
         self._sessions = sessions
+        self._actions = bench
         self._children = children
         for child in children.values():
             child.setParent(self)
@@ -77,9 +86,12 @@ class ShellViewModel(BaseViewModel):
         self._can_open = self._can_close = self._can_recover = False
         self._open_why = self._close_why = self._recover_why = ""
         self._show_recover = False
+        self._show_disconnect = self._can_disconnect = self._can_open_sibench = False
+        self._disconnect_why = self._open_sibench_why = ""
         self._confirm_kind = ""         # the open confirmation: "recover", "quit" or ""
         self._confirm_title = self._confirm_text = self._confirm_button = self._confirm_error = ""
         self._confirm_busy = False
+        self._confirm_reason = ""       # Disconnect DUT asks why
         for source in (state.changed, prefs.changed, status.changed, config.changed):
             source.connect(lambda *_: self._refresh())
         self._refresh()
@@ -109,6 +121,16 @@ class ShellViewModel(BaseViewModel):
     confirmButton = qprop(str, "_confirm_button", changed)
     confirmBusy = qprop(bool, "_confirm_busy", changed)
     confirmError = qprop(str, "_confirm_error", changed)
+    confirmReason = qprop(str, "_confirm_reason", changed)
+    showDisconnect = qprop(bool, "_show_disconnect", changed)
+    canDisconnect = qprop(bool, "_can_disconnect", changed)
+    disconnectWhy = qprop(str, "_disconnect_why", changed)
+    canOpenSibench = qprop(bool, "_can_open_sibench", changed)
+    openSibenchWhy = qprop(str, "_open_sibench_why", changed)
+
+    @pyqtProperty(bool, notify=changed)
+    def confirmNeedsReason(self) -> bool:  # noqa: N802
+        return self._confirm_kind == "disconnect"
 
     @pyqtProperty("QVariantList", constant=True)
     def pages(self) -> List[Dict[str, str]]:
@@ -120,6 +142,7 @@ class ShellViewModel(BaseViewModel):
         info = self._state.info
         facts = self._state.facts
         opened, closed, recover = states.can_open_session(s), states.can_close_session(s), states.can_recover(s)
+        disconnect, sibench = self._actions.can_disconnect, self._actions.can_open_sibench
         scale = self._prefs.value.font_scale
         pct = zoom_percent(scale)
         self._update(
@@ -131,6 +154,8 @@ class ShellViewModel(BaseViewModel):
             can_open=opened.ok, open_why=opened.why_not, can_close=closed.ok, close_why=closed.why_not,
             show_recover=bool(facts and facts.fault) or self._state.recovering,
             can_recover=recover.ok, recover_why=recover.why_not,
+            show_disconnect=bool(facts and facts.dut_connected), can_disconnect=disconnect.ok,
+            disconnect_why=disconnect.why_not, can_open_sibench=sibench.ok, open_sibench_why=sibench.why_not,
             dark_mode=self._prefs.value.dark_mode, font_scale=scale, zoom_text=f"{pct}%",
             can_zoom_in=pct < zoom_percent(MAX_FONT_SCALE), can_zoom_out=pct > zoom_percent(MIN_FONT_SCALE),
         )
@@ -153,6 +178,19 @@ class ShellViewModel(BaseViewModel):
         """Asks first (H-RUN-11); confirm() recovers."""
         self._ask("recover")
 
+    @pyqtSlot()
+    def disconnectDut(self) -> None:  # noqa: N802
+        """Asks first, with a reason (H-EXT-2); confirm() disconnects."""
+        self._ask("disconnect")
+
+    @pyqtSlot(str)
+    def setConfirmReason(self, text: str) -> None:  # noqa: N802
+        self._update(confirm_reason=text, confirm_error="")
+
+    @pyqtSlot()
+    def openSibench(self) -> None:  # noqa: N802
+        self._actions.open_sibench()
+
     @pyqtSlot(result="bool")
     def requestQuit(self) -> bool:  # noqa: N802
         """The window is closing: True lets it close now; False keeps it open and asks first (H-RUN-13)."""
@@ -168,6 +206,12 @@ class ShellViewModel(BaseViewModel):
         if kind == "recover":
             self._update(confirm_kind="")
             self._sessions.recover()
+        elif kind == "disconnect":
+            why = self._actions.disconnect(self._confirm_reason)
+            if why:
+                self._update(confirm_error=why)
+            else:
+                self._update(confirm_kind="", confirm_reason="")
         elif kind == "quit" and not self._confirm_busy:
             self._update(confirm_busy=True, confirm_error="")
             self._sessions.wind_down(self._wound_down, lambda why: self._update(confirm_busy=False,
@@ -198,7 +242,7 @@ class ShellViewModel(BaseViewModel):
         names = {"position": self._state.position, "station": info.name if info else "the station",
                  "dut": (session.dut_kind if session else str(self._config.draft.get("dut_kind", ""))).upper()}
         self._update(confirm_kind=kind, confirm_title=title.format(**names), confirm_text=text.format(**names),
-                     confirm_button=button, confirm_busy=False, confirm_error="")
+                     confirm_button=button, confirm_busy=False, confirm_error="", confirm_reason="")
 
     def _wound_down(self) -> None:
         self._update(confirm_kind="", confirm_busy=False)
