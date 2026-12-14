@@ -6,12 +6,14 @@ import pytest
 
 from bench_kit.scheduler import ManualScheduler
 from debug_harness.core.config_form import default_draft, parse
+from debug_harness.core.sequence_doc import condition_table
 from debug_harness.gateway.fake import FakeHarnessGateway
 from debug_harness.gateway.fake.station import SETUP_MS
 from debug_harness.core.instance_check import instance_issues
 from debug_harness.models.station import ActivityFinished, ActivityProgress, LogLine
 from station_protocol.errors import ErrorCode
 from dh_support import PMON, RUN_MS, SESSION_OPEN_MS, SWEEP
+from test_sequence import ArrayOfTestSequence, Conditions, EnvPreset, TestGroup, TestInstance, TestSequence
 
 OPT = "T.RxLpwAgcOptimizeTest.01.LPW.0001.0000.0000.0000"
 
@@ -36,8 +38,20 @@ class Station:
     def finished(self):
         return [e for e in self.events if isinstance(e, ActivityFinished)]
 
+    def sequence(self, names, position=1, config=None, groups=None):
+        """A sequence as a GUI sends it: `groups` are (name, selected, [instances]); else one group of `names`."""
+        groups = groups if groups is not None else ([("G", True, names)] if names else [])
+        return ArrayOfTestSequence((TestSequence("t", position, True, tuple(
+            TestGroup(group, tuple(TestInstance(group, n, "GpTest", True, "") for n in instances), selected=selected)
+            for group, selected, instances in groups),
+            Conditions(EnvPreset("c", condition_table(config or self.config(position))), "release")),))
+
+    def resolve(self, names, position=1, config=None, hashes=(), **kw):
+        return self.fake.resolve(self.sequence(names, position, config, kw.pop("groups", None)), hashes, position,
+                                 config, **kw)
+
     def run(self, names, position=1, config=None):
-        plan = self.fake.resolve(names, position, config).result
+        plan = self.resolve(names, position, config).result
         start = self.fake.run if config is None else self.fake.run_once
         start(plan.plan_id).result
         self.s.advance(RUN_MS)
@@ -88,7 +102,7 @@ def test_requires_rules_refuse_with_wrong_state_and_name_what_is_missing(st):
     st.open()
     refused = error_of(st.fake.open_session(st.config()))
     assert refused.code == ErrorCode.WRONG_STATE and refused.data == {"missing": ["no_session"]}
-    plan = st.fake.resolve([PMON], 1, st.config()).result
+    plan = st.resolve([PMON], 1, st.config()).result
     assert error_of(st.fake.run_once(plan.plan_id)).data == {"missing": ["no_session"]}
 
 
@@ -101,14 +115,14 @@ def test_nothing_starts_on_a_faulted_position_until_it_recovers(st):
 
 
 def test_a_session_plan_needs_an_open_session(st):
-    assert error_of(st.fake.resolve([PMON], 1, None)).data == {"missing": ["session"]}
+    assert error_of(st.resolve([PMON], 1, None)).data == {"missing": ["session"]}
 
 
 def test_unknown_instances_and_an_empty_list_make_an_unrunnable_plan(st):
-    plan = st.fake.resolve(["T.Nope"], 1, st.config()).result
+    plan = st.resolve(["T.Nope"], 1, st.config()).result
     assert not plan.runnable and [i.code for i in plan.issues] == ["unknown_instance"]
     assert error_of(st.fake.run_once(plan.plan_id)).code == ErrorCode.INVALID_PARAMS
-    assert [i.code for i in st.fake.resolve([], 1, st.config()).result.issues] == ["empty"]
+    assert [i.code for i in st.resolve([], 1, st.config()).result.issues] == ["empty"]
 
 
 def test_an_unknown_plan_is_not_found(st):
@@ -117,7 +131,7 @@ def test_an_unknown_plan_is_not_found(st):
 
 def test_a_plan_runs_once_and_asking_again_returns_that_run(st):
     st.open()
-    plan = st.fake.resolve([PMON], 1, None).result
+    plan = st.resolve([PMON], 1, None).result
     first = st.fake.run(plan.plan_id).result
     assert st.fake.run(plan.plan_id).result == first
 
@@ -142,7 +156,7 @@ def test_the_first_failure_stops_the_run_and_cancels_the_rest(st):
 
 def test_abort_cancels_the_run(st):
     st.open()
-    plan = st.fake.resolve([PMON, OPT], 1, None).result
+    plan = st.resolve([PMON, OPT], 1, None).result
     activity = st.fake.run(plan.plan_id).result
     st.s.advance(100)
     st.fake.abort(activity)
@@ -164,7 +178,7 @@ def test_a_one_shot_run_sets_up_runs_and_cleans_up_without_a_session(st):
 
 def test_a_real_chamber_soaks_and_returns_to_room_after_a_one_shot_run(st):
     config = st.config(**{"chamber.simulated": False, "chamber.temperature_c": "-20", "chamber.soak_min": "10"})
-    plan = st.fake.resolve([PMON], 1, config).result
+    plan = st.resolve([PMON], 1, config).result
     assert plan.condition.soak_s == 600 and not plan.condition.simulated
     done = st.run([PMON], config=config)
     assert "chamber_to_room" in [c.step for c in done.result.cleanup]
@@ -173,7 +187,7 @@ def test_a_real_chamber_soaks_and_returns_to_room_after_a_one_shot_run(st):
 
 
 def test_a_simulated_chamber_has_no_soak(st):
-    plan = st.fake.resolve([PMON], 1, st.config(**{"chamber.soak_min": "10"})).result
+    plan = st.resolve([PMON], 1, st.config(**{"chamber.soak_min": "10"})).result
     assert plan.condition.simulated and plan.condition.soak_s == 0
 
 
@@ -214,7 +228,7 @@ def test_positions_are_independent(st):
 def test_a_fault_ends_the_running_activity_interrupted_and_nothing_runs_on(st):
     """H-RUN-9: the activity ends with the fault; its timers don't carry on and can't reopen the session."""
     st.open()
-    plan = st.fake.resolve([PMON, OPT], 1, None).result
+    plan = st.resolve([PMON, OPT], 1, None).result
     st.fake.run(plan.plan_id).result
     st.s.advance(100)
     st.fake.set_fault(1, "runner_crashed")
@@ -244,7 +258,7 @@ def test_only_runs_can_be_cancelled(st):
 def test_a_cancelled_one_shot_run_skips_the_chamber_and_does_not_soak(st):
     """HARNESS_API.md §8: back to room temperature after normal completion only."""
     config = st.config(**{"chamber.simulated": False, "chamber.soak_min": "10"})
-    plan = st.fake.resolve([PMON], 1, config).result
+    plan = st.resolve([PMON], 1, config).result
     activity = st.fake.run_once(plan.plan_id).result
     st.fake.abort(activity)
     st.s.advance(RUN_MS)
@@ -264,27 +278,28 @@ def test_a_one_shot_run_powers_down_only_what_it_powered(st):
 
 def test_a_session_plan_belongs_to_its_session(st):
     st.open()
-    plan = st.fake.resolve([PMON], 1, None).result
+    plan = st.resolve([PMON], 1, None).result
     st.fake.close_session(1).result
     st.s.advance(RUN_MS)
     st.open()
-    assert error_of(st.fake.run(plan.plan_id)).code == ErrorCode.INVALID_PARAMS
+    error = error_of(st.fake.run(plan.plan_id))
+    assert error.code == ErrorCode.WRONG_STATE and error.data == {"session_id": plan.session_id}
 
 
 def test_a_plan_of_the_other_kind_is_invalid_not_missing(st):
-    plan = st.fake.resolve([PMON], 1, st.config()).result
+    plan = st.resolve([PMON], 1, st.config()).result
     assert error_of(st.fake.run(plan.plan_id)).code == ErrorCode.INVALID_PARAMS
 
 
 def test_a_one_shot_config_for_another_position_is_refused(st):
-    assert error_of(st.fake.resolve([PMON], 2, st.config(position=1))).code == ErrorCode.INVALID_PARAMS
+    assert error_of(st.resolve([PMON], 2, st.config(position=1))).code == ErrorCode.INVALID_PARAMS
 
 
 def test_resolve_checks_the_instance_files(st):
     st.open()
     file = st.fake.read_instance(PMON).result
     st.fake.edit_on_disk(PMON, file.text.replace('value="20"', 'value="x"'))
-    plan = st.fake.resolve([PMON], 1, None).result
+    plan = st.resolve([PMON], 1, None).result
     assert not plan.runnable and plan.issues[0].code == "bad_instance"
 
 
@@ -309,7 +324,7 @@ def test_instance_values_are_checked_by_the_library_at_their_start_line(prop, me
 
 def test_a_fault_in_a_later_step_interrupts_that_step(st):
     st.open()
-    plan = st.fake.resolve([PMON, OPT], 1, None).result
+    plan = st.resolve([PMON, OPT], 1, None).result
     st.fake.run(plan.plan_id).result
     while not any(isinstance(e, ActivityProgress) and e.kind == "step_finished" for e in st.events):
         st.s.advance(10)             # the second step starts as the first finishes
@@ -318,7 +333,7 @@ def test_a_fault_in_a_later_step_interrupts_that_step(st):
 
 
 def test_a_one_shot_run_connects_the_dut_while_it_runs_and_its_cleanup_disconnects_it(st):
-    plan = st.fake.resolve([PMON], 1, st.config()).result
+    plan = st.resolve([PMON], 1, st.config()).result
     st.fake.run_once(plan.plan_id).result
     st.s.advance(SESSION_OPEN_MS)
     assert st.fake.facts(1).dut_connected
@@ -327,8 +342,43 @@ def test_a_one_shot_run_connects_the_dut_while_it_runs_and_its_cleanup_disconnec
 
 
 def test_a_run_stopped_before_its_first_step_has_imported_nothing(st):
-    plan = st.fake.resolve([PMON], 1, st.config()).result
+    plan = st.resolve([PMON], 1, st.config()).result
     activity = st.fake.run_once(plan.plan_id).result
     st.fake.abort(activity)
     st.s.advance(RUN_MS)
     assert st.fake.modules(activity).result == ()
+
+
+def test_the_station_decides_what_runs_from_the_sequence(st):
+    st.open()
+    plan = st.resolve([], groups=[("On", True, [PMON, SWEEP]), ("Off", False, [OPT])]).result
+    assert [s.instance for s in plan.steps] == [PMON, SWEEP]          # a group that isn't selected doesn't run
+
+
+def test_an_instance_file_changed_since_the_gui_read_it_is_refused(st):
+    from debug_harness.models.tests import InstanceHash
+    st.open()
+    file = st.fake.read_instance(PMON).result
+    st.fake.edit_on_disk(PMON, file.text + "\n")
+    plan = st.resolve([PMON], hashes=[InstanceHash(PMON, file.sha256)]).result
+    assert not plan.runnable and [i.code for i in plan.issues] == ["hash_mismatch"]
+    assert st.resolve([PMON], hashes=[InstanceHash(PMON, st.fake.read_instance(PMON).result.sha256)]).result.runnable
+
+
+def test_each_session_has_its_own_id_and_its_plans_carry_it(st):
+    st.fake.open_session(st.config())
+    opening = st.fake.status().result[0].session
+    assert opening.state == "opening" and opening.session_id
+    st.s.advance(SESSION_OPEN_MS)
+    first = st.fake.status().result[0].session.session_id
+    assert first == opening.session_id
+    assert st.resolve([PMON]).result.session_id == first
+    st.fake.close_session(1).result
+    st.s.advance(RUN_MS)
+    st.open()
+    assert st.fake.status().result[0].session.session_id not in ("", first)
+
+
+def test_the_order_is_the_wire_name(st):
+    plan = st.resolve([PMON], 1, st.config(), order="minimize_states_ascending").result
+    assert plan.runnable and plan.order == "minimize_states_ascending"

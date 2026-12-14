@@ -452,3 +452,13 @@ def test_a_plan_isnt_shown_over_an_activity_started_while_its_edits_were_saved(d
     assert dh.container.runs.proposal is None
     assert dh.shell.statusMessage == "The plan wasn't shown: another activity started while it was made"
 
+
+
+def test_a_session_reopened_while_the_harness_wasnt_looking_isnt_taken_for_its_own(dh):
+    from dataclasses import replace
+    dh.open_session()
+    assert dh.container.state.session_config is not None
+    facts = dh.container.state.facts
+    # what the harness sees after a reconnect: a session is open, but the station gave it another id
+    dh.container.state.set_facts((replace(facts, session=replace(facts.session, session_id="session-99")),))
+    assert dh.container.state.session_config is None

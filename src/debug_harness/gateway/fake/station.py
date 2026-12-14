@@ -17,17 +17,18 @@ from bench_kit.call import Call
 from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
 from debug_harness.core.instance_check import instance_issues
+from debug_harness.gateway.fake.plans import expand_sequence
 from debug_harness.gateway.fake.workspace import ROOT, demo_instances, sha256
 from debug_harness.models.config import DutLayout, HarnessConfig, RailLayout
 from debug_harness.models.diagnostics import DutInfo, Firmware, ImportedModule, Instrument, SessionInfo
 from debug_harness.models.station import (ABORTING, EXECUTING, IDLE, OPEN, ActivityFinished, ActivityProgress,
                                           LogLine, PositionFacts, SessionFacts, StationInfo, StatusChanged)
-from debug_harness.models.tests import (CANCELLED, FAILED, INTERRUPTED, PASSED, RUN_CANCELLED, RUN_INTERRUPTED,
+from debug_harness.models.tests import (AS_LISTED, CANCELLED, FAILED, INTERRUPTED, PASSED, RUN_CANCELLED, RUN_INTERRUPTED,
                                         SUCCEEDED, UNCHANGED_FILE,
-                                        COMPLETED_WITH_FAILURES, CleanupStep, Condition, Failure, InstanceFile, Issue,
-                                        Overrides, Plan, RailValue,
-                                        RunResult, Step, StepResult, Workspace)
+                                        COMPLETED_WITH_FAILURES, CleanupStep, Condition, Failure, InstanceFile,
+                                        InstanceHash, Issue, Plan, RailValue, RunResult, StepResult, Workspace)
 from station_protocol.errors import ApiError, ErrorCode
+from test_sequence import ArrayOfTestSequence
 
 STATION = "LAB-FAKE-01"
 SETUP_MS = 150           # each set-up and cleanup step
@@ -103,8 +104,8 @@ class FakeHarnessGateway:
         self._texts = texts
         self._plans: Dict[str, Plan] = {}
         self._plan_configs: Dict[str, HarnessConfig] = {}
-        self._sessions: Dict[int, int] = {}            # position -> its open session's number
-        self._plan_sessions: Dict[str, int] = {}       # session plan id -> the session it was resolved in
+        self._sessions: Dict[int, str] = {}            # position -> its session's id, from session.open
+        self._plan_sessions: Dict[str, str] = {}       # session plan id -> the session it was resolved in
         self._session_numbers = itertools.count(1)
         self._started: Dict[str, str] = {}             # plan id -> the activity that ran it
         self._runs: Dict[str, _Run] = {}
@@ -244,7 +245,8 @@ class FakeHarnessGateway:
             return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, issues[0].message, {"issues": len(issues)}))
         run = self._start("session_open", position, None)
         self._configs[position] = config
-        self._set(position, session=SessionFacts("opening"))
+        self._sessions[position] = f"session-{next(self._session_numbers)}"
+        self._set(position, session=SessionFacts("opening", self._sessions[position]))
         self._steps_then(run, list(SETUP_STEPS), "setup", lambda: self._opened(run, config))
         return Call.succeeded(run.activity_id)
 
@@ -253,8 +255,8 @@ class FakeHarnessGateway:
         connected_now = not facts.dut_connected
         self._firmware[run.position] = self._load_firmware(config.dut_kind)   # loaded before the session shows open
         self._set(run.position, dut_connected=True, session=SessionFacts(
-            OPEN, powered_by_session=connected_now and config.power_up_dut, connected_by_session=connected_now))
-        self._sessions[run.position] = next(self._session_numbers)
+            OPEN, self._sessions[run.position], powered_by_session=connected_now and config.power_up_dut,
+            connected_by_session=connected_now))
         self._finish(run, True, None)
 
     def close_session(self, position: int) -> Call[str]:
@@ -338,8 +340,11 @@ class FakeHarnessGateway:
 
     # ---- plans and runs ----------------------------------------------------------------------------------
 
-    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig],
-                overrides: Sequence[Overrides] = ()) -> Call[Plan]:
+    def resolve(self, sequence: ArrayOfTestSequence, instance_hashes: Sequence[InstanceHash], position: int,
+                config: Optional[HarnessConfig], order: str = AS_LISTED,
+                stop_on_failure: bool = True) -> Call[Plan]:
+        """tests.resolve (HARNESS_API.md section 5): checks the sequence with the library, compares the files the
+        GUI read, expands the sequence with the library into the steps, and checks what only the station knows."""
         if config is None:
             session_config = self._configs.get(position)
             facts = self._facts[position]
@@ -351,26 +356,27 @@ class FakeHarnessGateway:
             if config.position != position:
                 return Call.failed(ApiError(ErrorCode.INVALID_PARAMS,
                                             f"the config is for position {config.position}, not {position}"))
-        issues = [Issue(f"sequence.instances[{i}]", "unknown_instance", f"No instance {name} in the workspace")
-                  for i, name in enumerate(instances) if name not in self._summaries]
-        if not instances:
-            issues.append(Issue("sequence", "empty", "Nothing to run"))
-        for name in instances:     # the service reads each file at resolve, with the library's check
-            if name in self._texts:
-                issues += [i for i in instance_issues(name, self._texts[name]) if i.severity == "error"]
+        other = next((s.dut_position for s in sequence.sequences if s.dut_position != position), None)
+        if other is not None:
+            return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, f"the sequence names position {other}, and "
+                                        f"this plan is for position {position}", {"param": "sequence"}))
+        expanded = expand_sequence(sequence, instance_hashes, order, self._summaries, self._texts)
+        issues = list(expanded.issues)
         if kind == "one_shot":
             issues += self._check(config)
-        steps = tuple(Step(f"s{i + 1}", i + 1, name, self._summaries[name].test_class if name in self._summaries
-                           else "", overrides=tuple(overrides[i]) if i < len(overrides) else ())
-                      for i, name in enumerate(instances))
         chamber = config.chamber
         rails = tuple(RailValue(r.name, r.voltage_v, r.current_limit_a) for r in config.rails if r.enabled)
-        plan = Plan(f"plan-{next(self._ids)}", kind, position,
-                    Condition(chamber.temperature_c, 0.0 if chamber.simulated else chamber.soak_min * 60,
-                              chamber.simulated, rails),
-                    steps, stop_on_failure=True, rails_applied=False, simulated_dut=False, issues=tuple(issues),
+        first = expanded.condition
+        condition = (Condition(first.temperature_c, 0.0 if chamber.simulated else first.soak_s, chamber.simulated,
+                               tuple(RailValue(c.name, c.voltage_v, c.current_limit_a or 0.0) for c in first.channels))
+                     if first is not None else
+                     Condition(chamber.temperature_c, 0.0 if chamber.simulated else chamber.soak_min * 60,
+                               chamber.simulated, rails))
+        plan = Plan(f"plan-{next(self._ids)}", kind, position, condition, expanded.steps,
+                    stop_on_failure=stop_on_failure, rails_applied=False, simulated_dut=False, issues=tuple(issues),
                     dut_config=config.dut_config or self._default_dut_config(config.dut_kind),
-                    station_config=config.station_config or f"Station default ({STATION}_StationConfiguration.json)")
+                    station_config=config.station_config or f"Station default ({STATION}_StationConfiguration.json)",
+                    order=order, session_id=self._sessions[position] if kind == "session" else "")
         self._plans[plan.plan_id] = plan
         self._plan_configs[plan.plan_id] = config
         if kind == "session":
@@ -390,8 +396,8 @@ class FakeHarnessGateway:
         if plan.kind != kind:
             return Call.failed(ApiError(ErrorCode.INVALID_PARAMS, f"{plan_id} is a {plan.kind} plan"))
         if kind == "session" and self._plan_sessions.get(plan_id) != self._sessions.get(plan.position):
-            return Call.failed(ApiError(ErrorCode.INVALID_PARAMS,
-                                        f"{plan_id} was resolved in another session: resolve it again"))
+            return Call.failed(ApiError(ErrorCode.WRONG_STATE, f"{plan_id} was resolved in {plan.session_id}, "
+                                        "which has ended: resolve it again", {"session_id": plan.session_id}))
         if plan_id in self._started:            # a plan runs at most once; asking again returns that run
             return Call.succeeded(self._started[plan_id])
         if not plan.runnable:

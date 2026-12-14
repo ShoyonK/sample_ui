@@ -1,9 +1,9 @@
 # Harness API — design spec
 
-**Status:** draft for review, 2026-12-12. Nothing here is agreed until the station owner, the Debug Harness's
-customer, the characterization harness's owners and the framework (`labate`) owner have reviewed it. Once agreed,
-it moves into [STATION_API.md](STATION_API.md) and `station_protocol`, and this file goes away. **A-n** points to an
-open item in section 13.
+**Status:** draft for review, 2026-12-12, updated 2026-12-14. Nothing here is agreed until the station owner, the
+Debug Harness's customer, the characterization harness's owners and the framework (`labate`) owner have reviewed
+it. Once agreed, it moves into [STATION_API.md](STATION_API.md) and `station_protocol`, and this file goes away.
+**A-n** points to an open item in section 13.
 
 ## 0. What this is
 
@@ -85,13 +85,13 @@ Wire shapes in Station API conventions: snake_case, lower-case enums, seconds, H
 | `OrderStrategy` | `minimize_nothing`\|`minimize_states_ascending`\|`minimize_states_descending`\|`minimize_number_transitions` |
 | `Issue` | `path` (`"sequence.TestSequence[0].TestGroup[1].TestInstanceList[2].Include"`, `"config.rails[1].voltage_v"`), `code` (`excluded`, `unknown_instance`, `hash_mismatch`, `bad_condition`, `bad_override`, …), `message`, `severity` (`error`\|`warning`\|`info`) |
 | `Step` | `step_id`, `ordinal`, `pos`, `condition: Condition`, `condition_index`, `group`, `instance`, `test_class`, `sha256`, `overrides: [{name, value}]`, `substituted_by \| null` |
-| `Plan` | `plan_id`, `kind` (`session`\|`one_shot`), `positions: [int]`, `config_files: {station, dut}` (the files the station resolved, `""` in the config being its default; REQUIREMENTS.md H-RUN-5), `order`, `stop_on_failure`, `rails_applied`, `simulated: {dut, chamber}`, `step_count`, `steps: [Step]`, `issues: [Issue]`, `runnable` (no `error` issue), `created`, `expires`, `started_by \| null` (activity id once started) |
+| `Plan` | `plan_id`, `kind` (`session`\|`one_shot`), `session_id \| null` (a session plan's session), `positions: [int]`, `config_files: {station, dut}` (the files the station resolved, `""` in the config being its default; REQUIREMENTS.md H-RUN-5), `order`, `stop_on_failure`, `rails_applied`, `simulated: {dut, chamber}`, `step_count`, `steps: [Step]`, `issues: [Issue]`, `runnable` (no `error` issue), `created`, `expires`, `started_by \| null` (activity id once started) |
 | `RunConfig` | One-shot set-up: everything in `SessionConfig` |
 | `SessionConfig` | `dut_kind`, `dut_config` (`""` = station default), `station_config` (`""` = default; A-6), `real_serial_number`, `power_up_dut`, `use_power_switch`, `rails: [{name, voltage_v, current_limit_a, enabled}]`, `instrument_roles: [str]`, `reset_instruments`, `calibration`, `chamber: {simulated, tolerance_c, timeout_s, return_to_room, room_c}`, `output_dir`, `results_db: {enabled, queue, credential_name}`, `hardware: {rf_port, hfxo_mode, hfxo_frequency_hz, temperature_compensation, dcdc_mode, ctune_code, ctune_from_hwconfig}`, `reload_dirs: [str]`, `simulation` (A-7) |
 | `StepResult` | `step_id`, `status` (`passed`\|`failed`\|`error`\|`skipped`\|`cancelled`\|`interrupted`), `skip_reason \| null`, `started`, `finished`, `failure: {phase, exception_type, message, traceback_ref} \| null` |
 | `CleanupStep` | `step` (`save_results`\|`chamber_to_room`\|`disconnect_dut`\|`power_down`\|`stop_chamber`\|`close_results_db`), `ok`, `message` |
 | `RunResult` (`activity.finished.result`) | `plan_id`, `outcome` (`succeeded`\|`completed_with_failures`\|`failed`\|`cancelled`\|`interrupted`), `steps: [StepResult]`, `results_db: {attempted, ok, message}`, `cleanup: [CleanupStep]` (one-shot runs), `log_path`, `dropped_output_lines` |
-| `SessionFacts` (new key `session` in `PositionFacts`) | `state` (`opening`\|`open`\|`closing`), `client`, `powered_by_session`, `connected_by_session` |
+| `SessionFacts` (new key `session` in `PositionFacts`) | `session_id`, `state` (`opening`\|`open`\|`closing`), `client`, `powered_by_session`, `connected_by_session` |
 
 Paths in `SessionConfig` and `InstanceSummary` are paths on the station machine (A-6). The UI never sends Python
 class or module names.
@@ -101,13 +101,18 @@ class or module names.
 | Method | Does | Requires |
 |---|---|---|
 | `tests.list()` | The workspace: `{workspace: {root, ok, issues}, format_versions: [str], test_classes: [{name, source}], instances: [InstanceSummary], issues: [Issue]}`. Reads instance files through the library; never imports test code. A file it can't read is an issue, and the rest still load. | — |
+| `tests.read_instance(name)` | `{name, text, sha256, issues: [Issue]}`: an instance file's text as it is on disk, its SHA-256, and the library's check of it. Unknown name → `not_found`. | — |
+| `tests.save_instance(name, text, base_sha256)` | Writes `text` (the file's own line endings kept as sent) only if the file on disk still has `base_sha256`, and returns the file as saved, as `tests.read_instance` does. A file that changed since → `wrong_state` with `missing: ["unchanged_file"]` and the file's `sha256` on disk, so the UI offers reload or overwrite (REQUIREMENTS.md H-XML-4). Text the library can't read as an instance file → `invalid_params`; problems it can read past come back in `issues`, and the file is saved. | — |
 | `tests.inputs(instance)` | `{instance, inputs: [Input]}`: what can be overridden and how it's typed. File-based instances: from the file. Python-based: the station imports the inputs class to list them (the one call here that imports test code; A-4). | — |
+
+Instance files live on the station machine, so a UI edits them through these two calls and never on disk itself:
+the station's library checks every save, and a file another program changed meanwhile is never overwritten.
 
 ## 5. Methods: plans
 
 | Method | Does | Requires |
 |---|---|---|
-| `tests.resolve(sequence, instance_hashes, order, stop_on_failure, pos?, config?)` | Builds and keeps a `Plan` without touching hardware. With `config` it's a one-shot plan for the positions the sequence names (or `pos`). Without it, a session plan for the open session on `pos`, pinning that session's config. Returns the `Plan`. | — |
+| `tests.resolve(sequence, instance_hashes, order, stop_on_failure, pos?, config?)` | Builds and keeps a `Plan` without touching hardware. With `config` it's a one-shot plan for the positions the sequence names (or `pos`). Without it, a session plan for the open session on `pos`, pinning that session's config and its `session_id`. Returns the `Plan`. | — |
 | `tests.plan(plan_id)` | The `Plan` again (after a reconnect). Expired or unknown → `not_found`. | — |
 
 What resolve does, in order:
@@ -123,6 +128,13 @@ What resolve does, in order:
    An exclusion is an `info` issue with code `excluded`, not a step.
 6. Apply the simulation policy (substitutions, `simulated`) and the station's rail policy (`rails_applied`; A-5).
 7. Check what only the station knows (positions exist, rails exist, instrument roles exist).
+
+**The station decides what runs.** A UI sends the sequence as the user has it, everything included: groups and
+instances that aren't selected, overrides, conditions and filters. It never sends a list it worked out itself.
+Which instances run, in what order, at which conditions and with which overrides is the station's expansion (step
+5, with the shared library), so a sequence runs the same whichever tool sends it, and the plan the UI shows is
+exactly what runs. `instance_hashes` lists only the files the UI has read (an instance it shows or just saved);
+the others are read here for the first time.
 
 A plan with any `error` issue is returned with `runnable: false` so the UI can show every problem; starting it is
 `invalid_params`. Plans expire (`expires`; A-9). Nothing is pinned twice: once resolved, edits in the UI need a new
@@ -140,8 +152,8 @@ resolve.
 
 **At most once.** Starting a plan that has already started returns the same `activity_id` and starts nothing. This
 makes a retry after a lost connection safe; no idempotency key is needed. A session plan started with `run_once`, a
-one-shot plan started with `run`, or an unrunnable plan → `invalid_params`. A session plan whose session has closed
-→ `wrong_state`.
+one-shot plan started with `run`, or an unrunnable plan → `invalid_params`. A session plan whose session has ended
+(even if another is open on the position now) → `wrong_state` with the plan's `data.session_id`.
 
 ## 7. Run behaviour
 
@@ -179,7 +191,7 @@ one-shot plan started with `run`, or an unrunnable plan → `invalid_params`. A 
 |---|---|---|
 | `session.layout(pos, dut_kind, dut_config)` | `{dut_config, rails: [{name, supply_channel, max_voltage_v}]}`: what the DUT config (`""` = the station default) gives for the position, so the UI offers the rails by name and asks only for values (REQUIREMENTS.md 9.3, Setup). `dut_config` in the reply is the file it read, for display. Reads files only. Unknown `dut_kind` → `invalid_params`; no such config → `not_found`. (A-13) | — |
 | `session.check(pos, config)` | `{issues: [Issue]}`: the checks only the station can make. No hardware touched. | — |
-| `session.open(pos, config)` | Activity: set up, in this order, each step a progress event. | `no_session`, `idle`, `no_fault` |
+| `session.open(pos, config)` | Activity: set up, in this order, each step a progress event. The station gives the session a new `session_id`, never reused, shown in `SessionFacts` from `opening` until it ends. | `no_session`, `idle`, `no_fault` |
 | `session.close(pos)` | Activity: cleanup. `result.cleanup` has each outcome. | `session`, `idle` |
 | `session.info(pos)` | What the service holds: config in use (credential name only), allowlisted DUT values, instrument roles and devices, framework session state, firmware fingerprint. Never queries hardware. | `session` |
 | `session.firmware(pos)` | `{platform, version, sha256, changed_files}`; reads files only. | `session` |
@@ -212,7 +224,9 @@ station's.
 
 ## 9. Facts, requires and locks
 
-- `PositionFacts.session: SessionFacts | null`, announced with `status.changed` like every fact.
+- `PositionFacts.session: SessionFacts | null`, announced with `status.changed` like every fact. Its `session_id`
+  tells a client that comes back after a lost connection whether the session open now is the one it knew: a
+  session that closed and reopened meanwhile has another id.
 - New tags: `session` (the position has an open session) and `no_session`. They go into the requires table, and
   clients enable buttons from it as they do today.
 - New `Fault.cause` values: `runner_crashed`, `cleanup_failed`.
@@ -295,14 +309,8 @@ Station API reasons only (STATION_API section 10). How the earlier designs' erro
     finished, but some steps didn't pass" and `failed` as "the run itself couldn't proceed". A run that
     `stop_on_failure` stopped at a failed step fits neither exactly. The fake reports `completed_with_failures`
     (the steps' statuses say which failed and which were cancelled); confirm, or add an outcome for it.
-12. **A-12 Editing instance files.** The Debug Harness edits an instance's XML and saves it before a run ("Changes
-    are saved automatically before execution"). This spec reads instance files (`tests.list`) but has no method
-    to read one's text or write it back with the library's checks. Either add `tests.read_instance(name)` /
-    `tests.save_instance(name, text, base_sha256) -> {text, issues, sha256}`, or the harness edits files on the
-    station machine directly and sends `instance_hashes` as it does now. The harness's port has both calls
-    (`WorkspacePort`) until this is decided. Either way H-XML-4 holds: `read_instance` returns the file's SHA-256,
-    and a save whose `base_sha256` no longer matches the file is refused with `wrong_state`, `missing:
-    ["unchanged_file"]` and the file's `sha256` on disk, so the user chooses reload or overwrite.
+12. **A-12 Editing instance files.** Settled in this draft: UIs read and save instance files through the station
+    (`tests.read_instance`, `tests.save_instance`, section 4).
 13. **A-13 The DUT layout.** The Debug Harness's Setup page asks the station for the position's rails
     (`session.layout`, section 8) and the station checks the config's rails against it (`bad_rails`). Confirm the
     method, and where `max_voltage_v` comes from (the DUT config's environment map, or a station limit). The

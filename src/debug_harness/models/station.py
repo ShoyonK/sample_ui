@@ -15,6 +15,7 @@ OPENING, OPEN, CLOSING = "opening", "open", "closing"
 @dataclass(frozen=True)
 class SessionFacts:
     state: str                     # opening | open | closing
+    session_id: str = ""           # the station's id for this session, from session.open until it ends
     powered_by_session: bool = False
     connected_by_session: bool = False
 

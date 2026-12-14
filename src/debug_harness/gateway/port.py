@@ -16,7 +16,8 @@ from bench_kit.observable import Event
 from debug_harness.models.config import DutLayout, HarnessConfig
 from debug_harness.models.diagnostics import Firmware, ImportedModule, SessionInfo
 from debug_harness.models.station import PositionFacts, StationInfo
-from debug_harness.models.tests import InstanceFile, Issue, Overrides, Plan, Workspace
+from debug_harness.models.tests import AS_LISTED, InstanceFile, InstanceHash, Issue, Plan, Workspace
+from test_sequence import ArrayOfTestSequence
 
 
 class EventSource(Protocol):
@@ -30,7 +31,7 @@ class SystemPort(EventSource, Protocol):
 
 
 class WorkspacePort(Protocol):
-    """The test workspace: instance files, read and written through the test_sequence library (A-12)."""
+    """The test workspace: instance files, read and written through the station, which checks them with the test_sequence library (section 4)."""
     def list_tests(self) -> Call[Workspace]: ...
     def read_instance(self, name: str) -> Call[InstanceFile]: ...
     # Writes the text if the file on disk still has `base_sha256` (H-XML-4); returns the file as saved, with its
@@ -46,8 +47,11 @@ class SessionPort(EventSource, Protocol):
 
 
 class TestsPort(EventSource, Protocol):
-    def resolve(self, instances: Sequence[str], position: int, config: Optional[HarnessConfig],
-                overrides: Sequence[Overrides] = ()) -> Call[Plan]: ...   # overrides: by place in instances
+    # The station expands the sequence into the plan's steps (which instances run, in what order, with which
+    # overrides); `instance_hashes` are the files the GUI read, refused as hash_mismatch if they changed since.
+    def resolve(self, sequence: ArrayOfTestSequence, instance_hashes: Sequence[InstanceHash], position: int,
+                config: Optional[HarnessConfig], order: str = AS_LISTED,
+                stop_on_failure: bool = True) -> Call[Plan]: ...
     def run(self, plan_id: str) -> Call[str]: ...
     def run_once(self, plan_id: str) -> Call[str]: ...
     def abort(self, activity_id: str) -> Call[None]: ...

@@ -6,8 +6,10 @@ no unsaved sequence to lose. The schema needs at least one instance in a file, s
 a new one gets its file with its first instance, and one emptied keeps its last file until an instance is added
 again. Only the list of one position's instances is edited; the rest of the file is kept.
 
-Running sends the instances that would run, selected and in a selected group, in order, at the configuration's
-condition, through the Tests service, which saves the instance being edited first and makes the plan.
+Running sends the edited TestSequence, with the configuration's condition and without the file's own filters
+(sequence_doc.for_run), through the Tests service, which saves the instance being edited first; the station
+expands it into the plan (which instances run, in what order, with which overrides). Which entries run is shown
+here as the file says it, as a guide: the plan is what runs.
 """
 
 from __future__ import annotations
@@ -20,7 +22,6 @@ from debug_harness.core import sequence_doc
 from debug_harness.core.sequence_doc import Entry
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.tests.service import TestsService
-from debug_harness.models.tests import Overrides
 from debug_harness.state.station import StationState
 from debug_harness.state.status import StatusLine
 from debug_harness.stores.files import NAME_RULE, HarnessFiles, StoreError, valid_name
@@ -304,12 +305,6 @@ class SequencesService:
     def to_run(self) -> List[str]:
         return [e.instance.name for e in self.entries if self.runs(e)]
 
-    @property
-    def overrides_to_run(self) -> List[Overrides]:
-        """Each instance's overrides in the file, as `to_run` lists them: a run sends them (H-RUN-3)."""
-        return [tuple((p.name or "", p.value or "") for p in e.instance.overrides or ())
-                for e in self.entries if self.runs(e)]
-
     def run(self, once: bool) -> None:
         """Run Sequence (in the open session) or Run once."""
         if self.model is None:
@@ -318,14 +313,25 @@ class SequencesService:
         if self.problems or self.file_problems:
             self._status.set(f"{self.name} has problems: fix them first")
             return
-        names, overrides = self.to_run, self.overrides_to_run
-        planned = (self.name, tuple(names), tuple(overrides))
-        self._tests.run_instances(names, self.name, once, lambda: self._sequence_changed(planned), overrides)
+        sequence = self._for_run(once)
+        if sequence is None:
+            self._status.set("Fix the configuration on Setup first")
+            return
+        name = self.name
+        self._tests.run_sequence(sequence, name, once, lambda: self._sequence_changed(name, once, sequence))
 
-    def _sequence_changed(self, planned: Tuple[str, Tuple[str, ...], Tuple[Overrides, ...]]) -> str:
-        if self.name != planned[0]:
-            return f"This plan is for {planned[0]}, and {self.name or 'no sequence'} is open now: run it again " \
+    def _for_run(self, once: bool) -> Optional[ArrayOfTestSequence]:
+        """What a run of the open sequence sends now, or None without a configuration for its condition."""
+        config = self._tests.condition_config(once)
+        if self.model is None or not self.model.sequences or config is None:
+            return None
+        position = config.position if once else self._state.position
+        return sequence_doc.for_run(self.model, self.index, position, config)
+
+    def _sequence_changed(self, name: str, once: bool, planned: ArrayOfTestSequence) -> str:
+        if self.name != name:
+            return f"This plan is for {name}, and {self.name or 'no sequence'} is open now: run it again " \
                    "from Sequences"
-        if (self.name, tuple(self.to_run), tuple(self.overrides_to_run)) != planned:
-            return f"{planned[0]} changed since this plan was made: run it again from Sequences"
+        if self._for_run(once) != planned:
+            return f"{name} changed since this plan was made: run it again from Sequences"
         return ""

@@ -16,7 +16,7 @@ from debug_harness.domains.sequences.service import SequencesService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.shell.situation import situation
 from debug_harness.domains.tests.service import TestsService
-from debug_harness.models.tests import (CANCELLED, COMPLETED_WITH_FAILURES, ERROR, FAILED, INTERRUPTED, PASSED,
+from debug_harness.models.tests import (AS_LISTED, CANCELLED, COMPLETED_WITH_FAILURES, ERROR, FAILED, INTERRUPTED, PASSED,
                                         RUN_CANCELLED, RUN_FAILED, RUN_INTERRUPTED, SKIPPED, SUCCEEDED, Plan, Step)
 from debug_harness.state.station import StationState
 
@@ -25,7 +25,7 @@ STEP_ROLES = ["stepId", "ordinal", "instance", "testClass", "note", "status", "s
 PHASE_ROLES = ["kind", "message"]
 FACT_ROLES = ["label", "value"]
 ISSUE_ROLES = ["severity", "message", "path"]
-ORDER_TEXT = {"minimize_nothing": "As listed"}
+ORDER_TEXT = {AS_LISTED: "As listed"}
 STATUS_TEXT = {PENDING: "Pending", RUNNING: "Running", PASSED: "Passed", FAILED: "Failed", ERROR: "Error",
                SKIPPED: "Skipped", CANCELLED: "Cancelled", INTERRUPTED: "Interrupted"}
 STATUS_TONE = {PENDING: "mute", RUNNING: "info", PASSED: "ok", FAILED: "danger", ERROR: "danger",

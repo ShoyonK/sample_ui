@@ -54,6 +54,16 @@ class Condition:
     rails: Tuple[RailValue, ...] = ()
 
 
+@dataclass(frozen=True)
+class InstanceHash:
+    """An instance file as the GUI read it: resolve refuses a plan made from a file that changed since
+    (hash_mismatch)."""
+    name: str
+    sha256: str
+
+
+AS_LISTED = "minimize_nothing"     # the plan's order (OrderStrategy): conditions as the table lists them
+
 Overrides = Tuple[Tuple[str, str], ...]     # an instance's overrides in a sequence: (SECTION.name, value), in order
 
 
@@ -80,7 +90,8 @@ class Plan:
     issues: Tuple[Issue, ...] = ()
     dut_config: str = ""         # the config files the station resolved ("" asked = its default), for display
     station_config: str = ""
-    order: str = "minimize_nothing"
+    order: str = AS_LISTED
+    session_id: str = ""         # a session plan's session: it runs in that one only
 
     @property
     def runnable(self) -> bool:
@@ -125,7 +136,7 @@ class RunResult:
 @dataclass(frozen=True)
 class InstanceFile:
     """An instance file's text, its SHA-256 (H-XML-4) and the problems the library found in it (HARNESS_API.md
-    A-12)."""
+    section 4)."""
     name: str
     text: str
     issues: Tuple[Issue, ...] = ()

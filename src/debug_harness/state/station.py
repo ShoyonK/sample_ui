@@ -18,8 +18,8 @@ class StationState:
         self.position = position
         self.recovering = False
         self._facts: Dict[int, PositionFacts] = {}
-        self._session_configs: Dict[int, HarnessConfig] = {}   # the config each session this window opened has
-        self._sessions_ended: Dict[int, int] = {}   # how many open sessions each position has seen end
+        # the config of each session this window opened, by position: (the station's session id, its config)
+        self._session_configs: Dict[int, Tuple[str, HarnessConfig]] = {}
 
     @property
     def facts(self) -> Optional[PositionFacts]:
@@ -32,31 +32,35 @@ class StationState:
         facts = self.facts
         if facts is None or facts.session is None or facts.session.state != OPEN:
             return None
-        return self._session_configs.get(self.position)
+        pinned = self._session_configs.get(self.position)
+        # another session (one that opened while this window wasn't connected, say) isn't the one it opened
+        return pinned[1] if pinned is not None and pinned[0] == facts.session.session_id else None
 
     def set_session_config(self, position: int, config: Optional[HarnessConfig]) -> None:
-        if config is None:
+        """The session open at `position` now is the one this window opened with `config` (None: forget it)."""
+        session = self.session_id(position)
+        if config is None or not session:
             self._session_configs.pop(position, None)
         else:
-            self._session_configs[position] = config
+            self._session_configs[position] = (session, config)
         self.changed.emit()
+
+    def session_id(self, position: int) -> str:
+        """The station's id of the session at this position, "" for none: a plan made in one isn't for another."""
+        facts = self._facts.get(position)
+        return facts.session.session_id if facts is not None and facts.session is not None else ""
 
     def set_connected(self, info: StationInfo) -> None:
         self.connected, self.info = True, info
         self.changed.emit()
 
     def set_facts(self, positions: Tuple[PositionFacts, ...]) -> None:
-        for p in positions:
-            if _is_open(self._facts.get(p.position)) and not _is_open(p):
-                self._sessions_ended[p.position] = self._sessions_ended.get(p.position, 0) + 1
-                # however it ended (closed here or elsewhere, or a fault), its config isn't the next one's
-                self._session_configs.pop(p.position, None)
         self._facts = {p.position: p for p in positions}
+        for position, (session, _) in list(self._session_configs.items()):
+            if self.session_id(position) != session:
+                # however it ended (closed here or elsewhere, or a fault), its config isn't the next one's
+                self._session_configs.pop(position, None)
         self.changed.emit()
-
-    def sessions_ended(self, position: int) -> int:
-        """Changes when an open session at this position ends: a plan made in one isn't for the next."""
-        return self._sessions_ended.get(position, 0)
 
     def set_position(self, position: int) -> None:
         if position != self.position:
@@ -68,6 +72,3 @@ class StationState:
             self.recovering = recovering
             self.changed.emit()
 
-
-def _is_open(facts: Optional[PositionFacts]) -> bool:
-    return facts is not None and facts.session is not None and facts.session.state == OPEN

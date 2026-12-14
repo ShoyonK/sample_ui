@@ -102,6 +102,27 @@ def condition_table(config: HarnessConfig) -> str:
     return ",".join(header) + "\n" + ",".join(row)
 
 
+def for_run(model: ArrayOfTestSequence, index: int, position: int, config: HarnessConfig) -> ArrayOfTestSequence:
+    """What a run of that TestSequence sends (H-RUN-3): it alone, for the position run on, with the configuration's
+    one condition as its only env-preset row and no Include / Exclude (Q-24). Everything that decides what runs
+    (which groups and instances are selected, their order, their overrides) is the file's: the station expands it
+    into the plan's steps."""
+    sequence = model.sequences[index]
+    groups = tuple(replace(g, instances=tuple(_unfiltered(i) for i in g.instances)) for g in sequence.groups)
+    run = replace(sequence, dut_position=position, dut_enabled=True, groups=groups, conditions=replace(
+        sequence.conditions, env_preset=EnvPreset(CONDITION_PRESET, condition_table(config))))
+    return replace(model, sequences=(run,))
+
+
+def single(summary: InstanceSummary, position: int, release_dir: str, config: HarnessConfig) -> ArrayOfTestSequence:
+    """What running one instance sends (H-RUN-3): a sequence with that instance alone, built the same way."""
+    return with_entries(new_sequence(summary.name, position, release_dir, config), 0, [new_entry(summary, None)])
+
+
+def _unfiltered(instance: TestInstance) -> TestInstance:
+    return replace(instance, include=None, exclude=None, use_exclude_list=None, deprecated_lists=())
+
+
 def file_conditions(model: ArrayOfTestSequence, index: int) -> Tuple[str, str]:
     """The file's own condition table and its preset's name, shown read-only (Q-24)."""
     if not model.sequences:

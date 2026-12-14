@@ -55,7 +55,7 @@ class DiagnosticsService:
         self._snapshot_asked = 0                   # answers to an older request are dropped
         self._firmware_asked = 0
         self._modules_for = ""                     # the run whose modules were asked for
-        self._session = self._open_session()       # the open session last seen: (position, sessions ended)
+        self._session = self._open_session()       # the open session last seen: (position, its id)
         state.changed.connect(self._on_state)
         runs.changed.connect(self._on_runs)
 
@@ -186,10 +186,10 @@ class DiagnosticsService:
         facts = self._state.facts
         return facts is not None and facts.session is not None and facts.session.state == OPEN
 
-    def _open_session(self) -> Optional[Tuple[int, int]]:
+    def _open_session(self) -> Optional[Tuple[int, str]]:
         if not self._session_open():
             return None
-        return self._state.position, self._state.sessions_ended(self._state.position)
+        return self._state.position, self._state.session_id(self._state.position)
 
     def _on_state(self) -> None:
         session = self._open_session()

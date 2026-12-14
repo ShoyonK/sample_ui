@@ -21,21 +21,23 @@ from __future__ import annotations
 
 import hashlib
 
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
+from debug_harness.core import sequence_doc
 from debug_harness.core.instance_check import instance_issues
 from debug_harness.domains.run.service import Activity, Proposal, RunService
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.gateway.port import TestsPort, WorkspacePort
 from debug_harness.models.config import HarnessConfig
-from debug_harness.models.tests import (UNCHANGED_FILE, InstanceFile, InstanceSummary, Issue, Overrides, Plan,
+from debug_harness.models.tests import (UNCHANGED_FILE, InstanceFile, InstanceHash, InstanceSummary, Issue, Plan,
                                         Workspace)
 from debug_harness.state.station import StationState
 from debug_harness.state.status import StatusLine
 from station_client.timers import Handle
 from station_protocol.errors import ApiError
+from test_sequence import ArrayOfTestSequence
 
 ANSWER_TIMEOUT_MS = 30_000
 CHECK_PAUSE_MS = 300       # check the XML once typing pauses this long
@@ -209,30 +211,37 @@ class TestsService:
 
     # ---- running -------------------------------------------------------------------------------------------
 
+    def condition_config(self, once: bool) -> Optional[HarnessConfig]:
+        """The configuration whose one condition a run sends (H-RUN-3): Setup's for a one-shot run; for a run in
+        the session, the one the session was opened with (Setup's for a session another window opened)."""
+        return self._config.config if once else (self._state.session_config or self._config.config)
+
     def run_test(self) -> None:
-        """Run Test: the current instance, in the open session."""
-        shown = self._runs.current     # what the Run page shows at the click
-        self._save_then(lambda inst, text: self._resolve_then_propose(
-            [inst.name], {inst.name: text}, None, inst.test_class, "Tests", shown=shown))
+        """Run Test: the current instance, in the open session, as a sequence of that one instance."""
+        self._run_current(once=False)
 
     def run_once(self) -> None:
         """Run once: the current instance with the Setup configuration, in a session of its own."""
-        config = self._config.config
+        self._run_current(once=True)
+
+    def _run_current(self, once: bool) -> None:
+        config = self.condition_config(once)
         if config is None:
             self._status.set("Fix the configuration on Setup first")
             return
+        position = config.position if once else self._state.position
         shown = self._runs.current     # what the Run page shows at the click
         self._save_then(lambda inst, text: self._resolve_then_propose(
-            [inst.name], {inst.name: text}, config, inst.test_class, "Tests", shown=shown))
+            sequence_doc.single(inst, position, self.root, config), {inst.name: text}, config if once else None,
+            inst.test_class, "Tests", shown=shown))
 
-    def run_instances(self, names: Sequence[str], label: str, once: bool,
-                      also_stale: Optional[Callable[[], str]] = None, overrides: Sequence[Overrides] = ()) -> None:
-        """Run Sequence (in the open session) or Run once of a sequence: these instances in this order, at the
-        configuration's condition (H-RUN-3). Edits to them are saved first (H-XML-5): the one on the editor is
-        saved here; one left with edits on Tests is refused until it's run or reverted there. `also_stale` says
-        why the plan no longer matches the sequence, or "". `overrides` are each instance's, by its place in
-        `names`; the plan holds them."""
-        names = list(names)
+    def run_sequence(self, sequence: ArrayOfTestSequence, label: str, once: bool,
+                     also_stale: Optional[Callable[[], str]] = None) -> None:
+        """Run Sequence (in the open session) or Run once of a sequence, as sequence_doc.for_run built it with
+        condition_config(once). The station decides from it what runs. Edits to its instances are saved first
+        (H-XML-5): the one on the editor is saved here; one left with edits on Tests is refused until it's run or
+        reverted there. `also_stale` says why the plan no longer matches the sequence, or ""."""
+        names = _names(sequence)
         if not names:
             self._status.set("Add instances to the sequence first")
             return
@@ -248,9 +257,9 @@ class TestsService:
         shown = self._runs.current     # what the Run page shows at the click
         if current is not None and current.name in names and self.editable:
             self._save_then(lambda inst, text: self._resolve_then_propose(
-                names, {inst.name: text}, config, label, "Sequences", also_stale, overrides, shown))
+                sequence, {inst.name: text}, config, label, "Sequences", also_stale, shown))
         elif not self.busy:
-            self._resolve_then_propose(names, {}, config, label, "Sequences", also_stale, overrides, shown)
+            self._resolve_then_propose(sequence, {}, config, label, "Sequences", also_stale, shown)
 
     def _save_then(self, then: Callable[[InstanceSummary, str], None]) -> None:
         """Saves the edited text, then runs `then` with the instance the user asked to run and the text saved. The station answers
@@ -317,9 +326,10 @@ class TestsService:
 
         self._workspace.save_instance(current.name, on_disk, self.saved_sha).then(saved, failed)
 
-    def _resolve_then_propose(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig],
-                              label: str, where: str, also_stale: Optional[Callable[[], str]] = None,
-                              overrides: Sequence[Overrides] = (), shown: Optional[Activity] = None) -> None:
+    def _resolve_then_propose(self, sequence: ArrayOfTestSequence, texts: Dict[str, str],
+                              config: Optional[HarnessConfig], label: str, where: str,
+                              also_stale: Optional[Callable[[], str]] = None,
+                              shown: Optional[Activity] = None) -> None:
         """No config: a plan for the open session. A config: a one-shot plan. `texts` holds an instance as just
         saved; the others had no edits. The plan holds that content, so editing any of them afterwards makes the
         plan stale; `where` is the page to run it again from. `shown` is what the Run page showed at the click
@@ -327,7 +337,12 @@ class TestsService:
         kind = "run" if config is None else "run_once"
         # a one-shot run is for the position in its config, even if the window's position changed meanwhile
         position = self._state.position if config is None else config.position
-        session = self._state.sessions_ended(position)   # the session asked for, not the one open at the answer
+        session = self._state.session_id(position)   # the session asked for, not the one open at the answer
+        names = _names(sequence)
+        # the file the editor read or saved, if it's in the sequence: the station refuses it if it changed since
+        read = self.current
+        hashes = ([InstanceHash(read.name, self.saved_sha)]
+                  if read is not None and read.name in names and self.saved_sha else [])
         self._attempt += 1
         attempt = self._attempt
         self.busy = True
@@ -355,11 +370,11 @@ class TestsService:
                              else f"{title} can't start: the plan has problems")
             self.changed.emit()
 
-        self._tests.resolve(names, position, config, overrides).then(
+        self._tests.resolve(sequence, hashes, position, config).then(
             resolved, lambda e: self._stop(f"Can't run: {e.message}", attempt))
 
     def _stale(self, names: List[str], texts: Dict[str, str], config: Optional[HarnessConfig], position: int,
-               session: int, where: str) -> str:
+               session: str, where: str) -> str:
         """Why a plan made from these instances (as `texts`, or unedited) and `config`, for a one-shot plan, or in
         the session open at `position` then, for a session plan, no longer matches what the user has; "" when it
         still does."""
@@ -375,7 +390,7 @@ class TestsService:
                 return f"{name} changed since this plan was made: {again}"
         if config is None and position != self._state.position:
             return f"This plan is for position {position}: {again}"
-        if config is None and self._state.sessions_ended(position) != session:
+        if config is None and self._state.session_id(position) != session:
             return f"The session this plan was made in has ended: {again}"
         if config is not None and self._config.config != config:
             return f"The configuration changed since this plan was made: {again}"
@@ -430,3 +445,12 @@ def as_lf(text: str) -> str:
 
 def with_line_ending(text: str, newline: str) -> str:
     return text if newline == "\n" else as_lf(text).replace("\n", newline)
+
+
+def _names(sequence: ArrayOfTestSequence) -> List[str]:
+    """Every instance a sequence lists, once each, in order (the station decides which of them run)."""
+    names: List[str] = []
+    for test_sequence in sequence.sequences:
+        for group in test_sequence.groups:
+            names += [i.name for i in group.instances if i.name not in names]
+    return names

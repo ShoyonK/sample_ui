@@ -361,3 +361,71 @@ def test_an_emptied_list_is_dropped_when_the_window_moves_to_another_position(dh
     dh.sequences.addPicked()
     assert _groups(dh, "Both", 0) == [("Radio", True, [PMON])]      # position 1's list is as it was
     assert [i for _, _, names in _groups(dh, "Both", 1) for i in names] == [SWEEP, TEMP1]
+
+
+def _sent(dh: DebugHarness):
+    """What the harness sends to resolve: the sequences, in order."""
+    sent = []
+    real = dh.fake.resolve
+
+    def resolve(sequence, *args, **kwargs):
+        sent.append(sequence)
+        return real(sequence, *args, **kwargs)
+    dh.fake.resolve = resolve
+    return sent
+
+
+def test_a_run_sends_the_sequence_and_the_station_decides_what_runs(dh):
+    _write(dh, "Night", (1, [("Radio", True, [(PMON, [("TEST_PROPERTIES.gain", "5")])]), ("Off", False, [(SWEEP, ())])]),
+           (2, [("Radio", True, [(TEMP1, ())])]))
+    dh.open_session()
+    sent = _sent(dh)
+    dh.sequences.openSequence("Night")
+    dh.sequences.runSequence()
+    (sequence,) = sent
+    assert len(sequence.sequences) == 1                      # the position's TestSequence only
+    run = sequence.sequences[0]
+    assert run.dut_position == 1 and run.conditions.env_preset.name == "Debug Harness condition"
+    from debug_harness.core.sequence_doc import condition_table
+    assert run.conditions.env_preset.text == condition_table(dh.container.config.config)   # the configuration's
+    assert [(g.name, g.is_selected, [i.name for i in g.instances]) for g in run.groups] == \
+        [("Radio", True, [PMON]), ("Off", False, [SWEEP])]   # all of it: the station leaves out what doesn't run
+    plan = dh.container.runs.proposal.activity.plan
+    assert [(s.instance, s.overrides) for s in plan.steps] == [(PMON, (("TEST_PROPERTIES.gain", "5"),))]
+
+
+def test_a_files_own_filters_and_conditions_arent_sent(dh):
+    from dataclasses import replace
+    _write(dh, "Night", (1, [("Radio", True, [(PMON, ())])]))
+    files = dh.container.files
+    model = files.load_sequence("Night")
+    seq = model.sequences[0]
+    group = seq.groups[0]
+    filtered = replace(group.instances[0], include="Temperature\n25", exclude="Temperature\n85")
+    files.save_sequence("Night", replace(model, sequences=(replace(seq, groups=(replace(group, instances=(
+        filtered,)),)),)))
+    dh.open_session()
+    sent = _sent(dh)
+    dh.sequences.openSequence("Night")
+    dh.sequences.runSequence()
+    instance = sent[0].sequences[0].groups[0].instances[0]
+    assert instance.include is None and instance.exclude is None
+    assert sent[0].sequences[0].conditions.env_preset.text != "Temperature,Soak Time\n25,0"
+
+
+def test_run_test_sends_a_sequence_of_that_one_instance(dh):
+    dh.open_session()
+    sent = _sent(dh)
+    dh.choose(PMON)
+    dh.tests.runTest()
+    (sequence,) = sent
+    assert [[i.name for i in g.instances] for g in sequence.sequences[0].groups] == [[PMON]]
+
+
+def test_a_file_changed_on_disk_since_the_editor_read_it_isnt_run(dh):
+    dh.open_session()
+    dh.choose(PMON)
+    dh.fake.edit_on_disk(PMON, dh.tests.text.replace('value="20"', 'value="30"'))
+    dh.tests.runTest()
+    plan = dh.container.runs.proposal.activity.plan
+    assert not plan.runnable and [i.code for i in plan.issues] == ["hash_mismatch"]

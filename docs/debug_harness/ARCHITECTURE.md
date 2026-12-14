@@ -103,6 +103,11 @@ app/          composition root: builds everything and wires it (container.py), t
   the plan (position, config files, condition, rails, what's simulated, the steps, any problems) and nothing
   touches hardware until Start (H-RUN-5). A plan whose instance was edited since, or a one-shot plan whose
   configuration changed since, can't be started: what runs is what was shown (H-RUN-6).
+- **The station decides what runs.** A run sends a sequence (`core/sequence_doc.py`: `for_run` for a sequence
+  file, `single` for one instance) with the configuration's condition, and the station expands it into the plan's
+  steps. The Sequences page shows which entries the file selects as a guide; the plan is what runs.
+- **Sessions are known by their id.** The station gives each session an id; a session's configuration is kept
+  under it (`StationState`), and a plan is tied to it, so one that ended and reopened isn't taken for the old one.
 
 - **One activity at a time.** `RunService` refuses to start a second hardware activity while one is going
   (H-RUN-8); the station refuses it too. Abort is queued until the activity's id arrives.
