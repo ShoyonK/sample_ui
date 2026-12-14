@@ -26,6 +26,10 @@ class StationState:
         """The working position's facts; None until the first status arrives."""
         return self._facts.get(self.position)
 
+    def facts_for(self, position: int) -> Optional[PositionFacts]:
+        """Any position's facts; None until the first status arrives."""
+        return self._facts.get(position)
+
     @property
     def session_config(self) -> Optional[HarnessConfig]:
         """The configuration pinned by the working position's open session, when this window opened it."""

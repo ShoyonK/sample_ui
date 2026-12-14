@@ -82,6 +82,7 @@ ApplicationWindow {
 
     ProfileDialog { }
     ConfirmDialog { }
+    StartupDialog { }
 
     // H-RUN-13: with a session open the window asks first, and closes once the session is closed
     onClosing: function(close) { close.accepted = app.requestQuit() }

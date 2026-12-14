@@ -24,7 +24,7 @@ def build_app(scenario: str = "happy", home: Optional[Path] = None) -> Tuple[App
     apply_scenario(fake, scenario)
     container = ServiceContainer(fake, home or default_home(), scheduler)
     app = Application(qt_app, container)
-    container.start()
+    container.start(ask_position=True)
     return app, fake
 
 

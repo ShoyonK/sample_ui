@@ -442,6 +442,14 @@ by file order, as the library does, so the order is the same on every run.
 - **H-RUN-13 Closing the window** with a session open asks the user to close the session (and abort a running
   test first) or to cancel closing; the window never closes leaving a session silently open. What happens to a
   session whose GUI crashed is Q-12.
+- **H-RUN-14 Asked at startup.** *Added 2026-12-14 at the user's request.* When the window opens, it asks which DUT
+  position to work on, with the one used last time chosen and what the station says about each (free, in use,
+  faulted). **Connect** makes it Setup's position and, once the station has answered and the DUT config has
+  arrived, opens a session there with the configuration on Setup, as Open session does: the DUT is connected
+  (and powered, if Setup says so) and the instruments are checked while the rest of the window loads. If a session
+  can't open (the configuration has errors, or the position has a fault, a session or an activity), nothing is
+  opened, the status line says why, and a configuration with errors shows Setup. It isn't tried again by itself
+  (H-RUN-12). **Not now** leaves the window with no session.
 
 ### 6.6 Results, output and logs
 

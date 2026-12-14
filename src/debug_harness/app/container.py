@@ -24,7 +24,8 @@ from debug_harness.app.sibench import launch_sibench
 from debug_harness.domains.shell.bench import BenchService, Launch
 from debug_harness.domains.shell.connection import ConnectionService
 from debug_harness.domains.shell.session import SessionService
-from debug_harness.domains.shell.viewmodels import ShellViewModel
+from debug_harness.domains.shell.startup import StartupService
+from debug_harness.domains.shell.viewmodels import ShellViewModel, StartupViewModel
 from debug_harness.domains.tests.service import TestsService
 from debug_harness.domains.tests.viewmodel import TestsViewModel
 from debug_harness.gateway.activities import ActivityRouter
@@ -55,6 +56,7 @@ class ServiceContainer:
         self.sequences = SequencesService(self.files, self.tests, self.config, self.state, self.status)
         self.diagnostics = DiagnosticsService(gateway, self.runs, self.state, self.config, self.tests,
                                               self.sequences, self.status)
+        self.startup = StartupService(self.config, self.sessions, self.state, self.status)
         self.bench = BenchService(gateway, self.state, self.config, self.console_log, self.status, launch)
         self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, self.bench, {
             "setup": SetupViewModel(self.config, self.state),
@@ -64,12 +66,15 @@ class ServiceContainer:
             "diagnostics": DiagnosticsViewModel(self.diagnostics, self.runs, self.state, self.status),
             "settings": SettingsViewModel(self.prefs, self.status, backend),
             "console": ConsoleViewModel(self.console_log),
+            "startup": StartupViewModel(self.startup),
         }, unsaved=self.tests.unsaved_names)
 
         # what was fetched from the station is fetched again each time it answers hello: at start, and after it
         # was unreachable
         self.connection.connected.connect(self.config.start)
         self.connection.connected.connect(self.tests.load)
+        self.startup.watch(self.connection)     # after config.start: the DUT config is being fetched again by then
+        self.startup.needs_setup.connect(lambda: self.shell.navigate("setup"))
         self.runs.started.connect(self._show_activity)
         self.runs.proposed.connect(lambda: self.shell.navigate("run"))
 
@@ -79,7 +84,10 @@ class ServiceContainer:
         if current is None or current.kind != FIRMWARE_REFRESH:
             self.shell.navigate("run")
 
-    def start(self) -> None:
+    def start(self, ask_position: bool = False) -> None:
+        """Connects to the station; ask_position: first asks which position to open a session on (H-RUN-14)."""
+        if ask_position:
+            self.startup.ask()
         self.connection.start()
 
     def stop(self) -> None:

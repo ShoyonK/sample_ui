@@ -88,7 +88,7 @@ app/          composition root: builds everything and wires it (container.py), t
 | `state/` | `StationState` (link, identity, every position's facts, the open session's config), `PreferencesState`, `StatusLine` |
 | `stores/files.py` | the files in the home folder: atomic writes, schema version, profile names that can't be paths |
 | `gateway/` | `port.py` (one interface per API area), `activities.py` (routes each activity's events to whoever started it), `fake/` (the harness API in memory, with a small workspace) |
-| `domains/shell/` | connection to the station, the session (open, close, recover, wind-down on quit), Open in SiBench and Disconnect DUT (`bench.py`: SiBench is started by its command line, `app/sibench.py`, never imported), the window's state, and `ShellViewModel` (exposed to QML as `app`) |
+| `domains/shell/` | connection to the station, the question at startup (`startup.py`: which position, then open a session there), the session (open, close, recover, wind-down on quit), Open in SiBench and Disconnect DUT (`bench.py`: SiBench is started by its command line, `app/sibench.py`, never imported), the window's state, and `ShellViewModel` (exposed to QML as `app`) |
 | `domains/setup/` | the configuration draft and profiles (Setup page) |
 | `domains/tests/` | the instance tree, the selected instance's XML and its edits, saving with the SHA-256 check, Run Test / Run once (Tests page) |
 | `domains/sequences/` | the user's sequences (framework files in `~/.debug_harness/sequences`, through the shared library), the run order as edited, saved as it changes, and Run Sequence / Run once through the Tests service (Sequences page). The selected entry is the Tests page's current instance, so both pages share one XML editor state |
@@ -116,6 +116,9 @@ app/          composition root: builds everything and wires it (container.py), t
 - **Edits survive.** Edits to an instance's XML are kept per instance while browsing, saved before a run, and saved
   only if the file on disk is still the one loaded (H-XML-4); otherwise the user chooses Reload or Overwrite.
 - **Quitting with a session open** closes the session first (H-RUN-13).
+- **Asked at startup.** The app (not the test container, which starts without it) asks which position to work on;
+  Connect opens a session there once the station has answered and the DUT config has arrived, through the same
+  rules as Open session (H-RUN-14).
 - **No retries** of hardware actions, by the GUI or the fake (H-RUN-12). Only the connection to the station
   retries.
 

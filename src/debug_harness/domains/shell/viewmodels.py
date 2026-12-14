@@ -1,5 +1,6 @@
 """ShellViewModel: the window around the pages (H-UI-2..5). Exposed to QML as `app`; the page ViewModels are its
-constant children (app.setup, app.tests, app.sequences, app.run, app.diagnostics, app.settings, app.console).
+constant children (app.setup, app.tests, app.sequences, app.run, app.diagnostics, app.settings, app.console), and
+so is StartupViewModel, the question at startup (app.startup, H-RUN-14).
 
 It holds the navigation, the theme and text size, the state pill, the top bar's buttons (the session, Recover,
 Disconnect DUT, Open in SiBench) with the reason each is disabled, the confirmations, and the status bar.
@@ -19,6 +20,8 @@ from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.shell.bench import BenchService
 from debug_harness.domains.shell.session import SessionService
 from debug_harness.domains.shell.situation import situation
+from debug_harness.domains.shell.startup import ASKING, WAITING, StartupService
+from debug_harness.models.config import POSITIONS
 from debug_harness.state.preferences import PreferencesState
 from debug_harness.state.station import StationState
 from debug_harness.state.status import StatusLine
@@ -319,5 +322,54 @@ class ShellViewModel(BaseViewModel):
     @pyqtProperty(QObject, constant=True)
     def console(self) -> QObject:
         return self._children["console"]
+
+    @pyqtProperty(QObject, constant=True)
+    def startup(self) -> QObject:
+        return self._children["startup"]
+
+
+class StartupViewModel(BaseViewModel):
+    """The question at startup: which position, then Connect (a session opens there) or Not now (H-RUN-14)."""
+    changed = pyqtSignal()
+
+    def __init__(self, startup: StartupService, parent: Optional[QObject] = None) -> None:
+        super().__init__(parent)
+        self._startup = startup
+        self._shown = self._waiting = False
+        self._current_index = 0
+        self._position_text = self._error = ""
+        startup.changed.connect(self._refresh)
+        self._refresh()
+
+    shown = qprop(bool, "_shown", changed)
+    waiting = qprop(bool, "_waiting", changed)            # Connect was pressed: waiting for the station
+    currentIndex = qprop(int, "_current_index", changed)
+    positionText = qprop(str, "_position_text", changed)
+    error = qprop(str, "_error", changed)
+
+    @pyqtProperty("QStringList", constant=True)
+    def positions(self) -> List[str]:
+        return [f"Position {p}" for p in POSITIONS]
+
+    def _refresh(self) -> None:
+        s = self._startup
+        self._update(shown=s.step in (ASKING, WAITING), waiting=s.step == WAITING,
+                     current_index=POSITIONS.index(s.position) if s.position in POSITIONS else 0,
+                     position_text=("Waiting for the station and the DUT config…" if s.step == WAITING
+                                    else s.describe(s.position)),
+                     error=s.error)
+
+    @pyqtSlot(int)
+    def choose(self, index: int) -> None:
+        if 0 <= index < len(POSITIONS):
+            self._startup.choose(POSITIONS[index])
+
+    @pyqtSlot()
+    def connectPosition(self) -> None:  # noqa: N802
+        self._startup.connect()
+
+    @pyqtSlot()
+    def notNow(self) -> None:  # noqa: N802
+        self._startup.not_now()
 
 
