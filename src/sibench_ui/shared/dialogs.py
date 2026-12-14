@@ -14,6 +14,7 @@ from PyQt5.QtCore import QObject, QTimer, pyqtSignal, pyqtSlot
 
 from sibench_ui.core.highlight import highlight_python
 from bench_kit.call import Call
+from bench_kit.qt.file_dialogs import choose_open_file, choose_save_file
 from sibench_ui.models.dialogs import Alert, ConfirmAnswer, ConfirmRequest, PromptRequest
 from sibench_ui.shared.interactions import save_text
 from bench_kit.qt.shims import pyqtProperty
@@ -43,8 +44,8 @@ class DialogsViewModel(BaseViewModel):
                  parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._is_dark = is_dark
-        self._chooser = chooser or _native_save_dialog
-        self._opener = opener or _native_open_dialog
+        self._chooser = chooser or choose_save_file
+        self._opener = opener or choose_open_file
         self._code: Dict[str, Any] = {}
         self._code_raw = ""
         self._confirm: Dict[str, Any] = {}
@@ -219,17 +220,3 @@ class QmlInteractions:
     def choose_open_file(self, title: str, filters: str, start_dir: Optional[Path] = None) -> Call:
         return Call.succeeded(self._dialogs.choose_open_file(title, filters, start_dir))
 
-
-def _native_save_dialog(title: str, suggested: str, filters: str) -> Optional[str]:
-    """The Windows save dialog. Modal; returns None when cancelled."""
-    from PyQt5.QtWidgets import QFileDialog  # needs the QApplication the app always creates
-    path, _ = QFileDialog.getSaveFileName(None, title, str(Path.home() / suggested), filters)
-    return path or None
-
-
-def _native_open_dialog(title: str, filters: str, start_dir: Optional[Path] = None) -> Optional[str]:
-    """The Windows open dialog. Modal; returns None when cancelled."""
-    from PyQt5.QtWidgets import QFileDialog
-    folder = start_dir if start_dir is not None and start_dir.is_dir() else Path.home()
-    path, _ = QFileDialog.getOpenFileName(None, title, str(folder), filters)
-    return path or None
