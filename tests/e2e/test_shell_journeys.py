@@ -18,10 +18,11 @@ def test_every_page_loads_without_qml_warnings(running, qtbot):
 
 
 @pytest.mark.req("3.connect")
-def test_connect_from_the_sheet(running_disconnected, qtbot):
+def test_connect_from_the_status_pill_drop_down(running_disconnected, qtbot):
     ui = Ui(running_disconnected.app, qtbot)
     assert ui.text("connectionPill") == "Disconnected"
-    ui.click("connectionButton")
+    assert not ui.exists("connectionButton")   # the pill opens it: there's no separate Connection button
+    ui.click("connectionPill")
     ui.wait_for(lambda: ui.visible("connectButton"))
     ui.click("connectButton")
     ui.wait_for(lambda: ui.find("connectionPill").property("text") == "Connected")
@@ -181,20 +182,30 @@ def test_chaos_with_the_real_window(running, qtbot, chaos_seed, request):
 
 
 
-def test_the_connection_sheet_stays_beside_the_app_and_always_opens_again(running, qtbot):
+def test_the_connection_drop_down_hangs_from_the_pill_and_always_opens_again(running, qtbot):
     """Found in review: a click outside closed the sheet without telling the ViewModel, and the Connection button
     then did nothing (the ViewModel thought it was still open)."""
+    from PyQt5.QtCore import QPointF
     ui = Ui(running.app, qtbot)
     vm = running.h.shell.connection
-    vm.openSheet()
+    pill = ui.find("connectionPill")
+    ui.click("connectionPill")
     sheet = ui.find("connectSheet")
     ui.wait_for(lambda: sheet.property("opened"))
-    ui.click("nav_watch")                       # using the app beside it leaves it open
-    assert sheet.property("visible") and vm.sheetOpen
-    sheet.close()                               # however it closes (Escape too), the ViewModel hears of it
+    assert vm.sheetOpen and pill.property("checked")
+    frame = ui.find("connectSheet").property("contentItem")
+    top_left = frame.mapToScene(QPointF(0, 0))
+    under = pill.mapToScene(QPointF(0, pill.height()))
+    assert abs(top_left.x() - under.x()) <= 2 and 0 <= top_left.y() - under.y() <= 8   # just under the pill
+    ui.click("connectionPill")                  # the pill closes it again (its press doesn't close and reopen it)
     ui.wait_for(lambda: not sheet.property("visible"))
     assert not vm.sheetOpen
-    vm.openSheet()
+    ui.click("connectionPill")
+    ui.wait_for(lambda: sheet.property("opened"))
+    ui.click("nav_watch")                       # a press outside closes it, and the ViewModel hears of it
+    ui.wait_for(lambda: not sheet.property("visible"))
+    assert not vm.sheetOpen
+    vm.openSheet()                              # Connect to DUT… in the command palette opens it there too
     ui.wait_for(lambda: sheet.property("opened"))
     vm.closeSheet()
 
@@ -315,7 +326,7 @@ def test_max_zoom_does_not_leak_topbar_navrail_or_search_icons(running, qtbot):
     ui.wait_for(lambda: ui.text("statusZoom") == "150%")
     ui.settle()
     search = ui.find("searchButton")
-    conn = ui.find("connectionButton")
+    conn = ui.find("themeButton")
     assert search.property("clip") is True
     assert search.mapToScene(QPointF(search.width(), 0)).x() <= conn.mapToScene(QPointF(0, 0)).x() + 1
     field = ui.find("treeSearchField")

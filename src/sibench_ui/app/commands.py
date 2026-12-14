@@ -28,7 +28,7 @@ def palette_commands(go: Go, connection: ConnectionViewModel, state: StateViewMo
         return go("advanced", lambda: advanced.show(name))
 
     return [
-        Command("connect", "Connect to DUT…", "Open the connection sheet", connection.openSheet),
+        Command("connect", "Connect to DUT…", "Open the connection drop-down", connection.openSheet),
         Command("dark", "Toggle dark mode", "Switch between light and dark", state.toggleDarkMode),
         Command("text_larger", "Zoom in", "Increase text size by 10%", state.zoomIn, "Ctrl+="),
         Command("text_smaller", "Zoom out", "Decrease text size by 10%", state.zoomOut, "Ctrl+-"),

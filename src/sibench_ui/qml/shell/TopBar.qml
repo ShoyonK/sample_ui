@@ -1,7 +1,9 @@
 import QtQuick 2.15
 import BenchKit.Theme 1.0
+import "../dialogs"
 
 TopBarForm {
+    id: bar
     readonly property var appState: app.state
 
     chipChip.text: appState.chipLabel
@@ -19,6 +21,10 @@ TopBarForm {
     themeButton.iconColor: appState.darkMode ? Theme.sunIcon : Theme.moonIcon
     themeButton.iconHoverColor: themeButton.iconColor
     themeButton.onClicked: appState.toggleDarkMode()
-    connectionButton.onClicked: app.connection.openSheet()
+    // the pill opens the connection drop-down under it, and closes it again
+    connectionPill.checked: app.connection.sheetOpen
+    connectionPill.onClicked: app.connection.sheetOpen ? app.connection.closeSheet() : app.connection.openSheet()
     searchButton.onClicked: app.palette.open()
+
+    ConnectSheet { anchorItem: bar.connectionPill }
 }

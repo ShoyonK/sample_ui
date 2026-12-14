@@ -14,7 +14,6 @@ Rectangle {
     property alias recoverButton: recoverButton
     property alias phyChip: phyChip
     property alias searchButton: searchButton
-    property alias connectionButton: connectionButton
     property alias themeButton: themeButton
 
     RowLayout {
@@ -47,12 +46,13 @@ Rectangle {
             objectName: "positionControl"
             model: ["1", "2", "3", "4"]
         }
-        StatusPill {
+        StatusPillButton {
             id: connectionPill
             objectName: "connectionPill"
             text: "Connected"
+            tip: "Connect or disconnect a DUT"
             // wide enough for "Disconnected" and "Connecting…", so the pill keeps its size as the status changes
-            Layout.preferredWidth: Math.max(implicitWidth, Theme.px(124))
+            Layout.preferredWidth: Math.max(implicitWidth, Theme.px(140))
         }
         AppButton {
             id: recoverButton
@@ -79,12 +79,6 @@ Rectangle {
             Layout.minimumWidth: 160
             Layout.preferredWidth: Math.min(380, Math.max(240, Theme.px(280)))
             Layout.maximumWidth: 380
-        }
-        AppButton {
-            id: connectionButton
-            objectName: "connectionButton"
-            text: "Connection"
-            iconName: "plug"
         }
         IconButton {
             id: themeButton

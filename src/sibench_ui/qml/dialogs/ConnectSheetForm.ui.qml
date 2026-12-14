@@ -9,7 +9,7 @@ Rectangle {
     id: root
     width: 420
     height: 900
-    color: Theme.surface
+    color: "transparent"   // the drop-down's frame (ConnectSheet.qml) is behind it
 
     property alias closeIcon: closeIcon
     property alias positionControl: positionControl
@@ -102,13 +102,5 @@ Rectangle {
             AppButton { id: closeButton; objectName: "connectSheetCloseButton"; text: "Close" }
             AppButton { id: connectButton; objectName: "connectButton"; text: "Connect"; iconName: "plug"; variant: "primary" }
         }
-    }
-
-    Rectangle {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: 1
-        color: Theme.border
     }
 }

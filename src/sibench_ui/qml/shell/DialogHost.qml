@@ -3,7 +3,8 @@ import QtQuick.Controls 2.15
 import BenchKit.Components 1.0
 import "../dialogs"
 
-// Shows whatever InteractionService requests are pending, plus the disconnect dialog and connect sheet.
+// Shows whatever InteractionService requests are pending, plus the disconnect dialog. (The connect drop-down hangs
+// from the top bar's status pill, TopBar.qml.)
 Item {
     OverlayTracker { isHome: true }
     ConfirmDialog { }
@@ -20,7 +21,6 @@ Item {
     ReadProgressDialog { vm: app.dumpProgress; name: "dumpProgress" }
     WifiResultDialog { }
     DisconnectDialog { }
-    ConnectSheet { }
     // In a popup of its own, above the dialogs: as a plain item it was drawn under every popup, so a toast about
     // a dialog (an invalid value in Edit action) showed dimmed behind that dialog's backdrop. Never modal, so it
     // only takes clicks on the toasts themselves.

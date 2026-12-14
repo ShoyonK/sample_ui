@@ -8,6 +8,7 @@ Card 1.0 Card.qml
 CardHeader 1.0 CardHeader.qml
 Chip 1.0 Chip.qml
 StatusPill 1.0 StatusPill.qml
+StatusPillButton 1.0 StatusPillButton.qml
 AppTextField 1.0 AppTextField.qml
 SegmentedControl 1.0 SegmentedControl.qml
 AppCheckBox 1.0 AppCheckBox.qml

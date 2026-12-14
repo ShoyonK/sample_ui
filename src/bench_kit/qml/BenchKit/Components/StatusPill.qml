@@ -7,11 +7,13 @@ Rectangle {
     property string text: ""
     property string level: "ok"
     property bool compact: false
+    property bool dropDown: false      // a chevron after the text: pressing the pill opens something (StatusPillButton)
+    property bool highlighted: false   // hovered or pressed, when it's a button
 
     implicitWidth: row.implicitWidth + 20
     implicitHeight: compact ? Math.max(22, Theme.px(22)) : Math.max(26, Theme.px(26))
     radius: height / 2
-    color: "transparent"
+    color: highlighted ? Theme.surface2 : "transparent"
     border.color: Theme.border
 
     Row {
@@ -37,6 +39,13 @@ Rectangle {
             font.pixelSize: Theme.fontSm
             font.weight: Font.DemiBold
             color: Theme.textPrimary
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Icon {
+            visible: root.dropDown
+            name: "chevronDown"
+            size: 10
+            color: Theme.textMuted
             anchors.verticalCenter: parent.verticalCenter
         }
     }
