@@ -62,6 +62,22 @@ def test_the_window_opens_on_setup_unconfigured(window):
     assert window.text("statusStation") == "LAB-FAKE-01 · release 2.4.1 · protocol 3"
 
 
+def test_the_window_opens_on_a_valid_configuration_without_warnings(qapp, qtbot, tmp_path):
+    # opened with a saved valid configuration and the station's answer already in: the Setup page lays out quietly
+    h = DebugHarness(tmp_path)
+    h.configure()
+    h.advance(1000)
+    app = Application(qapp, h.container)
+    try:
+        app.load()
+        app.window.resize(1440, 900)
+        qtbot.waitExposed(app.window)
+        qtbot.wait(FIRST_FRAME_MS)
+        assert Ui(app, qtbot).text("statePill") == "Ready"
+    finally:
+        app.shutdown()
+
+
 def test_typing_a_bad_value_shows_its_problem_and_a_good_one_clears_it(window):
     window.type_text("outputDirField", r"C:\out", enter=False)
     assert window.text("statePill") == "Ready"

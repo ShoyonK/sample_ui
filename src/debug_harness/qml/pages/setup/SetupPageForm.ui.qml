@@ -234,9 +234,13 @@ Item {
                             }
                         }
                     }
+                    // Sized from the column's laid-out height, not its implicitHeight: the wrapped rails line's
+                    // height follows the width it gets, and reading a layout's implicitHeight while that settles
+                    // makes the layout recompute mid-binding, which Qt reported as a binding loop here. The column
+                    // is anchored with no height, so its height is its implicitHeight once laid out: nothing moves.
                     Card {
                         Layout.fillWidth: true
-                        implicitHeight: powerColumn.implicitHeight + 2 * Theme.s4
+                        implicitHeight: powerColumn.height + 2 * Theme.s4
                         ColumnLayout {
                             id: powerColumn
                             anchors.left: parent.left

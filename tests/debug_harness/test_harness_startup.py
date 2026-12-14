@@ -119,13 +119,10 @@ def test_without_the_question_nothing_is_asked(dh):
 
 @pytest.fixture
 def window(qapp, qtbot, tmp_path):
-    # configured once the window is up: a window opened on a valid configuration warns of a layout loop in the
-    # Setup page's Power card, which isn't this question's
-    h = asking(tmp_path, configured=False)
+    h = asking(tmp_path)
     app = Application(qapp, h.container)
     try:
         app.load()
-        h.configure()
         app.window.resize(1440, 900)
         qtbot.waitExposed(app.window)
         qtbot.wait(FIRST_FRAME_MS)
