@@ -17,6 +17,7 @@ from debug_harness.domains.run.service import RunService
 from debug_harness.domains.run.viewmodel import RunViewModel
 from debug_harness.domains.sequences.service import SequencesService
 from debug_harness.domains.sequences.viewmodel import SequencesViewModel
+from debug_harness.domains.settings.viewmodel import SettingsViewModel
 from debug_harness.domains.setup.service import ConfigService
 from debug_harness.domains.setup.viewmodel import SetupViewModel
 from debug_harness.app.sibench import launch_sibench
@@ -36,7 +37,7 @@ from debug_harness.stores.files import HarnessFiles
 
 class ServiceContainer:
     def __init__(self, gateway: HarnessGateway, home: Path, scheduler: Scheduler,
-                 launch: Launch = launch_sibench) -> None:
+                 launch: Launch = launch_sibench, backend: str = "demo") -> None:
         self.gateway = gateway
         self.scheduler = scheduler
         self.files = HarnessFiles(home)
@@ -62,6 +63,7 @@ class ServiceContainer:
             "sequences": SequencesViewModel(self.sequences, self.tests, self.config, self.state),
             "run": RunViewModel(self.runs, self.config, self.state, self.tests),
             "diagnostics": DiagnosticsViewModel(self.diagnostics, self.runs, self.state, self.status),
+            "settings": SettingsViewModel(self.prefs, self.status, backend),
             "console": ConsoleViewModel(self.console_log),
         })
 

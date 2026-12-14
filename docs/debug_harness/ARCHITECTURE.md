@@ -93,6 +93,7 @@ app/          composition root: builds everything and wires it (container.py), t
 | `domains/tests/` | the instance tree, the selected instance's XML and its edits, saving with the SHA-256 check, Run Test / Run once (Tests page) |
 | `domains/sequences/` | the user's sequences (framework files in `~/.debug_harness/sequences`, through the shared library), the run order as edited, saved as it changes, and Run Sequence / Run once through the Tests service (Sequences page). The selected entry is the Tests page's current instance, so both pages share one XML editor state |
 | `domains/diagnostics/` | the snapshot (taken when the page opens and on request, from what the GUI holds and `session.info`), its export and copy; the firmware, read when a session opens and after each activity, and its refresh (an activity that stays on this page); the modules the last run imported (Diagnostics page) |
+| `domains/settings/` | the station's address, kept in the preferences and used when the harness starts; the window's theme and text size are the shell's, shown here too (Settings page) |
 | `domains/run/` | the plan waiting for Start, then the activity in progress: set-up, steps, cleanup, abort, the outcome (Run page) |
 | `domains/console/` | the docked console's bounded lines |
 

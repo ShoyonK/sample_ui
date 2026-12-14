@@ -1,5 +1,5 @@
 """ShellViewModel: the window around the pages (H-UI-2..5). Exposed to QML as `app`; the page ViewModels are its
-constant children (app.setup, app.tests, app.sequences, app.run, app.console).
+constant children (app.setup, app.tests, app.sequences, app.run, app.diagnostics, app.settings, app.console).
 
 It holds the navigation, the theme and text size, the state pill, the top bar's buttons (the session, Recover,
 Disconnect DUT, Open in SiBench) with the reason each is disabled, the confirmations, and the status bar.
@@ -30,6 +30,7 @@ PAGES: List[Dict[str, str]] = [
     {"key": "sequences", "label": "Sequences", "icon": "list"},
     {"key": "run", "label": "Run", "icon": "play"},
     {"key": "diagnostics", "label": "Diagnostics", "icon": "pulse"},
+    {"key": "settings", "label": "Settings", "icon": "tools"},
 ]
 
 
@@ -282,6 +283,10 @@ class ShellViewModel(BaseViewModel):
     @pyqtProperty(QObject, constant=True)
     def diagnostics(self) -> QObject:
         return self._children["diagnostics"]
+
+    @pyqtProperty(QObject, constant=True)
+    def settings(self) -> QObject:
+        return self._children["settings"]
 
     @pyqtProperty(QObject, constant=True)
     def run(self) -> QObject:
