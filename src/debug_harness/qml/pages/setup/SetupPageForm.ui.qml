@@ -49,6 +49,8 @@ Item {
     property alias dbCredentialError: dbCredentialError
     property alias outputDirField: outputDirField
     property alias outputDirError: outputDirError
+    property alias reloadDirsField: reloadDirsField
+    property alias reloadDirsError: reloadDirsError
     property alias railsSource: railsSource
     property alias railsRepeater: railsRepeater
     property alias problemLabel: problemLabel
@@ -696,6 +698,33 @@ Item {
                                     objectName: "outputDirError"
                                     Layout.fillWidth: true
                                     text: "Enter a number"
+                                    wrapMode: Text.WordWrap
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    color: Theme.dangerFg
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s1
+                                Text {
+                                    text: "Reload folders"
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontSm
+                                    color: Theme.textMuted
+                                }
+                                AppTextField {
+                                    id: reloadDirsField
+                                    objectName: "reloadDirsField"
+                                    Layout.fillWidth: true
+                                    placeholderText: "None (separate folders with ;)"
+                                    mono: true
+                                }
+                                Text {
+                                    id: reloadDirsError
+                                    objectName: "reloadDirsError"
+                                    Layout.fillWidth: true
+                                    text: "Each folder once"
                                     wrapMode: Text.WordWrap
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs

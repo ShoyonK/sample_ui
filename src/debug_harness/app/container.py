@@ -11,6 +11,8 @@ from pathlib import Path
 from bench_kit.scheduler import Scheduler
 from debug_harness.domains.console.service import ConsoleLog
 from debug_harness.domains.console.viewmodel import ConsoleViewModel
+from debug_harness.domains.diagnostics.service import FIRMWARE_REFRESH, DiagnosticsService
+from debug_harness.domains.diagnostics.viewmodel import DiagnosticsViewModel
 from debug_harness.domains.run.service import RunService
 from debug_harness.domains.run.viewmodel import RunViewModel
 from debug_harness.domains.sequences.service import SequencesService
@@ -48,11 +50,14 @@ class ServiceContainer:
         self.tests = TestsService(gateway, gateway, self.config, self.runs, self.state, self.status,
                                   scheduler)
         self.sequences = SequencesService(self.files, self.tests, self.config, self.state, self.status)
+        self.diagnostics = DiagnosticsService(gateway, self.runs, self.state, self.config, self.tests,
+                                              self.sequences, self.status)
         self.shell = ShellViewModel(self.state, self.prefs, self.status, self.config, self.sessions, {
             "setup": SetupViewModel(self.config, self.state),
             "tests": TestsViewModel(self.tests, self.config, self.state),
             "sequences": SequencesViewModel(self.sequences, self.tests, self.config, self.state),
             "run": RunViewModel(self.runs, self.config, self.state, self.tests),
+            "diagnostics": DiagnosticsViewModel(self.diagnostics, self.runs, self.state, self.status),
             "console": ConsoleViewModel(self.console_log),
         })
 
@@ -60,8 +65,14 @@ class ServiceContainer:
         # was unreachable
         self.connection.connected.connect(self.config.start)
         self.connection.connected.connect(self.tests.load)
-        self.runs.started.connect(lambda: self.shell.navigate("run"))
+        self.runs.started.connect(self._show_activity)
         self.runs.proposed.connect(lambda: self.shell.navigate("run"))
+
+    def _show_activity(self) -> None:
+        """A started activity is followed on the Run page, except a firmware refresh: Diagnostics shows it."""
+        current = self.runs.current
+        if current is None or current.kind != FIRMWARE_REFRESH:
+            self.shell.navigate("run")
 
     def start(self) -> None:
         self.connection.start()

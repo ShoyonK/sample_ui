@@ -14,6 +14,7 @@ from typing_extensions import Protocol
 from bench_kit.call import Call
 from bench_kit.observable import Event
 from debug_harness.models.config import DutLayout, HarnessConfig
+from debug_harness.models.diagnostics import Firmware, ImportedModule, SessionInfo
 from debug_harness.models.station import PositionFacts, StationInfo
 from debug_harness.models.tests import InstanceFile, Issue, Plan, Workspace
 
@@ -51,5 +52,14 @@ class TestsPort(EventSource, Protocol):
     def abort(self, activity_id: str) -> Call[None]: ...
 
 
-class HarnessGateway(SystemPort, WorkspacePort, SessionPort, TestsPort, Protocol):
+class DiagnosticsPort(EventSource, Protocol):
+    """What the Diagnostics page reads (H-DIAG-1..4). None of it touches the DUT or instruments, except refreshing
+    the firmware, an activity."""
+    def session_info(self, position: int) -> Call[SessionInfo]: ...
+    def firmware(self, position: int) -> Call[Firmware]: ...
+    def refresh_firmware(self, position: int) -> Call[str]: ...          # the activity id
+    def modules(self, activity_id: str) -> Call[Tuple[ImportedModule, ...]]: ...
+
+
+class HarnessGateway(SystemPort, WorkspacePort, SessionPort, TestsPort, DiagnosticsPort, Protocol):
     """All areas: only app/ and gateway/ name it."""

@@ -41,7 +41,7 @@ class PhaseLine:
 
 @dataclass
 class Activity:
-    kind: str                      # session_open | session_close | run | run_once
+    kind: str                      # session_open | session_close | run | run_once | firmware_refresh
     title: str                     # "Opening the session", "Run of 3 instances"
     plan: Optional[Plan] = None
     activity_id: str = ""
@@ -66,7 +66,8 @@ class Activity:
                 return f"{text}: {self.error}"
             return text
         if self.ok:
-            return {"session_open": "Session open", "session_close": "Session closed"}.get(self.kind, "Done")
+            return {"session_open": "Session open", "session_close": "Session closed",
+                    "firmware_refresh": "Firmware refreshed"}.get(self.kind, "Done")
         return f"Failed: {self.error}" if self.error else "Failed"
 
 

@@ -140,6 +140,14 @@ SetupPageForm {
     }
     outputDirError.text: vm.errors["output_dir"] || ""
     outputDirError.visible: outputDirError.text !== ""
+    reloadDirsField.value: vm.values["reload_dirs"]
+    reloadDirsField.invalid: !!vm.errors["reload_dirs"]
+    reloadDirsField.onTextEdited: {
+        vm.setText("reload_dirs", reloadDirsField.text)
+        reloadDirsField.edited = false   // typed text is in the ViewModel: keep following it (a loaded profile)
+    }
+    reloadDirsError.text: vm.errors["reload_dirs"] || ""
+    reloadDirsError.visible: reloadDirsError.text !== ""
     dbQueueField.enabled: vm.values["db.enabled"] === true
     dbCredentialField.enabled: vm.values["db.enabled"] === true
     soakField.enabled: vm.values["chamber.simulated"] !== true

@@ -8,6 +8,7 @@ import "shell"
 import "pages/setup"
 import "pages/tests"
 import "pages/sequences"
+import "pages/diagnostics"
 import "pages/run"
 
 ApplicationWindow {
@@ -57,12 +58,13 @@ ApplicationWindow {
                 StackLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    currentIndex: ["setup", "tests", "sequences", "run"].indexOf(app.page)
+                    currentIndex: ["setup", "tests", "sequences", "run", "diagnostics"].indexOf(app.page)
 
                     SetupPage { }
                     TestsPage { }
                     SequencesPage { }
                     RunPage { }
+                    DiagnosticsPage { }
                 }
                 ConsoleDock {
                     Layout.fillWidth: true

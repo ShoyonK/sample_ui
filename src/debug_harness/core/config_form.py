@@ -45,7 +45,7 @@ def default_draft(layout: Optional[DutLayout] = None) -> Draft:
         "hw.temperature_compensation": False, "hw.dcdc_mode": DCDC_MODES[0], "hw.ctune_code": "0",
         "hw.ctune_from_hwconfig": True,
         "db.enabled": False, "db.queue": "", "db.credential_name": "",
-        "output_dir": "",
+        "output_dir": "", "reload_dirs": "",
         "rails": [],
     }
     if layout is not None:
@@ -106,6 +106,10 @@ def parse(draft: Draft) -> FormResult:
         errors["db.credential_name"] = "Needed when results go to the database"
     if not str(draft.get("output_dir", "")).strip():
         errors["output_dir"] = "Choose an output folder"
+    reload_dirs = reload_folders(str(draft.get("reload_dirs", "")))
+    repeated = sorted({d for d in reload_dirs if [x.lower() for x in reload_dirs].count(d.lower()) > 1})
+    if repeated:
+        errors["reload_dirs"] = "Each folder once: " + ", ".join(repeated) + " is listed twice"
 
     rails = _rails(draft.get("rails") or [], errors)
     if errors:
@@ -128,10 +132,15 @@ def parse(draft: Draft) -> FormResult:
             ctune_from_hwconfig=bool(draft.get("hw.ctune_from_hwconfig"))),
         results_db=ResultsDb(enabled=db_on, queue=str(draft.get("db.queue", "")).strip(),
                              credential_name=str(draft.get("db.credential_name", "")).strip()),
-        output_dir=str(draft["output_dir"]).strip(),
+        output_dir=str(draft["output_dir"]).strip(), reload_dirs=reload_dirs,
         station_config=str(draft.get("station_config", "")).strip(),
     )
     return FormResult(config, {})
+
+
+def reload_folders(text: str) -> Tuple[str, ...]:
+    """The reload folders as typed: separated by semicolons (a folder name may have a comma), blanks dropped."""
+    return tuple(d.strip() for d in text.split(";") if d.strip())
 
 
 def _not_used(draft: Draft) -> Tuple[str, ...]:

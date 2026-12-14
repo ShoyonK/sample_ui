@@ -105,6 +105,10 @@ def can_run_once(s: Situation) -> Allowed:
     return _blocked(s, ("config", "no_fault", "idle", "no_session")) or YES
 
 
+def can_refresh_firmware(s: Situation) -> Allowed:
+    return _blocked(s, ("session", "idle")) or YES
+
+
 def can_abort(s: Situation) -> Allowed:
     return _blocked(s, ("run",)) or YES
 

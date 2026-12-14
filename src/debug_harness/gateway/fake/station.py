@@ -19,6 +19,7 @@ from bench_kit.scheduler import Scheduler
 from debug_harness.core.instance_check import instance_issues
 from debug_harness.gateway.fake.workspace import ROOT, demo_instances, sha256
 from debug_harness.models.config import DutLayout, HarnessConfig, RailLayout
+from debug_harness.models.diagnostics import DutInfo, Firmware, ImportedModule, Instrument, SessionInfo
 from debug_harness.models.station import (ABORTING, EXECUTING, IDLE, OPEN, ActivityFinished, ActivityProgress,
                                           LogLine, PositionFacts, SessionFacts, StationInfo, StatusChanged)
 from debug_harness.models.tests import (CANCELLED, FAILED, INTERRUPTED, PASSED, RUN_CANCELLED, RUN_INTERRUPTED,
@@ -47,6 +48,24 @@ LAYOUTS: Dict[str, Tuple[RailLayout, ...]] = {
             RailLayout("VDD_PA", "V5", 3.8)),
 }
 DUT_CONFIG_POSITIONS = 4
+
+# the station's instruments, by role: a session uses the roles its configuration lists, or all of them
+INSTRUMENTS: Dict[str, Tuple[str, str]] = {
+    "power_supply": ("Keysight E36313A", "TCPIP0::10.20.0.21::INSTR"),
+    "dmm": ("Keysight 34465A", "TCPIP0::10.20.0.22::INSTR"),
+    "signal_analyzer": ("R&S FSV3030", "TCPIP0::10.20.0.31::INSTR"),
+    "signal_generator": ("R&S SMBV100B", "TCPIP0::10.20.0.32::INSTR"),
+    "chamber": ("Espec SU-262", "ASRL3::INSTR"),
+}
+PARTS = {"efr32": "EFR32MG24B220F1536IM48", "efx": "EFX32BG27C140F768IM40"}
+PLATFORMS = {"efr32": "EFR32xG24", "efx": "EFX32xG27"}
+FIRMWARE_STEPS = ("Reloading the firmware and bindings", "Reconfiguring the DUT")
+FRAMEWORK = r"C:\bench\framework\rf_six"
+FRAMEWORK_MODULES = ("rf_six.framework.measure", "rf_six.instruments.power_supply")
+
+
+def _snake(name: str) -> str:
+    return "".join(f"_{c.lower()}" if c.isupper() and i else c.lower() for i, c in enumerate(name))
 
 
 def _missing(tag: str) -> ApiError:
@@ -90,6 +109,9 @@ class FakeHarnessGateway:
         self._failures: Dict[str, Failure] = {}
         self.workspace_ok = True
         self.saves: List[str] = []                     # instance files written, oldest first
+        self._firmware: Dict[int, Firmware] = {}       # each open session's firmware, as loaded
+        self._firmware_loads = itertools.count(1)
+        self._modules: Dict[str, List[ImportedModule]] = {}   # run activity id -> what its test code imported
 
     # ---- scripting (tests and the demo) ------------------------------------------------------------------
 
@@ -113,6 +135,7 @@ class FakeHarnessGateway:
         self._set(position, fault=cause, session=None, activity=IDLE, activity_id="", activity_kind="")
         self._configs.pop(position, None)
         self._sessions.pop(position, None)
+        self._firmware.pop(position, None)
 
     def connect_dut(self, position: int) -> None:
         """A DUT already connected before the session (by SiBench, say): the session reuses it."""
@@ -120,6 +143,11 @@ class FakeHarnessGateway:
 
     def facts(self, position: int) -> PositionFacts:
         return self._facts[position]
+
+    def change_firmware(self, position: int, *files: str) -> None:
+        """Firmware or bindings changed on disk since the session loaded them (H-DIAG-4)."""
+        firmware = self._firmware[position]
+        self._firmware[position] = replace(firmware, changed_files=firmware.changed_files + files)
 
     def instance_text(self, name: str) -> str:
         return self._texts[name]
@@ -211,6 +239,7 @@ class FakeHarnessGateway:
     def _opened(self, run: _Run, config: HarnessConfig) -> None:
         facts = self._facts[run.position]
         connected_now = not facts.dut_connected
+        self._firmware[run.position] = self._load_firmware(config.dut_kind)   # loaded before the session shows open
         self._set(run.position, dut_connected=True, session=SessionFacts(
             OPEN, powered_by_session=connected_now and config.power_up_dut, connected_by_session=connected_now))
         self._sessions[run.position] = next(self._session_numbers)
@@ -233,7 +262,67 @@ class FakeHarnessGateway:
         self._set(run.position, session=None, dut_connected=self._facts[run.position].dut_connected and not disconnect)
         self._configs.pop(run.position, None)
         self._sessions.pop(run.position, None)
+        self._firmware.pop(run.position, None)
         self._finish(run, True, RunResult("", SUCCEEDED, (), tuple(run.cleanup)))
+
+    # ---- diagnostics (HARNESS_API.md sections 6 and 8) ------------------------------------------------------
+
+    def session_info(self, position: int) -> Call[SessionInfo]:
+        refused = self._refuse(position, ("session",))
+        if refused:
+            return Call.failed(refused)
+        config = self._configs[position]
+        roles = config.instrument_roles or tuple(INSTRUMENTS)
+        instruments = tuple(Instrument(role, *INSTRUMENTS.get(role, ("Not on this station", "")))
+                            for role in roles)
+        dut = DutInfo(config.dut_kind, PARTS.get(config.dut_kind, ""),
+                      f"44{position:02d}A2F3" if config.real_serial_number else "", self._facts[position].dut_connected)
+        return Call.succeeded(SessionInfo(config, OPEN, dut, instruments, self._firmware[position]))
+
+    def firmware(self, position: int) -> Call[Firmware]:
+        refused = self._refuse(position, ("session",))
+        if refused:
+            return Call.failed(refused)
+        return Call.succeeded(self._firmware[position])
+
+    def refresh_firmware(self, position: int) -> Call[str]:
+        refused = self._refuse(position, ("session", "idle"))
+        if refused:
+            return Call.failed(refused)
+        run = self._start("firmware_refresh", position, None)
+        kind = self._configs[position].dut_kind
+
+        def refreshed() -> None:
+            self._firmware[position] = self._load_firmware(kind)
+            self._finish(run, True, None)
+        self._steps_then(run, list(FIRMWARE_STEPS), "setup", refreshed)
+        return Call.succeeded(run.activity_id)
+
+    def modules(self, activity_id: str) -> Call[Tuple[ImportedModule, ...]]:
+        modules = self._modules.get(activity_id)
+        if modules is None:
+            return Call.failed(ApiError(ErrorCode.NOT_FOUND, f"no run {activity_id}"))
+        return Call.succeeded(tuple(modules))
+
+    def _load_firmware(self, dut_kind: str) -> Firmware:
+        load = next(self._firmware_loads)
+        return Firmware(PLATFORMS.get(dut_kind, dut_kind), "8.1.2", sha256(f"{dut_kind} firmware, load {load}"))
+
+    def _imported(self, run: _Run, test_class: str) -> None:
+        """What a step's test code imports: its own module, then the framework's, each once per run."""
+        modules = self._modules.setdefault(run.activity_id, [])
+        summary = next((s for s in self._summaries.values() if s.test_class == test_class), None)
+        config = self._plan_configs.get(run.plan.plan_id) if run.plan is not None else None
+        reload_dirs = [d.rstrip("\\").lower() + "\\" for d in (config.reload_dirs if config else ())]
+        found = [] if summary is None else [(
+            ".".join(p for p in ("tests.series_six", summary.suite, summary.group, _snake(test_class)) if p),
+            "\\".join(p for p in (ROOT, "tests", "series_six", summary.suite, summary.group,
+                                   f"{_snake(test_class)}.py") if p))]
+        found += [(name, FRAMEWORK + "\\" + name.split(".", 1)[1].replace(".", "\\") + ".py")
+                  for name in FRAMEWORK_MODULES]
+        for name, source in found:
+            if all(m.name != name for m in modules):
+                modules.append(ImportedModule(name, source, any(source.lower().startswith(d) for d in reload_dirs)))
 
     # ---- plans and runs ----------------------------------------------------------------------------------
 
@@ -347,6 +436,7 @@ class FakeHarnessGateway:
             return
         step = plan.steps[index]
         started = self._clock()
+        self._imported(run, step.test_class)
         self._progress(run, "step_started", step.instance, index + 1, len(plan.steps), step.step_id)
         self._log(run, f"▶ {step.instance}", "harness")
 

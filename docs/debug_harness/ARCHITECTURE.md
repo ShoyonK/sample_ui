@@ -84,7 +84,7 @@ app/          composition root: builds everything and wires it (container.py), t
 | Folder | Holds |
 |---|---|
 | `models/` | dataclasses for the configuration, the station's facts and events, instances, plans and results (standard library only) |
-| `core/` | pure logic: the configuration form as data and its checks (`config_form.py`), the section 8 state label and what each action needs (`states.py`), the instance tree (`test_tree.py`), a sequence file's instance list as the Sequences page edits it, keeping the rest of the file (`sequence_doc.py`), an instance file's problems from the shared library (`instance_check.py`), which the Tests page checks as the user types and the fake station checks on read and save (H-XML-2) |
+| `core/` | pure logic: the configuration form as data and its checks (`config_form.py`), the section 8 state label and what each action needs (`states.py`), the instance tree (`test_tree.py`), the Diagnostics snapshot, which is also the allowlist of what it may share (`diagnostics.py`), a sequence file's instance list as the Sequences page edits it, keeping the rest of the file (`sequence_doc.py`), an instance file's problems from the shared library (`instance_check.py`), which the Tests page checks as the user types and the fake station checks on read and save (H-XML-2) |
 | `state/` | `StationState` (link, identity, every position's facts, the open session's config), `PreferencesState`, `StatusLine` |
 | `stores/files.py` | the files in the home folder: atomic writes, schema version, profile names that can't be paths |
 | `gateway/` | `port.py` (one interface per API area), `activities.py` (routes each activity's events to whoever started it), `fake/` (the harness API in memory, with a small workspace) |
@@ -92,6 +92,7 @@ app/          composition root: builds everything and wires it (container.py), t
 | `domains/setup/` | the configuration draft and profiles (Setup page) |
 | `domains/tests/` | the instance tree, the selected instance's XML and its edits, saving with the SHA-256 check, Run Test / Run once (Tests page) |
 | `domains/sequences/` | the user's sequences (framework files in `~/.debug_harness/sequences`, through the shared library), the run order as edited, saved as it changes, and Run Sequence / Run once through the Tests service (Sequences page). The selected entry is the Tests page's current instance, so both pages share one XML editor state |
+| `domains/diagnostics/` | the snapshot (taken when the page opens and on request, from what the GUI holds and `session.info`), its export and copy; the firmware, read when a session opens and after each activity, and its refresh (an activity that stays on this page); the modules the last run imported (Diagnostics page) |
 | `domains/run/` | the plan waiting for Start, then the activity in progress: set-up, steps, cleanup, abort, the outcome (Run page) |
 | `domains/console/` | the docked console's bounded lines |
 

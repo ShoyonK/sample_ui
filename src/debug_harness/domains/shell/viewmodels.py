@@ -28,6 +28,7 @@ PAGES: List[Dict[str, str]] = [
     {"key": "tests", "label": "Tests", "icon": "flask"},
     {"key": "sequences", "label": "Sequences", "icon": "list"},
     {"key": "run", "label": "Run", "icon": "play"},
+    {"key": "diagnostics", "label": "Diagnostics", "icon": "pulse"},
 ]
 
 
@@ -233,6 +234,10 @@ class ShellViewModel(BaseViewModel):
     @pyqtProperty(QObject, constant=True)
     def sequences(self) -> QObject:
         return self._children["sequences"]
+
+    @pyqtProperty(QObject, constant=True)
+    def diagnostics(self) -> QObject:
+        return self._children["diagnostics"]
 
     @pyqtProperty(QObject, constant=True)
     def run(self) -> QObject:
