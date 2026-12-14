@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from station_protocol import jsonrpc
 from station_protocol.catalog import BY_EVENT, TOPICS
-from station_protocol.framing import FrameError, FrameReader, decode_body, encode_frame
+from station_protocol.framing import DEFAULT_PORT, FrameError, FrameReader, decode_body, encode_frame
 from station_protocol.method import check_params, wrap_result
 from bench_kit.call import Call
 from sibench_ui.gateway.errors import ApiError, ErrorCode
@@ -32,7 +32,6 @@ from sibench_ui.gateway.wire.codec import CodecError, decode, to_wire
 from sibench_ui.gateway.wire.events import NAMES, encode_event
 from sibench_ui.models.station import CallLate
 
-DEFAULT_PORT = 47800
 
 
 class _Connection:

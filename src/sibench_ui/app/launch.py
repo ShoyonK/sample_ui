@@ -23,7 +23,8 @@ from sibench_ui.gateway.api.client import ApiStationGateway
 from sibench_ui.gateway.fake.chip import build_chip
 from sibench_ui.gateway.fake.fake_station import FakeStationGateway
 from sibench_ui.gateway.fake.scenarios import SCENARIOS, Scenario, apply_scenario
-from sibench_ui.gateway.fake.server import DEFAULT_PORT, serve
+from sibench_ui.gateway.fake.server import serve
+from station_protocol.framing import DEFAULT_PORT
 from sibench_ui.gateway.port import CLIENT, PROTOCOL, StationGateway
 from sibench_ui.gateway.replay import ReplayStationServer
 from sibench_ui.gateway.replay.server import MIN_SPEED

@@ -1,4 +1,5 @@
-"""Length-prefixed frames: a 4-byte big-endian length, then a UTF-8 JSON body of at most 16 MB."""
+"""Length-prefixed frames: a 4-byte big-endian length, then a UTF-8 JSON body of at most 16 MB, over TCP on
+loopback (STATION_API.md section 3: the port comes from the workspace config, DEFAULT_PORT when it has none)."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ import struct
 from typing import Any, List
 
 MAX_FRAME = 16 * 1024 * 1024
+DEFAULT_PORT = 47800
 _HEADER = struct.Struct(">I")
 
 
