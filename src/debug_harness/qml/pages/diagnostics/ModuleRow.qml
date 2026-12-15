@@ -19,7 +19,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: model.name
-                elide: Text.ElideMiddle
+                wrapMode: Text.Wrap     // names and paths are never cut short
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontSm
                 color: Theme.textPrimary
@@ -32,7 +32,7 @@ Item {
         Text {
             Layout.fillWidth: true
             text: model.source
-            elide: Text.ElideMiddle
+            wrapMode: Text.Wrap     // names and paths are never cut short
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted

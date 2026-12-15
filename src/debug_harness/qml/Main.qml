@@ -71,8 +71,8 @@ ApplicationWindow {
                 }
                 ConsoleDock {
                     Layout.fillWidth: true
-                    // a quarter of the window at most: at 150 % in a small window the pages need the room
-                    Layout.preferredHeight: Math.min(Math.max(150, Theme.px(170)), window.height * 0.25)
+                    // open, a quarter of the window at most: at 150 % in a small window the pages need the room
+                    panelHeight: Math.min(Math.max(150, Theme.px(170)), window.height * 0.25)
                 }
             }
         }

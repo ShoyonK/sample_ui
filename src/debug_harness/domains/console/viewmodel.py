@@ -1,4 +1,5 @@
-"""ConsoleViewModel: the docked console's lines (time, level, text), newest at the bottom."""
+"""ConsoleViewModel: the docked console's lines (time, level, text), newest at the bottom, and whether it's open:
+it starts closed, a strip at the bottom of the window, so the pages have the room."""
 
 from __future__ import annotations
 
@@ -19,11 +20,13 @@ class ConsoleViewModel(BaseViewModel):
         self._log = log
         self._lines = DictListModel(["time", "level", "text"], self)
         self._dropped_text = ""
+        self._open = False
         self._clocks: Dict[int, str] = {}
         log.changed.connect(self._refresh)
         self._refresh()
 
     droppedText = qprop(str, "_dropped_text", changed)
+    open = qprop(bool, "_open", changed)
 
     def _clock(self, ts: float) -> str:
         """HH:MM:SS, formatted once per second shown: each new line used to format all 2000 again."""
@@ -44,6 +47,10 @@ class ConsoleViewModel(BaseViewModel):
                                for line in self._log.lines])
         dropped = self._log.dropped
         self._update(dropped_text=f"{dropped} older lines dropped" if dropped else "")
+
+    @pyqtSlot()
+    def toggle(self) -> None:
+        self._update(open=not self._open)
 
     @pyqtSlot()
     def clear(self) -> None:

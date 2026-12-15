@@ -7,7 +7,8 @@ import "../tests"
 
 // The Sequences page, laid out as the client's Sequencer: the instance tree to add from on the left; on the right
 // the open sequence's run order, and the selected instance's XML below it, which can be popped out into its own
-// window (H-SEQ-2, section 9.3). The split between them can be dragged. Run Sequence runs it in the open session;
+// window (H-SEQ-2, section 9.3). The run order is as tall as its instances, up to a limit, and the XML has the
+// rest; dragging the split between them sets that limit. Run Sequence runs it in the open session;
 // Run once in a session of its own.
 Item {
     id: root
@@ -34,6 +35,7 @@ Item {
     property alias runOnceButton: runOnceButton
     property alias runSequenceButton: runSequenceButton
     property alias xmlPane: xmlPane
+    property alias orderCard: orderCard
     property alias split: split
 
     RowLayout {
@@ -98,15 +100,36 @@ Item {
             orientation: Qt.Vertical
             // a gap the size of the page's spacing, to drag
             handle: Item {
+                id: splitHandle
                 objectName: "sequenceSplitHandle"
                 implicitHeight: Theme.s3
+                ToolTip.visible: SplitHandle.hovered && !SplitHandle.pressed
+                ToolTip.delay: 600
+                ToolTip.text: "Drag to set how tall the run order can grow"
+                // a grip, shown on hover, so the gap reads as something to drag
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: Theme.px(36)
+                    height: 3
+                    radius: 1.5
+                    color: Theme.borderStrong
+                    opacity: splitHandle.SplitHandle.hovered || splitHandle.SplitHandle.pressed ? 1 : 0
+                }
             }
 
             Card {
-                SplitView.preferredHeight: root.height * 0.45
-                SplitView.minimumHeight: Math.max(220, Theme.px(220))
+                id: orderCard
+                objectName: "sequenceOrderCard"
+                // as tall as its contents (one row per instance), up to the limit; past it, the list scrolls
+                readonly property real fitHeight: orderColumn.implicitHeight + 2 * Theme.s3
+                // the limit is a share of the split, so it follows the window; a drag on the split sets it
+                property real share: 0.55
+                readonly property real limit: split.height * share
+                SplitView.preferredHeight: Math.min(fitHeight, limit)
+                SplitView.minimumHeight: Math.min(fitHeight, Math.max(160, Theme.px(160)))
 
                 ColumnLayout {
+                    id: orderColumn
                     anchors.fill: parent
                     anchors.margins: Theme.s3
                     spacing: Theme.s2
@@ -194,16 +217,55 @@ Item {
                             objectName: "entryList"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
+                            Layout.preferredHeight: contentHeight
                             clip: true
-                            spacing: 2
+                            spacing: 1
                             boundsBehavior: Flickable.StopAtBounds
                             ScrollBar.vertical: AppScrollBar { }
                             delegate: EntryRow {
                                 width: entryList.width
                             }
                         }
+                        Text {
+                            id: fileConditionLabel
+                            objectName: "fileConditionNote"
+                            Layout.fillWidth: true
+                            text: "The file also has its own conditions."
+                            wrapMode: Text.WordWrap
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontXs
+                            color: Theme.textMuted
+                        }
+                        Text {
+                            id: fileProblemsLabel
+                            objectName: "fileProblems"
+                            Layout.fillWidth: true
+                            text: "A problem with the file"
+                            wrapMode: Text.WordWrap
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontXs
+                            color: Theme.dangerFg
+                        }
+                    }
+
+                    Text {
+                        id: conditionLabel
+                        objectName: "sequenceConditionLabel"
+                        Layout.fillWidth: true
+                        text: "Runs at 25 °C (simulated chamber), from the configuration"
+                        wrapMode: Text.WordWrap
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontXs
+                        color: Theme.textMuted
+                    }
+                    // the run order's buttons on the left, the run buttons on the right, in one row
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
                         Flow {
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            visible: orderPane.visible
                             spacing: Theme.s2
                             AppButton {
                                 id: removeButton
@@ -233,44 +295,9 @@ Item {
                                 small: true
                             }
                         }
-                        Text {
-                            id: fileConditionLabel
-                            objectName: "fileConditionNote"
-                            Layout.fillWidth: true
-                            text: "The file also has its own conditions."
-                            wrapMode: Text.WordWrap
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fontXs
-                            color: Theme.textMuted
-                        }
-                        Text {
-                            id: fileProblemsLabel
-                            objectName: "fileProblems"
-                            Layout.fillWidth: true
-                            text: "A problem with the file"
-                            wrapMode: Text.WordWrap
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fontXs
-                            color: Theme.dangerFg
-                        }
-                    }
-
-                    Text {
-                        id: conditionLabel
-                        objectName: "sequenceConditionLabel"
-                        Layout.fillWidth: true
-                        Layout.topMargin: Theme.s2
-                        text: "Runs at 25 °C (simulated chamber), from the configuration"
-                        wrapMode: Text.WordWrap
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontXs
-                        color: Theme.textMuted
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.s2
                         Item {
                             Layout.fillWidth: true
+                            visible: !orderPane.visible
                         }
                         AppButton {
                             id: runOnceButton

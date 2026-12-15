@@ -170,7 +170,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: modelData.value
-                                elide: Text.ElideMiddle
+                                wrapMode: Text.Wrap     // names and paths are never cut short
                                 font.family: Theme.fontMono
                                 font.pixelSize: Theme.fontSm
                                 color: Theme.textPrimary
@@ -194,7 +194,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.leftMargin: Theme.s3
                             text: modelData
-                            elide: Text.ElideMiddle
+                            wrapMode: Text.Wrap     // names and paths are never cut short
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.fontXs
                             color: Theme.warnFg
@@ -252,7 +252,7 @@ Item {
                         objectName: "modulesTitle"
                         Layout.fillWidth: true
                         text: "Imported by Run of Bring-up"
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap     // it can name an instance: never cut short
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontHeading
                         font.weight: Font.DemiBold

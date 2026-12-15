@@ -303,6 +303,14 @@ def test_the_run_page_is_empty_before_anything_runs(dh):
 
 # ---- console ---------------------------------------------------------------------------------------------------
 
+
+def test_the_console_starts_closed_and_toggles(dh):
+    assert dh.console.open is False
+    dh.console.toggle()
+    assert dh.console.open is True
+    dh.console.toggle()
+    assert dh.console.open is False
+
 def test_the_console_shows_harness_and_test_output_with_levels(dh):
     dh.fake.script_failure(SWEEP, "gain too low")
     dh.open_session()

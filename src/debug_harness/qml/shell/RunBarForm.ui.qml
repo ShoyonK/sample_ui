@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import BenchKit.Theme 1.0
 import BenchKit.Components 1.0
@@ -29,7 +30,10 @@ Rectangle {
         Text {
             id: titleLabel
             objectName: "runTitle"
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
             text: "Run of Debug_Sequence"
+            wrapMode: Text.Wrap     // it can name an instance: never cut short
             font.family: Theme.fontUi
             font.pixelSize: Theme.fontSm
             font.weight: Font.DemiBold
@@ -46,10 +50,20 @@ Rectangle {
             objectName: "runMessage"
             Layout.fillWidth: true
             text: "Step 2 of 3: T.GpPmonTest.01.LPW.0001.0000.0000.0000 · 1 of 3 done"
+            // two lines at most, so a long reason doesn't push the page up: the instance it names comes first and
+            // fits in them; the rest is in the tip, and Copy has all of it
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
             elide: Text.ElideRight
             font.family: Theme.fontUi
             font.pixelSize: Theme.fontSm
             color: Theme.textMuted
+            ToolTip.visible: messageHover.hovered && truncated
+            ToolTip.text: text
+            ToolTip.delay: 400
+            HoverHandler {
+                id: messageHover
+            }
         }
         IconButton {
             id: copyOutcomeButton

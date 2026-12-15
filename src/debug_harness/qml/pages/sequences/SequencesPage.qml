@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15
 import BenchKit.Theme 1.0
 
 SequencesPageForm {
@@ -60,6 +61,20 @@ SequencesPageForm {
     runSequenceButton.busy: vm.busy
     runSequenceButton.tip: vm.canRunSequence ? "Runs the sequence in the open session" : vm.runSequenceWhy
     runSequenceButton.onClicked: vm.runSequence()
+
+    // a drag on the split sets the run order's limit, as a share of the split; after it, the run order fits its
+    // instances up to that again: dragged past them, it comes back to them, and more instances can fill it
+    Connections {
+        target: page.split
+        function onResizingChanged() {
+            if (page.split.resizing)
+                return
+            page.orderCard.share = page.orderCard.height / page.split.height
+            page.orderCard.SplitView.preferredHeight = Qt.binding(function() {
+                return Math.min(page.orderCard.fitHeight, page.orderCard.limit)
+            })
+        }
+    }
 
     SequenceXml {
         parent: page.xmlPane

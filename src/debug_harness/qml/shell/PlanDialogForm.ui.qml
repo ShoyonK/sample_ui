@@ -31,7 +31,7 @@ ColumnLayout {
         Layout.leftMargin: 20
         Layout.rightMargin: 20
         text: "Run of Debug_Sequence"
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap     // it can name an instance: never cut short
         font.family: Theme.fontUi
         font.pixelSize: Theme.fontLg
         font.weight: Font.DemiBold

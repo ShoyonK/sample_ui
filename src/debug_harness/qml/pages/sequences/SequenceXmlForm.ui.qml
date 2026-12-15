@@ -32,7 +32,7 @@ Item {
                 objectName: "sequenceXmlName"
                 Layout.fillWidth: true
                 text: "T.GpPmonTest.01.LPW.0001.0000.0000.0000"
-                elide: Text.ElideMiddle
+                wrapMode: Text.Wrap     // an instance's name is never cut short
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontSm
                 font.weight: Font.DemiBold

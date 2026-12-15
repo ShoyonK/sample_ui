@@ -66,7 +66,7 @@ Item {
                     id: rootLabel
                     Layout.fillWidth: true
                     text: "C:\\bench\\workspaces\\six_rf_workspace"
-                    elide: Text.ElideMiddle
+                    wrapMode: Text.Wrap     // names and paths are never cut short
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.fontXs
                     color: Theme.textMuted
@@ -112,7 +112,7 @@ Item {
                         objectName: "instanceName"
                         Layout.fillWidth: true
                         text: "T.GpPmonTest.01.LPW.0001.0000.0000.0000"
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap     // names and paths are never cut short
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fontHeading
                         font.weight: Font.DemiBold
@@ -129,7 +129,7 @@ Item {
                     id: metaLabel
                     Layout.fillWidth: true
                     text: "GpPmonTest · DUT LPW · tests\\series_six\\gp_test_suite\\GpPmonTest"
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap     // names and paths are never cut short
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontXs
                     color: Theme.textMuted

@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 from PyQt5.QtCore import QPointF, Qt, QtMsgType
 from PyQt5.QtGui import QGuiApplication
+from PyQt5.QtTest import QTest
 
 from debug_harness.app.application import Application
 from debug_harness.domains.tests.service import CHECK_PAUSE_MS
@@ -148,6 +149,29 @@ def test_cancel_from_the_run_bar(window):
     assert window.text("statePill") == "Cancelling"
     window.advance(RUN_MS)
     assert window.text("runOutcome") == "Cancelled"
+
+
+
+def test_the_console_starts_closed_and_opens_from_its_strip(window):
+    assert not window.visible("console")
+    window.click("consoleToggle")
+    window.wait_for(lambda: window.visible("console"))
+    window.click("consoleToggle")
+    window.wait_for(lambda: not window.visible("console"))
+
+
+def test_the_console_opens_at_its_newest_line(window):
+    for n in range(60):                       # written while it's closed
+        window.h.container.console_log.write("info", f"line {n}")
+    window.settle()
+    window.click("consoleToggle")
+    window.wait_for(lambda: window.visible("console"))
+    window.settle()
+    lines = window.find("consoleLines")
+    window.wait_for(lambda: lines.property("contentY") + lines.height()
+                    >= lines.property("contentHeight") + lines.property("originY") - 1)
+    window.click("consoleClearButton")        # its Clear is in the strip
+    assert window.h.container.console_log.lines == []
 
 
 def test_collapse_all_closes_the_tree(window):
@@ -324,6 +348,61 @@ def test_the_xml_is_below_the_run_order_across_the_page(window):
     # the editor is as wide as the run order beside the tree: not a narrow column
     assert xml.width() > page.width() * 0.9
     assert window.text("sequenceXmlName") == PMON
+
+
+
+def test_the_run_order_is_as_tall_as_its_instances_up_to_a_limit(window):
+    window.navigate("sequences")
+    make_sequence(window, PMON, SWEEP)
+    window.settle()
+    card, rows = window.find("sequenceOrderCard"), window.find("entryList")
+    # two instances: no blank space under them, the XML has it
+    assert card.height() == pytest.approx(card.property("fitHeight"), abs=1)
+    assert rows.height() == pytest.approx(rows.property("contentHeight"), abs=1)
+    short = card.height()
+    every = [i.name for i in window.h.container.tests.instances]
+    window.h.sequences.select(1)
+    for name in every:
+        window.h.sequences.toggle(name)
+    window.h.sequences.addPicked()
+    window.settle()
+    assert card.height() > short                                   # it grows with them
+    for _ in range(3):                                             # past the limit it stops, and scrolls
+        for name in every:
+            window.h.sequences.toggle(name)
+        window.h.sequences.addPicked()
+    window.settle()
+    assert card.height() == pytest.approx(card.property("limit"), abs=1)
+    assert rows.property("contentHeight") > rows.height()
+
+
+def test_dragging_the_split_sets_the_run_orders_limit(window):
+    window.navigate("sequences")
+    make_sequence(window, *[i.name for i in window.h.container.tests.instances])
+    window.settle()
+    card, handle = window.find("sequenceOrderCard"), window.find("sequenceSplitHandle")
+    before = card.height()
+    point = handle.mapToScene(QPointF(handle.width() / 2, handle.height() / 2)).toPoint()
+    QTest.mousePress(window.window, Qt.LeftButton, Qt.NoModifier, point)
+    for step in range(1, 9):
+        QTest.mouseMove(window.window, point - type(point)(0, 10 * step))
+        window.settle()
+    QTest.mouseRelease(window.window, Qt.LeftButton, Qt.NoModifier, point - type(point)(0, 80))
+    window.settle()
+    assert card.height() == pytest.approx(before - 80, abs=2)
+    assert card.property("limit") == pytest.approx(card.height(), abs=1)
+    share = card.property("share")
+    window.window.resize(1440, 760)            # the limit is a share of the page: it follows the window
+    window.settle()
+    assert card.property("limit") == pytest.approx(window.find("sequenceSplit").height() * share, abs=1)
+    assert card.height() <= card.property("limit") + 1
+    window.window.resize(1440, 900)
+    window.settle()
+    window.h.sequences.clear()          # fewer instances than the limit: it fits them again
+    window.h.sequences.toggle(PMON)
+    window.h.sequences.addPicked()
+    window.settle()
+    assert card.height() == pytest.approx(card.property("fitHeight"), abs=1) and card.height() < before - 80
 
 
 def test_the_xml_pops_out_and_comes_back(window):

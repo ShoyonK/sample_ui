@@ -34,7 +34,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: model.instance
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap     // an instance's name is never cut short
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontSm
                 color: Theme.textPrimary

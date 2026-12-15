@@ -8,6 +8,9 @@ Rectangle {
     property var model
     property string title: "Console"
     property bool clearable: true
+    // off where the title and Clear are shown around the panel (the harness's console strip): the lines start
+    // at the top
+    property bool headed: true
     signal clearRequested()
 
     radius: Theme.radius
@@ -18,6 +21,7 @@ Rectangle {
 
     Text {
         id: heading
+        visible: panel.headed
         x: 12
         y: 8
         text: panel.title
@@ -27,7 +31,7 @@ Rectangle {
     }
     AbstractButton {
         objectName: "consoleClear_" + panel.title
-        visible: panel.clearable
+        visible: panel.clearable && panel.headed
         anchors.right: parent.right
         anchors.rightMargin: Theme.s2
         y: 4
@@ -48,8 +52,9 @@ Rectangle {
     }
     ListView {
         id: lines
+        objectName: "consoleLines"
         anchors.fill: parent
-        anchors.topMargin: 28
+        anchors.topMargin: panel.headed ? 28 : Theme.s2
         anchors.margins: Theme.s3
         clip: true
         model: panel.model

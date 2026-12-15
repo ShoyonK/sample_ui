@@ -26,7 +26,7 @@ RowLayout {
         Text {
             Layout.fillWidth: true
             text: model.path
-            elide: Text.ElideMiddle
+            wrapMode: Text.Wrap     // names and paths are never cut short
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontXs
             color: Theme.textMuted
