@@ -109,17 +109,13 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                 }
             }
-            Text {
+            InstanceName {
                 id: nameText
                 width: Theme.nameCol
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
-                text: root.testName
-                wrapMode: Text.WrapAnywhere
-                font.family: Theme.mono
-                font.pixelSize: Theme.fontBody
-                font.bold: root.rowSelected
-                color: root.rowSelected ? Theme.accentText : Theme.text
+                name: root.testName
+                selected: root.rowSelected
             }
             Text {
                 width: Theme.tagCol

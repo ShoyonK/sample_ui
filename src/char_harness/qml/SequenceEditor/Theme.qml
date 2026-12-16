@@ -60,7 +60,7 @@ QtObject {
     readonly property int rowHeight: Math.round(40 * fontScale)
 
     // ---- coverage grid column widths
-    readonly property int nameCol: Math.round(250 * fontScale)   // instance names wrap, never elide
+    readonly property int nameCol: Math.round(300 * fontScale)   // fits an instance name on one line
     readonly property int tagCol: Math.round(70 * fontScale)
     readonly property int condCol: Math.round(104 * fontScale)
     readonly property int splitsCol: Math.round(160 * fontScale)

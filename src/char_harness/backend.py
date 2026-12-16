@@ -707,8 +707,13 @@ class Backend(QObject):
 
     @pyqtProperty("QVariantList", notify=changed)
     def runPlan(self):
+        """One entry per chamber temperature, in run order: its conditions, each with the tests (by their XML
+        instance names, in the coverage table's order) that run there."""
+        tags = {t.name: t.tag for t in self._seq.tests}
         return [{"temp": f"{fmt_num(t)} °C", "step": f"step {i}",
-                 "text": "\n".join(f"{self._cond_display(c)} → {', '.join(tests)}" for c, tests in groups)}
+                 "runs": sum(len(tests) for _, tests in groups),
+                 "conditions": [{"label": self._cond_display(c),
+                                 "tests": [{"name": n, "tag": tags[n]} for n in tests]} for c, tests in groups]}
                 for i, (t, groups) in enumerate(self._seq.run_plan(), 1)]
 
     @pyqtProperty("QVariantList", notify=changed)

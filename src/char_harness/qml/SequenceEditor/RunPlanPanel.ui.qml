@@ -75,35 +75,94 @@ Card {
 
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+        // Laid out like the coverage table: a header strip per chamber temperature, then one row per test
+        // with its XML instance name (wrapped, never elided) and its tag.
         Column {
             id: planCol
             width: planFlick.width - 10
+            spacing: 8
 
             Repeater {
                 model: root.runPlan
-                Item {
+                Column {
+                    id: stepCol
                     width: planCol.width
-                    implicitHeight: Math.max(stepText.implicitHeight, tempCol.implicitHeight) + 14
+                    readonly property var step: modelData
 
-                    Rectangle { width: parent.width; height: 1; color: Theme.divider }
-
-                    Column {
-                        id: tempCol
-                        x: 0
-                        y: 7
-                        width: Math.round(62 * Theme.fontScale)
-                        Text { text: modelData.temp; font.pixelSize: Theme.fontBody; font.bold: true; color: Theme.text }
-                        Text { text: modelData.step; font.pixelSize: Theme.fontTiny; color: Theme.textMuted }
+                    Rectangle {
+                        width: parent.width
+                        height: Math.round(30 * Theme.fontScale)
+                        radius: Theme.radiusSmall
+                        color: Theme.headerRow
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: stepCol.step.temp
+                            font.pixelSize: Theme.fontBody
+                            font.bold: true
+                            color: Theme.text
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: stepCol.step.step + " · " + stepCol.step.runs + (stepCol.step.runs === 1 ? " run" : " runs")
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.textMuted
+                        }
                     }
-                    Text {
-                        id: stepText
-                        x: Math.round(74 * Theme.fontScale)
-                        y: 7
-                        width: parent.width - Math.round(74 * Theme.fontScale)
-                        text: modelData.text
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.text
+
+                    Repeater {
+                        model: stepCol.step.conditions
+                        Column {
+                            id: condCol
+                            width: stepCol.width
+                            readonly property var cond: modelData
+
+                            Text {
+                                leftPadding: 10
+                                topPadding: 6
+                                bottomPadding: 2
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                text: "at " + condCol.cond.label
+                                font.pixelSize: Theme.fontSmall
+                                font.bold: true
+                                color: Theme.condText
+                            }
+
+                            Repeater {
+                                model: condCol.cond.tests
+                                Item {
+                                    width: condCol.width
+                                    implicitHeight: Math.max(Math.round(28 * Theme.fontScale), nameText.implicitHeight + 10)
+
+                                    InstanceName {
+                                        id: nameText
+                                        x: 10
+                                        width: parent.width - Theme.tagCol - 20
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: modelData.name
+                                    }
+                                    Text {
+                                        x: parent.width - Theme.tagCol
+                                        width: Theme.tagCol
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.tag
+                                        elide: Text.ElideRight
+                                        font.pixelSize: Theme.fontSmall
+                                        color: Theme.textMuted
+                                    }
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        width: parent.width
+                                        height: 1
+                                        color: Theme.divider
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

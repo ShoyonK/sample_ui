@@ -80,10 +80,19 @@ QtObject {
     readonly property int runCount: 63
     readonly property int tempChanges: 2
     readonly property string duration: "4 h 09 m"
+    // { temp, step, runs, conditions: [{ label, tests: [{ name, tag }] }] }, in run order
     readonly property var runPlan: [
-        { temp: "25 °C", step: "step 1", text: "rt → rx_sens, rx_blocking, tx_power, active_current" },
-        { temp: "85 °C", step: "step 2", text: "hot → rx_sens, rx_blocking, tx_power, active_current\nhot_low_io → rx_sens, rx_blocking, active_current" },
-        { temp: "-40 °C", step: "step 3", text: "cold → rx_sens, tx_power" }
+        { temp: "25 °C", step: "step 1", runs: 3, conditions: [
+            { label: "rt", tests: [
+                { name: "T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000", tag: "rx" },
+                { name: "T.TxPowerTest.01.HPW.0001.0000.0000.0000", tag: "tx" },
+                { name: "T.GpPmonTest.01.LPW.0001.0000.0000.0000", tag: "power" }] }] },
+        { temp: "85 °C", step: "step 2", runs: 3, conditions: [
+            { label: "hot", tests: [
+                { name: "T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000", tag: "rx" },
+                { name: "T.TxPowerTest.01.HPW.0001.0000.0000.0000", tag: "tx" }] },
+            { label: "hot_low_io", tests: [
+                { name: "T.GpPmonTest.01.LPW.0001.0000.0000.0000", tag: "power" }] }] }
     ]
     readonly property var cellPanel: {"empty": false, "title": "T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000  @  hot", "subtitle": "85 °C · runs on splits A–F", "idle": "", "sections": [{"name": "MEAS_SETTINGS", "props": [{"name": "DMM_AutoRange", "key": "MEAS_SETTINGS.DMM_AutoRange", "value": "True", "mixed": false, "overridden": false, "hint": "default True · Boolean"}, {"name": "DC_meas_AvgNum", "key": "MEAS_SETTINGS.DC_meas_AvgNum", "value": "40", "mixed": false, "overridden": true, "hint": "default 20 · Int32"}]}, {"name": "RADIO", "props": [{"name": "PHY", "key": "RADIO.PHY", "value": "PHY_Bluetooth_1M_prod", "mixed": false, "overridden": false, "hint": "default PHY_Bluetooth_1M_prod · String"}, {"name": "DUT_Frequency_Hz", "key": "RADIO.DUT_Frequency_Hz", "value": "[2402e6, 2440e6, 2480e6]", "mixed": false, "overridden": false, "hint": "default [2402e6, 2440e6, 2480e6] · List[Double]"}]}], "rowLabel": "T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000 at every condition"}
     readonly property var conditionChoices: [{"id": "sweep:s1", "label": "Sweep -30 → -14 °C · step 2 (whole sweep)"}, {"id": "cold", "label": "cold"}, {"id": "-30C", "label": "-30 °C"}, {"id": "-28C", "label": "-28 °C"}, {"id": "-26C", "label": "-26 °C"}, {"id": "-24C", "label": "-24 °C"}, {"id": "-22C", "label": "-22 °C"}, {"id": "-20C", "label": "-20 °C"}, {"id": "-18C", "label": "-18 °C"}, {"id": "-16C", "label": "-16 °C"}, {"id": "-14C", "label": "-14 °C"}, {"id": "rt", "label": "rt"}, {"id": "50C", "label": "50 °C"}, {"id": "hot", "label": "hot"}, {"id": "hot_low_io", "label": "hot_low_io"}]

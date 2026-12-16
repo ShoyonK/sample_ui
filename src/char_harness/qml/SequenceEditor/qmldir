@@ -3,6 +3,7 @@ singleton Theme 1.0 Theme.qml
 singleton DesignData 1.0 DesignData.qml
 
 Card 1.0 Card.qml
+InstanceName 1.0 InstanceName.qml
 Pill 1.0 Pill.qml
 Btn 1.0 Btn.qml
 SearchField 1.0 SearchField.qml
