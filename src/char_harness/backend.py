@@ -670,7 +670,11 @@ class Backend(QObject):
     # ------------------------------------------------------------ files
     @pyqtSlot(result=str)
     def generateXml(self):
-        return self._seq.to_xml()
+        try:
+            return self._seq.to_xml()
+        except ValueError as e:   # an exception escaping a slot would abort the app
+            self.message.emit(f"Can't generate the XML: {e}")
+            return f"Can't generate the XML: {e}"
 
     @pyqtSlot()
     def save(self):
@@ -691,7 +695,11 @@ class Backend(QObject):
         if self._seq.has_errors():
             self.message.emit("Fix validation errors before saving")
             return
-        self._path = self._seq.save(path)
+        try:
+            self._path = self._seq.save(path)
+        except (ValueError, OSError) as e:   # nothing written for a ValueError: the XML is built first
+            self.message.emit(f"Couldn't save: {e}")
+            return
         self._dirty = False
         self.message.emit(f"Saved {self._path.name} and {self._path.with_suffix('.xml').name}")
         self.changed.emit()
@@ -709,7 +717,8 @@ class Backend(QObject):
 
     @pyqtSlot()
     def newSequence(self):
-        self._set_sequence(Sequence("Untitled", dict(self._seq.defaults), rails=list(self._seq.rails)), None)
+        self._set_sequence(Sequence("Untitled", dict(self._seq.defaults), rails=list(self._seq.rails),
+                                    release_dir=self._seq.release_dir), None)
         self.message.emit("New sequence — add conditions, tests and rules")
 
     @pyqtSlot()

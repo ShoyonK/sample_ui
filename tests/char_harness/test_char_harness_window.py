@@ -102,3 +102,43 @@ def test_the_release_folder_field_edits_the_sequence(qapp, qtbot, tmp_path):
         for window in engine.rootObjects():
             window.close()
         engine.deleteLater()
+
+
+def test_xml_errors_are_reported_not_raised(qapp, tmp_path):
+    backend = Backend()
+    backend._seq.tests[0].description = "bad\x0bchar"
+    messages: list = []
+    backend.message.connect(messages.append)
+    assert backend.generateXml().startswith("Can't generate the XML")
+    backend._write(tmp_path / "s.yaml")
+    assert any(m.startswith("Couldn't save") for m in messages)
+    assert not (tmp_path / "s.yaml").exists()
+
+
+def test_a_new_sequence_keeps_the_release_folder(qapp):
+    backend = Backend()
+    backend.setReleaseDir("C:/releases/x")
+    backend.newSequence()
+    assert backend.releaseDir == "C:/releases/x"
+
+
+def test_ctrl_s_saves_the_release_folder_being_typed(qapp, qtbot, tmp_path):
+    from PyQt5.QtCore import QObject, Qt
+
+    backend = Backend()
+    backend._path = tmp_path / "s.yaml"   # saves there, with no Save As dialog
+    engine = create_engine(backend, [], Preferences(tmp_path / "prefs.json"))
+    try:
+        window = engine.rootObjects()[0]
+        window.show()
+        qtbot.waitExposed(window)
+        field = window.findChild(QObject, "releaseField")
+        field.forceActiveFocus(Qt.OtherFocusReason)
+        field.setProperty("text", "C:/releases/typed")
+        qtbot.keyClick(window, Qt.Key_S, Qt.ControlModifier)
+        qtbot.waitUntil(lambda: (tmp_path / "s.xml").exists())
+        assert "<release_dir>C:/releases/typed</release_dir>" in (tmp_path / "s.xml").read_text(encoding="utf-8")
+    finally:
+        for w in engine.rootObjects():
+            w.close()
+        engine.deleteLater()

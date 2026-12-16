@@ -85,7 +85,15 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequence: StandardKey.Save; onActivated: backend.save() }
+    Shortcut {
+        sequence: StandardKey.Save
+        // commit the field being typed in first: a shortcut doesn't end its editing
+        onActivated: {
+            var item = win.activeFocusItem
+            if (item && item.editingFinished) item.editingFinished()
+            backend.save()
+        }
+    }
     Shortcut { sequence: StandardKey.Open; onActivated: backend.open() }
     Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: prefs.zoomIn() }
     Shortcut { sequence: "Ctrl+-"; onActivated: prefs.zoomOut() }

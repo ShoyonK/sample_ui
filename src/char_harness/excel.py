@@ -168,6 +168,7 @@ def import_xlsx(path: str | Path, base: Sequence) -> Sequence:
         raise ValueError("No test rows found under 'Test'")
 
     seq_name = Path(path).stem
-    seq = Sequence(seq_name, defaults, conditions, tests, rules, rails=rails)
+    # the sheet has no release folder: keep the one already set
+    seq = Sequence(seq_name, defaults, conditions, tests, rules, rails=rails, release_dir=base.release_dir)
     seq.sort_conditions()
     return seq

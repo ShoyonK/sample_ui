@@ -82,3 +82,31 @@ def test_release_dir_is_written_and_kept(tmp_path: Path, seq):
     assert parse_sequence(seq.to_xml()).sequences[0].conditions.release_dir == "C:/releases/char_5594"
     assert Sequence.load(seq.save(tmp_path / "s.yaml")).release_dir == "C:/releases/char_5594"
     assert not any("release_dir" in m.text for m in seq.validate())
+
+
+def test_text_xml_cant_hold_leaves_both_files_untouched(tmp_path: Path, seq):
+    seq.tests[0].description = "bad\x0bchar"
+    with pytest.raises(ValueError):
+        seq.save(tmp_path / "s.yaml")
+    assert not (tmp_path / "s.yaml").exists() and not (tmp_path / "s.xml").exists()
+
+
+def test_soak_minutes_are_exact(seq):
+    seq.defaults["soak_s"] = 100
+    text = parse_sequence(seq.to_xml()).sequences[0].conditions.env_preset.text
+    row = next(r for r in text.splitlines() if r.startswith("25,"))
+    assert float(row.split(",")[1]) * 60 == pytest.approx(100, abs=1e-9)
+
+
+def test_a_fractional_dut_position_is_an_error(seq):
+    seq.defaults["dut_position"] = 1.5
+    assert seq.has_errors()
+    assert any("whole number" in m.text for m in seq.validate())
+
+
+def test_excel_import_keeps_the_release_folder(tmp_path: Path, seq):
+    from char_harness import excel
+
+    seq.release_dir = "C:/releases/x"
+    path = excel.export_xlsx(seq, tmp_path / "s.xlsx")
+    assert excel.import_xlsx(path, seq).release_dir == "C:/releases/x"

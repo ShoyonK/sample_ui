@@ -663,6 +663,8 @@ class Sequence:
             msgs.append(Message("warn", f"Resolve before release: {test} differs between {', '.join(names)} "
                                         f"(all {fmt_num(temp)} °C). The runner picks conditions by temperature alone, "
                                         "so the XML runs it at all of them"))
+        if not float(self.defaults["dut_position"]).is_integer():
+            msgs.append(Message("error", f"DUT position must be a whole number, not {fmt_num(self.defaults['dut_position'])}"))
         if not self.release_dir.strip():
             msgs.append(Message("warn", "No release folder set (release_dir): the runner looks for the test "
                                         "instances there"))
@@ -732,7 +734,7 @@ class Sequence:
                     exclude=json.dumps(excluded) if excluded else None,
                     overrides=overrides or None))
         header = ",".join(["Temperature", "Soak Time", *self.rails])
-        rows = [",".join([fmt_num(c.temp), fmt_num(self.value(c, "soak_s") / 60),
+        rows = [",".join([fmt_num(c.temp), _minutes(self.value(c, "soak_s")),
                           *(fmt_num(self.value(c, r)) for r in self.rails)]) for c in used]
         table = "\n".join([header, *rows])
         sequence = ts.TestSequence(
@@ -747,7 +749,8 @@ class Sequence:
         return f"{prop.section}.{name}" if prop else name
 
     def to_xml(self) -> str:
-        """The runner's XML file. Raises test_sequence's SequenceFileError if the schema wouldn't accept it."""
+        """The runner's XML file. Raises ValueError if it can't be written: text XML can't hold (control
+        characters), or test_sequence's SequenceFileError if the schema wouldn't accept it."""
         return sequence_to_xml(self.to_model()).decode("utf-8")
 
     # ------------------------------------------------------------ YAML
@@ -818,8 +821,9 @@ class Sequence:
     def save(self, path: str | Path) -> Path:
         """Write <name>.yaml (source) and <name>.xml (generated) side by side."""
         path = Path(path).with_suffix(".yaml")
+        xml = self.to_xml()   # first: if it can't be written (ValueError), neither file is touched
         path.write_text(yaml.safe_dump(self.to_dict(), sort_keys=False, allow_unicode=True), encoding="utf-8")
-        path.with_suffix(".xml").write_text(self.to_xml(), encoding="utf-8")
+        path.with_suffix(".xml").write_text(xml, encoding="utf-8")
         return path
 
     @classmethod
@@ -902,3 +906,9 @@ def sample_sequence() -> Sequence:
 def _json_num(v: float) -> int | float:
     """25 rather than 25.0 in Exclude, as the schema's example writes it."""
     return int(v) if float(v).is_integer() else v
+
+
+def _minutes(seconds: float) -> str:
+    """A soak in the env-preset's minutes, exactly: 300 -> "5", 100 -> "1.6666666666666667"."""
+    m = seconds / 60
+    return fmt_num(m) if float(m).is_integer() else repr(float(m))
