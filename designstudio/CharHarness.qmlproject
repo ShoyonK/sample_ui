@@ -1,0 +1,28 @@
+import QmlProject 1.1
+
+// Open this file in Qt Design Studio (File > Open Project).
+// Preview.qml renders MainScreen with DesignData, so no Python is needed.
+// Every *.ui.qml form also opens on its own in the Form Editor.
+Project {
+    mainFile: "src/char_harness/qml/Preview.qml"
+
+    QmlFiles {
+        directory: "../src/char_harness/qml"
+    }
+    JavaScriptFiles {
+        directory: "../src/char_harness/qml"
+    }
+    ImageFiles {
+        directory: "../src/char_harness/qml"
+    }
+    Files {
+        filter: "qmldir"
+        directory: "../src/char_harness/qml"
+    }
+
+    importPaths: [ "../src/char_harness/qml", "../src/bench_kit/qml" ]
+
+    // Current Design Studio releases preview with a bundled Qt 6. The QML here
+    // uses Qt 5.15-compatible syntax, so it runs on PyQt5 and previews in Qt 6.
+    qt6Project: true
+}

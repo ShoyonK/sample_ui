@@ -1,0 +1,54 @@
+module SequenceEditor
+singleton Theme 1.0 Theme.qml
+singleton DesignData 1.0 DesignData.qml
+
+Card 1.0 Card.qml
+Pill 1.0 Pill.qml
+Btn 1.0 Btn.qml
+SearchField 1.0 SearchField.qml
+
+MainScreen 1.0 MainScreen.ui.qml
+ToolbarForm 1.0 ToolbarForm.ui.qml
+Toolbar 1.0 Toolbar.qml
+StatusBar 1.0 StatusBar.ui.qml
+
+DefaultsPanelForm 1.0 DefaultsPanelForm.ui.qml
+DefaultsPanel 1.0 DefaultsPanel.qml
+DefaultFieldForm 1.0 DefaultFieldForm.ui.qml
+DefaultField 1.0 DefaultField.qml
+
+ConditionsPanelForm 1.0 ConditionsPanelForm.ui.qml
+ConditionsPanel 1.0 ConditionsPanel.qml
+ConditionCardForm 1.0 ConditionCardForm.ui.qml
+ConditionCard 1.0 ConditionCard.qml
+
+RulesPanelForm 1.0 RulesPanelForm.ui.qml
+RulesPanel 1.0 RulesPanel.qml
+RuleRowForm 1.0 RuleRowForm.ui.qml
+RuleRow 1.0 RuleRow.qml
+
+CoveragePanelForm 1.0 CoveragePanelForm.ui.qml
+CoveragePanel 1.0 CoveragePanel.qml
+CoverageRowForm 1.0 CoverageRowForm.ui.qml
+CoverageRow 1.0 CoverageRow.qml
+CoverageCellForm 1.0 CoverageCellForm.ui.qml
+CoverageCell 1.0 CoverageCell.qml
+CoverageHeaderCellForm 1.0 CoverageHeaderCellForm.ui.qml
+SplitChipForm 1.0 SplitChipForm.ui.qml
+SplitChip 1.0 SplitChip.qml
+
+RunPlanPanel 1.0 RunPlanPanel.ui.qml
+CellSettingsPanelForm 1.0 CellSettingsPanelForm.ui.qml
+CellSettingsPanel 1.0 CellSettingsPanel.qml
+PropertyRowForm 1.0 PropertyRowForm.ui.qml
+PropertyRow 1.0 PropertyRow.qml
+ValidationPanel 1.0 ValidationPanel.ui.qml
+
+AddTestDialogForm 1.0 AddTestDialogForm.ui.qml
+AddTestDialog 1.0 AddTestDialog.qml
+ConditionDialogForm 1.0 ConditionDialogForm.ui.qml
+ConditionDialog 1.0 ConditionDialog.qml
+RuleDialogForm 1.0 RuleDialogForm.ui.qml
+RuleDialog 1.0 RuleDialog.qml
+XmlPreviewForm 1.0 XmlPreviewForm.ui.qml
+XmlPreview 1.0 XmlPreview.qml

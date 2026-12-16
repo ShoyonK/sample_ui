@@ -5,10 +5,12 @@ description = "SiBench frontend: PyQt5 + QML, MVVM, runs against a fake Station 
 requires-python = "==3.10.5"
 dependencies = [
     "lxml>=5.3,<7",
+    "openpyxl>=3.1",
     "orjson>=3.10,<4",
     "pydantic>=2.9,<3",
     "PyQt5==5.15.11",
     "PyQt5-Qt5==5.15.2",
+    "PyYAML>=6.0",
 ]
 
 [dependency-groups]
@@ -24,13 +26,14 @@ dev = [
 sibench = "sibench_ui.__main__:main"
 sibench-trace = "station_client.trace_inspect:main"
 debug-harness = "debug_harness.app.launch:main"
+char-harness = "char_harness.app:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence"]
+packages = ["src/sibench_ui", "src/debug_harness", "src/char_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence"]
 
 [tool.uv]
 package = true
