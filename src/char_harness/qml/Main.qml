@@ -132,7 +132,12 @@ ApplicationWindow {
         }
         function onSplitToggled(test, letter) { backend.toggleSplit(test, letter) }
         function onRemoveTestRequested(test) { backend.removeTest(test) }
-        function onAddTestRequested() { addTestDialog.open() }
+        function onAddTestRequested() {
+            // what the workspace offers now: set on opening, so the closed dialog doesn't follow every change
+            addTestDialog.instances = backend.instanceChoices
+            addTestDialog.workspaceRoot = backend.workspaceRoot
+            addTestDialog.open()
+        }
         function onTagSelected(tag) { backend.setTagFilter(tag) }
         function onSearchEdited(text) { backend.setCoverageSearch(text) }
     }

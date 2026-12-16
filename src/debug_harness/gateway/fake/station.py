@@ -18,7 +18,7 @@ from bench_kit.observable import Event
 from bench_kit.scheduler import Scheduler
 from debug_harness.core.instance_check import instance_issues
 from debug_harness.gateway.fake.plans import expand_sequence
-from debug_harness.gateway.fake.workspace import ROOT, demo_instances, sha256
+from harness_api.demo import ROOT, demo_instances, sha256
 from debug_harness.models.config import DutLayout, HarnessConfig, RailLayout
 from debug_harness.models.diagnostics import DutInfo, Firmware, ImportedModule, Instrument, SessionInfo
 from debug_harness.models.station import (ABORTING, EXECUTING, IDLE, OPEN, ActivityFinished, ActivityProgress,

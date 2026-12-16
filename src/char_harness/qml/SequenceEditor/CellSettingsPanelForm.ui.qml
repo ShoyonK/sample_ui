@@ -11,7 +11,7 @@ Card {
     height: 520
     title: "Cell settings"
 
-    // { empty, title, subtitle, idle, rowLabel, sections: [{ name, props: [{ name, value, mixed, overridden, hint }] }] }
+    // { empty, title, subtitle, idle, rowLabel, sections: [{ name, props: [{ name, key, value, mixed, overridden, hint }] }] }
     property var cellPanel: DesignData.cellPanel
     property string error: ""
 
@@ -52,7 +52,7 @@ Card {
         visible: !root.cellPanel.empty
         Layout.fillWidth: true
         Layout.preferredWidth: 10
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap   // at spaces, and inside an instance name only where it must: never elide
         textFormat: Text.StyledText
         text: "<b>" + root.cellPanel.title + "</b>&nbsp;&nbsp;<font color='" + Theme.textMuted + "'>"
               + root.cellPanel.subtitle + "</font>"
@@ -74,7 +74,7 @@ Card {
             y: 6
             width: parent.width - 20
             text: "⚠  " + root.cellPanel.idle
-            elide: Text.ElideRight
+            wrapMode: Text.WrapAnywhere
             font.pixelSize: Theme.fontSmall
             color: Theme.warnText
         }
@@ -121,6 +121,7 @@ Card {
                             width: propCol.width
                             panel: root
                             name: modelData.name
+                            key: modelData.key
                             value: modelData.value
                             mixed: modelData.mixed
                             overridden: modelData.overridden
@@ -136,7 +137,7 @@ Card {
         visible: root.error !== ""
         Layout.fillWidth: true
         text: root.error
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap
         font.pixelSize: Theme.fontSmall
         color: Theme.errText
     }

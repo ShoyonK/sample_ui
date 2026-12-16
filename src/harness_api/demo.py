@@ -1,11 +1,15 @@
-"""The fake's test workspace: a few suites of instance files, as the station's tests.list would report them."""
+"""A demo test workspace: a few suites of instance files, as a station's tests.list would report them.
+
+Used by the in-memory fakes of the harness front ends until protocol 3's client exists."""
 
 from __future__ import annotations
 
 import hashlib
 from typing import Dict, List, Tuple
 
-from debug_harness.models.tests import InstanceSummary
+from bench_kit.call import Call
+from station_protocol.errors import ApiError, ErrorCode
+from harness_api.workspace import InstanceFile, InstanceSummary, Workspace, instance_issues
 
 ROOT = r"C:\bench\workspaces\six_rf_workspace"
 
@@ -60,3 +64,20 @@ def instance_xml(name: str, test_class: str, description: str) -> str:
 
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+class DemoWorkspace:
+    """Implements WorkspacePort in memory over the demo instances."""
+
+    def __init__(self) -> None:
+        summaries, self._texts = demo_instances()
+        self._summaries = {s.name: s for s in summaries}
+
+    def list_tests(self) -> Call[Workspace]:
+        return Call.succeeded(Workspace(ROOT, True, tuple(self._summaries.values())))
+
+    def read_instance(self, name: str) -> Call[InstanceFile]:
+        text = self._texts.get(name)
+        if text is None:
+            return Call.failed(ApiError(ErrorCode.NOT_FOUND, f"no instance {name}"))
+        return Call.succeeded(InstanceFile(name, text, instance_issues(name, text), sha256(text)))

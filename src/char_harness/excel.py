@@ -3,7 +3,7 @@
     A              B      C       D      ...   (one column per condition)
  1  Condition      rt     cold    hot
  2  Temperature    25     -40     85
- 3  Soak           300    300     300
+ 3  Soak (min)     5      5       5
  4  VDD_DIG        1.8    1.8     1.8
  ...
 10  (blank)
@@ -12,6 +12,7 @@
 
 Every row between Condition and the blank row is an environment row: Temperature, Soak,
 then one row per rail. Rails are whatever rows the sheet has, so add a row to add a rail.
+Soak is in minutes ("Soak (min)"); a sheet from the old editor, whose row is "Soak", is in seconds.
 
 On import, each test row becomes a per-test rule. Tag rules can be rebuilt in the editor.
 """
@@ -23,7 +24,10 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from .model import FIXED_KEYS, SPLITS, Condition, Rule, Sequence, Test, label, sample_props
+from .model import FIXED_KEYS, SOAK, SPLITS, Condition, Rule, Sequence, Test
+
+SOAK_ROW = "Soak (min)"
+OLD_SOAK_ROWS = ("soak", "soak time")   # the old editor's sheets: seconds
 
 HEAD_FILL = PatternFill("solid", fgColor="F1EFE8")
 BOLD = Font(bold=True)
@@ -40,7 +44,7 @@ def export_xlsx(seq: Sequence, path: str | Path) -> Path:
 
     env_rows = [("Condition", [c.name for c in conds]),
                 ("Temperature", [c.temp for c in conds]),
-                (label("soak_s"), [seq.value(c, "soak_s") for c in conds])]
+                (SOAK_ROW, [seq.value(c, SOAK) for c in conds])]
     env_rows += [(r, [seq.value(c, r) for c in conds]) for r in seq.rails]
     for i, (lab, vals) in enumerate(env_rows, 1):
         ws.cell(i, 1, lab).font = BOLD
@@ -119,8 +123,9 @@ def import_xlsx(path: str | Path, base: Sequence) -> Sequence:
     if "temperature" not in by_lower:
         raise ValueError("Row 'Temperature' not found under 'Condition'")
     temps = env_rows[by_lower["temperature"]]
-    soak_key = by_lower.get(label("soak_s").lower()) or by_lower.get("soak time")
-    rails = [k for k in env_rows if k.lower() not in ("temperature", "soak", "soak time", "dut pos")]
+    soak_key = by_lower.get(SOAK_ROW.lower())
+    old_soak_key = next((by_lower[k] for k in OLD_SOAK_ROWS if k in by_lower), None)
+    rails = [k for k in env_rows if k.lower() not in ("temperature", SOAK_ROW.lower(), *OLD_SOAK_ROWS, "dut pos")]
 
     # Defaults: soak/DUT position from the current sequence. A rail keeps its current
     # default if it exists there; a new rail defaults to its value in the first column.
@@ -128,7 +133,12 @@ def import_xlsx(path: str | Path, base: Sequence) -> Sequence:
     for r in rails:
         first = env_rows[r][1] if len(env_rows[r]) > 1 else None
         defaults[r] = base.defaults[r] if r in base.defaults else _num(first, f"{r} for {names[0]}")
-    env = {**({"soak_s": env_rows[soak_key]} if soak_key else {}), **{r: env_rows[r] for r in rails}}
+    env = {r: env_rows[r] for r in rails}
+    if soak_key:
+        env[SOAK] = env_rows[soak_key]
+    elif old_soak_key:   # seconds in the old editor's sheets
+        env[SOAK] = [v if j == 0 or v is None else _num(v, f"Soak for column {j}") / 60.0
+                     for j, v in enumerate(env_rows[old_soak_key])]
 
     conditions = []
     for j, name in enumerate(names, 1):
@@ -136,7 +146,7 @@ def import_xlsx(path: str | Path, base: Sequence) -> Sequence:
         ov = {}
         for k, row in env.items():
             if j < len(row) and row[j] is not None:
-                v = _num(row[j], f"{label(k)} for {name}")
+                v = _num(row[j], f"{k} for {name}")
                 if v != defaults[k]:
                     ov[k] = v
         conditions.append(Condition(name, temp, ov))
@@ -159,9 +169,9 @@ def import_xlsx(path: str | Path, base: Sequence) -> Sequence:
         splits = [s for s in SPLITS if s in raw.upper()]
         if not splits:
             raise ValueError(f"{name}: splits '{raw}' must use letters {''.join(SPLITS)}")
-        # keep property definitions for tests the current sequence already knows
-        props = base.test(name).props if name in base.test_names else sample_props()
-        tests.append(Test(name, tag, props=[*props]))
+        # a test the current sequence has keeps its description and inputs; others get theirs from the workspace
+        known = base.test(name) if name in base.test_names else None
+        tests.append(Test(name, tag, known.description if known else "", list(known.props) if known else []))
         if at:
             rules.append(Rule("test", name, at, splits))
     if not tests:

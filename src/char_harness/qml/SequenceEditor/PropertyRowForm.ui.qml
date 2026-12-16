@@ -13,11 +13,12 @@ Item {
     implicitHeight: field.implicitHeight + 6
 
     property var panel: null
-    property string name: "supply_voltage_list"
+    property string name: "DC_meas_AvgNum"
+    property string key: "MEAS_SETTINGS.DC_meas_AvgNum"   // SECTION.name: what the backend calls it
     property string value: "[3.3, 3.4, 3.3]"
     property bool overridden: true
     property bool mixed: false
-    property string hint: "default [3.0, 3.1, 3.0] · list"
+    property string hint: "default 20 · Int32"
 
     property alias field: field
     property alias resetArea: resetArea

@@ -33,7 +33,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sibench_ui", "src/debug_harness", "src/char_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence"]
+packages = ["src/sibench_ui", "src/debug_harness", "src/char_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence", "src/harness_api"]
 
 [tool.uv]
 package = true
@@ -51,6 +51,6 @@ addopts = "-m 'not chaos'"
 # Strong typing at the boundaries, checked with pyrefly: uv run pyrefly check
 # (tests/unit/test_typing.py runs it too, so a type error fails the test suite)
 [tool.pyrefly]
-project-includes = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence"]
+project-includes = ["src/sibench_ui", "src/debug_harness", "src/bench_kit", "src/station_protocol", "src/station_client", "src/test_sequence", "src/harness_api"]
 search-path = ["src"]
 python-version = "3.10"

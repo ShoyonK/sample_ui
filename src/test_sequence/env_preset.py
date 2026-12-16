@@ -144,5 +144,36 @@ def parse_env_preset(text: str, path: str = "env-preset", *,
     return EnvTable(columns, tuple(conditions)), tuple(issues)
 
 
+def format_env_preset(columns: tuple[str, ...], conditions: tuple[Condition, ...]) -> str:
+    """The table text for these conditions, as parse_env_preset reads it back.
+
+    `columns` is the header: the temperature and soak headers, then one name per channel, and `Split_Enable` if the
+    conditions carry one. Soak is written in minutes; a channel the condition has no value for is an empty cell, a
+    current limit is written as `voltage@current`. Numbers keep every digit, so they read back exactly.
+    """
+    lines = [",".join(columns)]
+    for condition in conditions:
+        cells = [format_number(condition.temperature_c), format_number(condition.soak_s / 60.0)]
+        for name in columns[2:]:
+            if name == SPLIT_ENABLE:
+                cells.append(condition.split_enable or "")
+                continue
+            channel = condition.channel(name)
+            if channel is None:
+                cells.append("")
+            elif channel.current_limit_a is None:
+                cells.append(format_number(channel.voltage_v))
+            else:
+                cells.append(f"{format_number(channel.voltage_v)}{VOLT_CURRENT_DELIM}"
+                             f"{format_number(channel.current_limit_a)}")
+        lines.append(",".join(cells))
+    return "\n".join(lines)
+
+
+def format_number(value: float) -> str:
+    """`25` for a whole number, else every digit Python keeps (`1.6666666666666667`), so it reads back exactly."""
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
 def _cell_number(text: str | None) -> float | None:
     return None if text is None else number(text)

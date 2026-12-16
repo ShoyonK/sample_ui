@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from debug_harness.core.instance_check import instance_issues
-from debug_harness.gateway.fake.workspace import sha256
+from harness_api.demo import sha256
 from debug_harness.models.tests import InstanceHash, InstanceSummary, Issue, Step
 from test_sequence import ArrayOfTestSequence, Condition, check, expand
 

@@ -1,29 +1,25 @@
-"""Sequence data model. Pure Python, no Qt, so it can be unit-tested and reused.
+"""The planning model. Pure Python, no Qt and no files, so it can be unit-tested and reused.
 
 A sequence is:
-  * defaults   - values every condition starts from (soak, DUT position, rails)
+  * defaults   - values every condition starts from (soak in minutes, DUT position, rails)
   * conditions - named environment points; each states only what differs from defaults
-  * tests      - test names with a tag
+  * tests      - instances from the workspace, each with a tag and its typed inputs (PropDef)
   * rules      - "tests matching X run at conditions Y on splits Z"
   * overrides  - per (test, condition) exceptions to the rules
   * split_overrides - per test exceptions to the rule splits
+  * cell_settings   - per (test, condition) input values, as the instance file writes them
 
-Everything the UI shows (coverage grid, run plan, validation, XML) is derived.
+Everything the UI shows (coverage grid, run plan, validation) is derived. Reading and writing files is document.py;
+the workspace's instances are workspace.py.
 """
 from __future__ import annotations
 
-import ast
 import copy
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Literal
-import json
 
-import yaml
-
-from test_sequence import model as ts
-from test_sequence.sequence_xml import sequence_to_xml
+from test_sequence import parse_value
 
 # Rails a new sequence starts with. Each sequence keeps its own list (Sequence.rails),
 # so a file or Excel sheet with extra rail rows still loads.
@@ -32,9 +28,10 @@ RAILS = DEFAULT_RAILS  # backwards-compatible alias
 SPLITS = list("ABCDEF")
 ALL = "all"
 
-FIXED_KEYS = ["soak_s", "dut_position"]
-DEFAULT_LABELS = {"soak_s": "Soak", "dut_position": "DUT pos"}
-DEFAULT_UNITS = {"soak_s": "s", "dut_position": ""}
+SOAK = "soak_min"   # minutes, as the runner reads the env-preset's soak column (HARNESS_FRONTENDS.md 5.2)
+FIXED_KEYS = [SOAK, "dut_position"]
+DEFAULT_LABELS = {SOAK: "Soak", "dut_position": "DUT pos"}
+DEFAULT_UNITS = {SOAK: "min", "dut_position": ""}
 
 TEMP_RANGE = (-60.0, 150.0)
 RAIL_RANGE = (0.0, 3.8)
@@ -52,7 +49,7 @@ def unit(key: str) -> str:
 
 
 def short_label(key: str) -> str:
-    """Compact label for headers and chips: VDD_IO → IO, soak_s → Soak."""
+    """Compact label for headers and chips: VDD_IO → IO, soak_min → Soak."""
     return label(key).removeprefix("VDD_")
 
 
@@ -73,8 +70,11 @@ def splits_label(splits: list[str]) -> str:
 class Condition:
     name: str
     temp: float
-    overrides: dict[str, float] = field(default_factory=dict)  # rail or soak_s -> value
+    overrides: dict[str, float] = field(default_factory=dict)  # rail or soak_min -> value
     sweep: str = ""   # id of the Sweep this condition belongs to, "" for a standalone condition
+    # Kept from the file, not edited here: a rail's current limit (`V@A` cells) and the Split_Enable cell
+    current_limits: dict[str, float] = field(default_factory=dict)
+    split_enable: str | None = None
 
     @property
     def labeled(self) -> bool:
@@ -88,53 +88,31 @@ class Condition:
         return self.name if self.labeled else f"{fmt_num(self.temp)} °C"
 
 
-@dataclass
+@dataclass(frozen=True)
 class PropDef:
-    """A test property and its default, e.g. TEST_PROPERTIES / supply_voltage_list = [3.0, 3.1, 3.0].
-
-    In the real tool these come from the test's own definition file; here they're
-    sample values (see SAMPLE_PROPS) shaped like the old Test Executor's properties.
-    """
+    """One input of a test, as its instance file declares it: e.g. MEAS_SETTINGS / DC_meas_AvgNum, System.Int32,
+    default "20". Values are kept as the file's text; test_sequence.values parses them by type."""
     section: str
     name: str
-    default: object
+    type_name: str
+    default: str
 
+    @property
+    def path(self) -> str:
+        """How a sequence's TestInstanceOverrides names it."""
+        return f"{self.section}.{self.name}"
 
-def fmt_value(v: object) -> str:
-    """How a property value is shown and edited: strings bare, everything else as a literal."""
-    return v if isinstance(v, str) else repr(v)
+    @property
+    def type_label(self) -> str:
+        """`Int32`, `List[Double]`: the .NET type without its namespaces."""
+        return re.sub(r"\b(?:\w+\.)+(\w+)", r"\1", self.type_name).replace("`1", "")
 
-
-def kind_of(v: object) -> str:
-    if isinstance(v, bool):
-        return "true/false"
-    if isinstance(v, (int, float)):
-        return "number"
-    if isinstance(v, list):
-        return "list, e.g. [3.0, 3.1]"
-    if isinstance(v, dict):
-        return "dict, e.g. {'trim1': 3.0}"
-    return "text"
-
-
-def parse_value(text: str, default: object) -> object:
-    """Parse `text` as the same kind of value as `default`, or raise ValueError."""
-    text = text.strip()
-    if isinstance(default, str):
-        return text
-    try:
-        v = ast.literal_eval(text)
-    except (ValueError, SyntaxError):
-        raise ValueError(f"Expected a {kind_of(default)}") from None
-    if isinstance(default, bool):
-        ok = isinstance(v, bool)
-    elif isinstance(default, (int, float)):
-        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
-    else:
-        ok = isinstance(v, type(default))
-    if not ok:
-        raise ValueError(f"Expected a {kind_of(default)}")
-    return v
+    def parse(self, text: str) -> object:
+        """The value `text` stands for, or ValueError saying why it isn't one of this input's type."""
+        parsed = parse_value(self.type_name, text.strip())
+        if parsed.error:
+            raise ValueError(f"{self.name}: {parsed.error}")
+        return parsed.value
 
 
 SWEEP_REF = "sweep:"   # rules can target a whole sweep as "sweep:<id>"
@@ -162,16 +140,18 @@ class Sweep:
 
 @dataclass
 class Test:
+    """A test instance in the sequence (its TestInstanceName), with the inputs its file declares."""
     name: str
     tag: str
     description: str = ""
     props: list[PropDef] = field(default_factory=list)
+    test_type: str = "FrameworkTest"
 
-    def prop(self, name: str) -> PropDef:
+    def prop(self, path: str) -> PropDef:
         for p in self.props:
-            if p.name == name:
+            if p.path == path:
                 return p
-        raise ValueError(f"{self.name} has no property {name}")
+        raise ValueError(f"{self.name} has no input {path}")
 
 
 @dataclass
@@ -202,8 +182,8 @@ class Sequence:
     overrides: dict[tuple[str, str], bool] = field(default_factory=dict)
     split_overrides: dict[str, set[str]] = field(default_factory=dict)
     rails: list[str] = field(default_factory=lambda: list(DEFAULT_RAILS))
-    # Per-cell property overrides: (test, condition) -> {property: value}
-    cell_settings: dict[tuple[str, str], dict[str, object]] = field(default_factory=dict)
+    # Per-cell input values: (test, condition) -> {SECTION.name: value as the instance file writes it}
+    cell_settings: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
     sweeps: list[Sweep] = field(default_factory=list)
     release_dir: str = ""   # Conditions/release_dir: where the runner finds the test instances
 
@@ -215,7 +195,7 @@ class Sequence:
     @property
     def override_keys(self) -> list[str]:
         """What a condition can override, in display order."""
-        return ["soak_s", *self.rails]
+        return [SOAK, *self.rails]
 
     @property
     def condition_names(self) -> list[str]:
@@ -301,15 +281,15 @@ class Sequence:
         else:
             self.split_overrides[test_name] = cur
 
-    def add_test(self, name: str, tag: str, description: str = "") -> None:
+    def add_test(self, name: str, tag: str, description: str = "", props: list[PropDef] | None = None) -> None:
         name, tag = name.strip(), tag.strip()
         if not name:
-            raise ValueError("Enter a test name")
+            raise ValueError("Choose a test instance")
         if not tag:
             raise ValueError("Enter a tag")
         if name in self.test_names:
-            raise ValueError(f"A test named {name} already exists")
-        self.tests.append(Test(name, tag, description.strip(), sample_props()))
+            raise ValueError(f"{name} is already in the sequence")
+        self.tests.append(Test(name, tag, description.strip(), list(props or [])))
 
     def remove_test(self, name: str) -> None:
         self.tests = [t for t in self.tests if t.name != name]
@@ -341,7 +321,7 @@ class Sequence:
                 raise ValueError(f"{k} isn't a rail in this sequence")
             if k in self.rails and not RAIL_RANGE[0] <= v <= RAIL_RANGE[1]:
                 raise ValueError(f"{k} must be between {RAIL_RANGE[0]:g} and {RAIL_RANGE[1]:g} V")
-            if k == "soak_s" and v < 0:
+            if k == SOAK and v < 0:
                 raise ValueError("Soak can't be negative")
         # drop "overrides" that equal the default
         cond.overrides = {k: v for k, v in cond.overrides.items() if v != self.defaults.get(k)}
@@ -349,7 +329,10 @@ class Sequence:
             self.conditions.append(cond)
         else:
             i = self.condition_names.index(original)
-            cond.sweep = cond.sweep or self.conditions[i].sweep
+            kept = self.conditions[i]
+            cond.sweep = cond.sweep or kept.sweep
+            cond.current_limits = cond.current_limits or dict(kept.current_limits)
+            cond.split_enable = cond.split_enable if cond.split_enable is not None else kept.split_enable
             self.conditions[i] = cond
             if cond.name != original:
                 self._rename_condition(original, cond.name)
@@ -516,7 +499,7 @@ class Sequence:
             raise ValueError(f"{label(key)} must be a number") from None
         if key in self.rails and not RAIL_RANGE[0] <= v <= RAIL_RANGE[1]:
             raise ValueError(f"{key} must be between {RAIL_RANGE[0]:g} and {RAIL_RANGE[1]:g} V")
-        if key in ("soak_s", "dut_position") and v < 0:
+        if key in (SOAK, "dut_position") and v < 0:
             raise ValueError(f"{label(key)} can't be negative")
         self.defaults[key] = int(v) if key == "dut_position" else v
         # an override equal to the new default is no longer an override
@@ -525,45 +508,42 @@ class Sequence:
                 del c.overrides[key]
 
     # ------------------------------------------------------------ per-cell settings
-    def cell_value(self, test: str, cond: str, prop: str) -> object:
-        """Effective value of a property for one test at one condition."""
+    def cell_value(self, test: str, cond: str, path: str) -> str:
+        """Effective value of an input for one test at one condition, as the instance file writes it."""
         over = self.cell_settings.get((test, cond), {})
-        return over[prop] if prop in over else self.test(test).prop(prop).default
+        return over[path] if path in over else self.test(test).prop(path).default
 
-    def is_cell_overridden(self, test: str, cond: str, prop: str) -> bool:
-        return prop in self.cell_settings.get((test, cond), {})
+    def is_cell_overridden(self, test: str, cond: str, path: str) -> bool:
+        return path in self.cell_settings.get((test, cond), {})
 
     def has_cell_settings(self, test: str, cond: str) -> bool:
         return bool(self.cell_settings.get((test, cond)))
 
-    def set_cell_setting(self, cells: list[tuple[str, str]], prop: str, text: str) -> None:
-        """Set a property on several cells at once. A value equal to the test's default
-        removes the override. All-or-nothing: nothing changes if any cell rejects it."""
+    def set_cell_setting(self, cells: list[tuple[str, str]], path: str, text: str) -> None:
+        """Set an input on several cells at once. A value equal to the test's default removes the override.
+        All-or-nothing: nothing changes if any cell rejects it."""
         if not cells:
             raise ValueError("Select a cell first")
-        parsed = []
+        text = text.strip()
         for test, cond in cells:
             if cond not in self.condition_names:
                 raise ValueError(f"No condition named {cond}")
-            default = self.test(test).prop(prop).default
-            try:
-                parsed.append(parse_value(text, default))
-            except ValueError as e:
-                raise ValueError(f"{prop}: {e}") from None
-        for (test, cond), value in zip(cells, parsed):
+            self.test(test).prop(path).parse(text)
+        for test, cond in cells:
+            prop = self.test(test).prop(path)
             over = self.cell_settings.setdefault((test, cond), {})
-            if value == self.test(test).prop(prop).default:
-                over.pop(prop, None)
+            if prop.parse(text) == _parsed_or_text(prop):
+                over.pop(path, None)
             else:
-                over[prop] = value
+                over[path] = text
             if not over:
                 del self.cell_settings[(test, cond)]
 
-    def reset_cell_setting(self, cells: list[tuple[str, str]], prop: str) -> None:
+    def reset_cell_setting(self, cells: list[tuple[str, str]], path: str) -> None:
         for key in cells:
             over = self.cell_settings.get(key)
             if over:
-                over.pop(prop, None)
+                over.pop(path, None)
                 if not over:
                     del self.cell_settings[key]
 
@@ -633,6 +613,7 @@ class Sequence:
 
     # ------------------------------------------------------------ validation
     def validate(self) -> list[Message]:
+        """The planning checks. What the file itself would get wrong is document.issues()."""
         msgs: list[Message] = []
         if not self.tests:
             msgs.append(Message("error", "Sequence has no tests"))
@@ -659,180 +640,13 @@ class Sequence:
         if idle:
             msgs.append(Message("warn", f"Custom settings on cell{'s' if len(idle) > 1 else ''} that don't run: "
                                         + ", ".join(idle)))
-        for test, temp, names in self.temperature_conflicts():
-            msgs.append(Message("warn", f"Resolve before release: {test} differs between {', '.join(names)} "
-                                        f"(all {fmt_num(temp)} °C). The runner picks conditions by temperature alone, "
-                                        "so the XML runs it at all of them"))
-        if not float(self.defaults["dut_position"]).is_integer():
-            msgs.append(Message("error", f"DUT position must be a whole number, not {fmt_num(self.defaults['dut_position'])}"))
-        if not self.release_dir.strip():
-            msgs.append(Message("warn", "No release folder set (release_dir): the runner looks for the test "
-                                        "instances there"))
         unused = [c for c in self.condition_names if c not in self.used()]
         if unused:
             msgs.append(Message("info", f"Unused condition{'s' if len(unused) > 1 else ''}: {', '.join(unused)}"))
         return msgs
 
-    def has_errors(self) -> bool:
-        return any(m.level == "error" for m in self.validate())
-
-    # ------------------------------------------------------------ XML
-    # The runner's file, as TestSequenceLibrary.xsd (v1.2) defines it, written by the shared test_sequence library
-    # (the same writer the Debug Harness uses; it refuses anything the schema doesn't accept). How the editor's
-    # model maps onto it:
-    #   conditions used by any test -> the env-preset table (soak in minutes, as the runner reads it)
-    #   a test's conditions         -> Exclude: the temperatures it doesn't run at. The runner excludes by
-    #                                  Temperature alone (Resolve before release: see temperature_conflicts)
-    #   a test's splits             -> IncludeSplitList, e.g. "A,C,E" (the runner doesn't apply it yet)
-    #   cell settings               -> TestInstanceOverrides <prop name="SECTION.name">; a test whose cells differ
-    #                                  is written as one instance per set of settings, each excluding the others'
-    #                                  temperatures
-    def _used_conditions(self) -> list[Condition]:
-        used = self.used()
-        return [c for c in self.conditions if c.name in used]
-
-    def temperature_conflicts(self) -> list[tuple[str, float, list[str]]]:
-        """(test, temperature, condition names) where a test's conditions or cell settings differ between conditions
-        of one temperature: the runner can't tell those apart. Resolve before release."""
-        out = []
-        by_temp: dict[float, list[str]] = {}
-        for c in self._used_conditions():
-            by_temp.setdefault(c.temp, []).append(c.name)
-        for test in self.tests:
-            conds = set(self.conditions_for(test))
-            if not conds:
-                continue
-            for temp, names in by_temp.items():
-                if len(names) < 2:
-                    continue
-                runs = [n in conds for n in names]
-                settings = {repr(sorted(self.cell_settings.get((test.name, n), {}).items())) for n in names if n in conds}
-                if any(runs) and (not all(runs) or len(settings) > 1):
-                    out.append((test.name, temp, names))
-        return out
-
-    def to_model(self) -> ts.ArrayOfTestSequence:
-        used = self._used_conditions()
-        all_temps = list(dict.fromkeys(c.temp for c in used))
-        instances = []
-        for test in self.tests:
-            conds, splits = self.conditions_for(test), self.splits_for(test)
-            if not conds or not splits:
-                continue
-            groups: dict[str, list[str]] = {}   # one instance per distinct set of cell settings
-            for c in conds:
-                groups.setdefault(repr(sorted(self.cell_settings.get((test.name, c), {}).items())), []).append(c)
-            for names in groups.values():
-                temps = {self.condition(n).temp for n in names}
-                excluded = [{"Temperature": _json_num(x)} for x in all_temps if x not in temps]
-                settings = self.cell_settings.get((test.name, names[0]), {})
-                overrides = tuple(ts.OverrideProp(self._prop_path(test, k), fmt_value(v)) for k, v in settings.items())
-                instances.append(ts.TestInstance(
-                    group_name=test.tag, name=test.name, test_type="FrameworkTest", selected=True,
-                    description=test.description,
-                    deprecated_lists=(("IncludeSplitList", ",".join(sorted(splits))),),
-                    exclude=json.dumps(excluded) if excluded else None,
-                    overrides=overrides or None))
-        header = ",".join(["Temperature", "Soak Time", *self.rails])
-        rows = [",".join([fmt_num(c.temp), _minutes(self.value(c, "soak_s")),
-                          *(fmt_num(self.value(c, r)) for r in self.rails)]) for c in used]
-        table = "\n".join([header, *rows])
-        sequence = ts.TestSequence(
-            name=self.name, dut_position=int(self.defaults["dut_position"]), dut_enabled=True,
-            groups=(ts.TestGroup(self.name, tuple(instances), selected=True),),
-            conditions=ts.Conditions(ts.EnvPreset(self.name, f"\n{table}\n"), self.release_dir))
-        return ts.ArrayOfTestSequence((sequence,))
-
-    @staticmethod
-    def _prop_path(test: Test, name: str) -> str:
-        prop = next((p for p in test.props if p.name == name), None)
-        return f"{prop.section}.{name}" if prop else name
-
-    def to_xml(self) -> str:
-        """The runner's XML file. Raises ValueError if it can't be written: text XML can't hold (control
-        characters), or test_sequence's SequenceFileError if the schema wouldn't accept it."""
-        return sequence_to_xml(self.to_model()).decode("utf-8")
-
-    # ------------------------------------------------------------ YAML
-    def to_dict(self) -> dict:
-        d: dict = {
-            "name": self.name,
-            "rails": list(self.rails),
-            "defaults": {k: self.defaults[k] for k in self.default_keys},
-            "conditions": [{"name": c.name, "temp": c.temp, **({"sweep": c.sweep} if c.sweep else {}),
-                            **dict(self.ordered_overrides(c))}
-                           for c in self.conditions],
-            "tests": [{"name": t.name, "tag": t.tag, **({"description": t.description} if t.description else {}),
-                       "properties": [{"section": p.section, "name": p.name, "default": p.default} for p in t.props]}
-                      for t in self.tests],
-            "rules": [{r.kind: r.value, "at": r.at, "splits": "".join(sorted(r.splits))} for r in self.rules],
-        }
-        if self.release_dir:
-            d["release_dir"] = self.release_dir
-        if self.overrides:
-            d["overrides"] = [{"test": t, "condition": c, "run": v} for (t, c), v in self.overrides.items()]
-        if self.split_overrides:
-            d["split_overrides"] = {t: "".join(sorted(s)) for t, s in self.split_overrides.items()}
-        if self.sweeps:
-            d["sweeps"] = [{"id": sw.id, "start": sw.start, "end": sw.end, "step": sw.step,
-                            **({"prefix": sw.prefix} if sw.prefix else {}),
-                            **({"overrides": dict(sw.overrides)} if sw.overrides else {})}
-                           for sw in self.sweeps]
-        if self.cell_settings:
-            d["cell_settings"] = [{"test": t, "condition": c, "values": dict(v)}
-                                  for (t, c), v in self.cell_settings.items()]
-        return d
-
-    @classmethod
-    def from_dict(cls, d: dict) -> Sequence:
-        raw_defaults = d.get("defaults") or {}
-        # Files saved before rails were configurable have no "rails" list: use their default keys.
-        rails = [str(r) for r in d.get("rails") or [k for k in raw_defaults if k not in FIXED_KEYS]]
-        rails = rails or list(DEFAULT_RAILS)
-        defaults = {k: raw_defaults.get(k, SAMPLE_DEFAULTS.get(k, 0.0)) for k in [*FIXED_KEYS, *rails]}
-        conds = []
-        for c in d.get("conditions", []):
-            c = dict(c)
-            name, temp, sweep = str(c.pop("name")), float(c.pop("temp")), str(c.pop("sweep", ""))
-            conds.append(Condition(name, temp, {k: float(v) for k, v in c.items()}, sweep=sweep))
-        tests = [Test(str(t["name"]), str(t["tag"]), str(t.get("description", "")),
-                      [PropDef(str(p["section"]), str(p["name"]), p["default"]) for p in t["properties"]]
-                      if "properties" in t else sample_props())
-                 for t in d.get("tests", [])]
-        rules = []
-        for r in d.get("rules", []):
-            kind = "tag" if "tag" in r else "test"
-            rules.append(Rule(kind, str(r[kind]), r.get("at", ALL), list(str(r.get("splits", "A")))))
-        seq = cls(str(d.get("name", "Untitled")), defaults, conds, tests, rules, rails=rails,
-                  release_dir=str(d.get("release_dir") or ""))
-        seq.sort_conditions()
-        for o in d.get("overrides", []) or []:
-            seq.overrides[(o["test"], o["condition"])] = bool(o["run"])
-        for t, s in (d.get("split_overrides") or {}).items():
-            seq.split_overrides[t] = set(str(s))
-        for sw in d.get("sweeps") or []:
-            seq.sweeps.append(Sweep(str(sw["id"]), float(sw["start"]), float(sw["end"]), float(sw["step"]),
-                                    str(sw.get("prefix", "")),
-                                    {k: float(v) for k, v in (sw.get("overrides") or {}).items()}))
-        for cs in d.get("cell_settings") or []:
-            seq.cell_settings[(cs["test"], cs["condition"])] = dict(cs["values"])
-        return seq
-
-    def save(self, path: str | Path) -> Path:
-        """Write <name>.yaml (source) and <name>.xml (generated) side by side."""
-        path = Path(path).with_suffix(".yaml")
-        xml = self.to_xml()   # first: if it can't be written (ValueError), neither file is touched
-        path.write_text(yaml.safe_dump(self.to_dict(), sort_keys=False, allow_unicode=True), encoding="utf-8")
-        path.with_suffix(".xml").write_text(xml, encoding="utf-8")
-        return path
-
-    @classmethod
-    def load(cls, path: str | Path) -> Sequence:
-        return cls.from_dict(yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {})
-
-
 SAMPLE_DEFAULTS: dict[str, float] = {
-    "soak_s": 300, "dut_position": 1,
+    SOAK: 5, "dut_position": 1,
     "VDD_DIG": 1.8, "VDD_VREG": 3.0, "VDD_IO": 3.3, "VDD_PA": 3.3, "VDD_RF": 3.3, "VDD_ANA": 3.3,
     "VDD_DEC": 0.0,
 }
@@ -859,18 +673,24 @@ def _temp_filter(term: str):
     return lambda v: v == x
 
 
-def sample_props() -> list[PropDef]:
-    """Sample properties, shaped like the old Test Executor's TEST_PROPERTIES / MEAS_SETTINGS."""
-    return [
-        PropDef("TEST_PROPERTIES", "PowerSupply", "QuadRole"),
-        PropDef("TEST_PROPERTIES", "supply_voltage_list", [3.0, 3.1, 3.0]),
-        PropDef("TEST_PROPERTIES", "trim_list", ["trim1", "trim2", "trim3"]),
-        PropDef("TEST_PROPERTIES", "volt_trim_dict", {"trim1": 3.0, "trim2": 3.1, "trim3": 3.5}),
-        PropDef("TEST_PROPERTIES", "vsm_switch", "SWITCH_NAME"),
-        PropDef("MEAS_SETTINGS", "averaging", 4),
-        PropDef("MEAS_SETTINGS", "rbw_khz", 100.0),
-        PropDef("MEAS_SETTINGS", "ref_level_dbm", -20.0),
-    ]
+def _parsed_or_text(prop: PropDef) -> object:
+    """The default's value, or its text if the file's default doesn't parse (so a typed value never equals it)."""
+    try:
+        return prop.parse(prop.default)
+    except ValueError:
+        return prop.default
+
+
+# The sample is made of the demo workspace's instances (harness_api.demo); their inputs come from the workspace.
+SAMPLE_TESTS = [
+    ("T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000", "rx", "ADC SNR"),
+    ("T.RxLpwAgcSweepTest.01.LPW.0001.0000.0000.0000", "rx", "AGC sweep"),
+    ("T.TxPowerTest.01.HPW.0001.0000.0000.0000", "tx", "Output power"),
+    ("T.TxSpuriousTest.01.HPW.0001.0000.0000.0000", "tx", "Spurious emissions"),
+    ("T.GpPmonTest.01.LPW.0001.0000.0000.0000", "power", "Power monitor"),
+    ("T.GpTempSensorTest.01.LPW.0001.0000.0000.0000", "power", "Temperature sensor"),
+    ("T.GpTempSensorTest.02.LPW.0001.0000.0000.0000", "debug", "Temperature sensor"),
+]
 
 
 def sample_sequence() -> Sequence:
@@ -883,32 +703,13 @@ def sample_sequence() -> Sequence:
             Condition("hot", 85),
             Condition("hot_low_io", 85, {"VDD_IO": 3.0}),
         ],
-        tests=[
-            Test("rx_sens", "rx", "RX sensitivity", sample_props()),
-            Test("rx_blocking", "rx", "RX blocking", sample_props()),
-            Test("tx_power", "tx", "TX output power", sample_props()),
-            Test("tx_harmonics", "tx", "TX harmonics", sample_props()),
-            Test("sleep_current", "power", "EM2 sleep current", sample_props()),
-            Test("active_current", "power", "Active current", sample_props()),
-            Test("debug_smoke", "debug", "Debug Test", sample_props()),
-        ],
+        tests=[Test(name, tag, description) for name, tag, description in SAMPLE_TESTS],
         rules=[
             Rule("tag", "rx", ALL, SPLITS[:]),
             Rule("tag", "power", ["rt", "hot_low_io"], ["A"]),
-            Rule("test", "debug_smoke", ["rt"], ["A"]),
+            Rule("test", SAMPLE_TESTS[6][0], ["rt"], ["A"]),
             Rule("tag", "tx", ["rt", "cold", "hot"], ["A", "C", "E"]),
         ],
     )
     seq.sort_conditions()
     return seq
-
-
-def _json_num(v: float) -> int | float:
-    """25 rather than 25.0 in Exclude, as the schema's example writes it."""
-    return int(v) if float(v).is_integer() else v
-
-
-def _minutes(seconds: float) -> str:
-    """A soak in the env-preset's minutes, exactly: 300 -> "5", 100 -> "1.6666666666666667"."""
-    m = seconds / 60
-    return fmt_num(m) if float(m).is_integer() else repr(float(m))

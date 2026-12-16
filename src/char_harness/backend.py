@@ -1,7 +1,10 @@
-"""Bridge between the Sequence model and QML.
+"""Bridge between the editor's layers and QML: the only Qt code besides app.py.
 
-QML reads everything through properties (all notify on `changed`) and edits
-through slots. User-facing results go out through the `message` signal.
+QML reads everything through properties (all notify on `changed`) and edits through slots. User-facing results go
+out through the `message` signal. Below it, in plain Python:
+  model.py     the planning model (conditions, tests, rules, coverage, settings)
+  document.py  the file: the framework's XML plus the .plan.json sidecar, through the shared test_sequence library
+  workspace.py the station's instances and their inputs, through the harness API's WorkspacePort
 """
 from __future__ import annotations
 
@@ -10,8 +13,13 @@ from pathlib import Path
 from PyQt5.QtCore import QObject, pyqtProperty, pyqtSignal, pyqtSlot
 from PyQt5.QtWidgets import QFileDialog
 
-from .model import (ALL, SPLITS, SWEEP_REF, Condition, Rule, Sequence, fmt, fmt_num, fmt_value,
-                    kind_of, label, sample_sequence, short_label, splits_label, unit)
+from harness_api import WorkspacePort
+from harness_api.demo import DemoWorkspace
+
+from . import document
+from .model import (ALL, SPLITS, SWEEP_REF, Condition, Message, Rule, Sequence, fmt, fmt_num, label,
+                    sample_sequence, short_label, splits_label, unit)
+from .workspace import WorkspaceService
 
 # Coverage header layout: how many key/value columns a condition's overrides use,
 # and how wide that condition's column is (in multiples of Theme.condCol).
@@ -27,8 +35,11 @@ class Backend(QObject):
     changed = pyqtSignal()
     message = pyqtSignal(str)
 
-    def __init__(self, seq: Sequence | None = None, path: Path | None = None):
+    def __init__(self, seq: Sequence | None = None, path: Path | None = None,
+                 workspace: WorkspacePort | None = None):
         super().__init__()
+        # The station's workspace; the in-memory demo one until protocol 3's client exists
+        self._workspace = WorkspaceService(workspace or DemoWorkspace())
         self._seq = seq or sample_sequence()
         self._path = path
         self._startup = ""
@@ -38,6 +49,8 @@ class Backend(QObject):
         self._search = ""                          # coverage matrix search text
         self._anchor: tuple[str, str] | None = None  # where a Shift-click range starts
         self._dirty = False
+        self._workspace.refresh().then(lambda _: self.changed.emit(), lambda _: self.changed.emit())
+        self._load_inputs()
 
     # ------------------------------------------------------------ helpers
     @property
@@ -65,7 +78,19 @@ class Backend(QObject):
         self._search = ""                          # coverage matrix search text
         self._anchor: tuple[str, str] | None = None  # where a Shift-click range starts
         self._dirty = False
+        self._load_inputs()
         self.changed.emit()
+
+    def _load_inputs(self) -> None:
+        """Each test's inputs come from its instance file in the workspace (C-7)."""
+        self._workspace.load_inputs(self._seq, self.changed.emit)
+
+    def _messages(self) -> list[Message]:
+        """Every check: planning (model), the file it would write (document), and the workspace."""
+        return self._seq.validate() + document.issues(self._seq) + self._workspace.issues(self._seq)
+
+    def _has_errors(self) -> bool:
+        return any(m.level == "error" for m in self._messages())
 
     # ------------------------------------------------------------ header
     @pyqtProperty(str, notify=changed)
@@ -90,7 +115,7 @@ class Backend(QObject):
 
     @pyqtProperty(str, notify=changed)
     def statusText(self):
-        msgs = self._seq.validate()
+        msgs = self._messages()
         errs = sum(m.level == "error" for m in msgs)
         warns = sum(m.level == "warn" for m in msgs)
         if errs:
@@ -99,7 +124,7 @@ class Backend(QObject):
 
     @pyqtProperty(bool, notify=changed)
     def hasErrors(self):
-        return self._seq.has_errors()
+        return self._has_errors()
 
     # ------------------------------------------------------------ lists for dialogs
     @pyqtProperty("QVariantList", notify=changed)
@@ -116,6 +141,18 @@ class Backend(QObject):
     @pyqtProperty("QVariantList", notify=changed)
     def testNames(self):
         return self._seq.test_names
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def instanceChoices(self):
+        """Workspace instances not yet in the sequence, for the Add test dialog (C-1)."""
+        taken = set(self._seq.test_names)
+        return [{"name": s.name, "testClass": s.test_class, "description": s.description}
+                for s in self._workspace.instances if s.name not in taken]
+
+    @pyqtProperty(str, notify=changed)
+    def workspaceRoot(self):
+        ws = self._workspace.workspace
+        return ws.root if ws else ""
 
     @pyqtProperty("QVariantList", notify=changed)
     def tagNames(self):
@@ -389,8 +426,18 @@ class Backend(QObject):
     # ------------------------------------------------------------ tests
     @pyqtSlot(str, str, str, result=bool)
     def addTest(self, name, tag, description):
-        ok = self._try(self._seq.add_test, name, tag, description)
+        name = name.strip()
+        summary = self._workspace.summary(name)
+        if summary is None:
+            self.message.emit(f"{name} isn't in the workspace" if name else "Choose a test instance")
+            return False
+        ok = self._try(self._seq.add_test, name, tag, description.strip() or summary.description)
         if ok:
+            def arrived(props) -> None:
+                if name in self._seq.test_names:
+                    self._seq.test(name).props = props
+                    self.changed.emit()
+            self._workspace.inputs(name).then(arrived)
             self.message.emit(f"Added {name.strip()}"
                               + ("" if self._seq.rule_conditions(self._seq.test(name.strip()))
                                  else " — no rule covers it yet; add one or tick cells"))
@@ -590,17 +637,18 @@ class Backend(QObject):
 
         # properties every selected test has, in the first test's order
         common = [p for p in self._seq.test(tests[0]).props
-                  if all(any(q.name == p.name for q in self._seq.test(t).props) for t in tests[1:])]
+                  if all(any(q.path == p.path for q in self._seq.test(t).props) for t in tests[1:])]
         sections: dict[str, list] = {}
         for p in common:
-            values = [self._seq.cell_value(t, c, p.name) for t, c in sel]
+            values = [self._seq.cell_value(t, c, p.path) for t, c in sel]
             mixed = any(v != values[0] for v in values[1:])
             sections.setdefault(p.section, []).append({
                 "name": p.name,
-                "value": "" if mixed else fmt_value(values[0]),
+                "key": p.path,
+                "value": "" if mixed else values[0],
                 "mixed": mixed,
-                "overridden": any(self._seq.is_cell_overridden(t, c, p.name) for t, c in sel),
-                "hint": f"default {fmt_value(p.default)} · {kind_of(p.default).split(',')[0]}",
+                "overridden": any(self._seq.is_cell_overridden(t, c, p.path) for t, c in sel),
+                "hint": f"default {p.default} · {p.type_label}",
             })
         row_label = (f"{tests[0]} at every condition" if len(tests) == 1
                      else f"these {len(tests)} tests at every condition")
@@ -619,7 +667,7 @@ class Backend(QObject):
         """Set a property on the selected cells (scope "cells") or on every condition of
         the selected tests (scope "row"). Unchanged values are ignored."""
         cells = self._scope_cells(scope)
-        current = {fmt_value(self._seq.cell_value(t, c, name)) for t, c in cells} if cells else set()
+        current = {self._seq.cell_value(t, c, name) for t, c in cells} if cells else set()
         if current == {text.strip()}:
             return True
         ok = self._try(self._seq.set_cell_setting, cells, name, text)
@@ -633,7 +681,7 @@ class Backend(QObject):
     def resetCellProperty(self, name, scope):
         cells = self._scope_cells(scope)
         if self._try(self._seq.reset_cell_setting, cells, name):
-            self.message.emit(f"{name} back to the test default" + (f" on {len(cells)} cells" if len(cells) > 1 else ""))
+            self.message.emit(f"{name.split('.')[-1]} back to the test default" + (f" on {len(cells)} cells" if len(cells) > 1 else ""))
 
     @pyqtSlot(str, str)
     def toggleCell(self, test, cond):
@@ -665,13 +713,13 @@ class Backend(QObject):
 
     @pyqtProperty("QVariantList", notify=changed)
     def validation(self):
-        return [{"level": m.level, "text": m.text} for m in self._seq.validate()]
+        return [{"level": m.level, "text": m.text} for m in self._messages()]
 
     # ------------------------------------------------------------ files
     @pyqtSlot(result=str)
     def generateXml(self):
         try:
-            return self._seq.to_xml()
+            return document.to_xml(self._seq)
         except ValueError as e:   # an exception escaping a slot would abort the app
             self.message.emit(f"Can't generate the XML: {e}")
             return f"Can't generate the XML: {e}"
@@ -685,35 +733,43 @@ class Backend(QObject):
 
     @pyqtSlot()
     def saveAs(self):
-        path, _ = QFileDialog.getSaveFileName(None, "Save sequence", f"{self._seq.name}.yaml",
-                                              "Sequence (*.yaml)")
+        path, _ = QFileDialog.getSaveFileName(None, "Save sequence", f"{self._seq.name}.xml",
+                                              "Sequence (*.xml)")
         if path:
             self._seq.name = Path(path).stem
             self._write(Path(path))
 
     def _write(self, path: Path) -> None:
-        if self._seq.has_errors():
+        if self._has_errors():
             self.message.emit("Fix validation errors before saving")
             return
         try:
-            self._path = self._seq.save(path)
+            self._path = document.write(self._seq, path)
         except (ValueError, OSError) as e:   # nothing written for a ValueError: the XML is built first
             self.message.emit(f"Couldn't save: {e}")
             return
         self._dirty = False
-        self.message.emit(f"Saved {self._path.name} and {self._path.with_suffix('.xml').name}")
+        self.message.emit(f"Saved {self._path.name} and {document.sidecar_path(self._path).name}")
         self.changed.emit()
 
     @pyqtSlot()
     def open(self):
-        path, _ = QFileDialog.getOpenFileName(None, "Open sequence", "", "Sequence (*.yaml *.yml)")
-        if not path:
-            return
+        path, _ = QFileDialog.getOpenFileName(None, "Open sequence", "",
+                                              "Sequence (*.xml);;Old editor's sequence (*.yaml *.yml)")
+        if path:
+            self.openFile(path)
+
+    def openFile(self, path: str | Path) -> bool:
+        path = Path(path)
         try:
-            self._set_sequence(Sequence.load(path), Path(path))
-            self.message.emit(f"Opened {Path(path).name}")
-        except Exception as e:  # noqa: BLE001 - surface any parse error to the user
-            self.message.emit(f"Couldn't open {Path(path).name}: {e}")
+            opened = document.read(path)
+        except (ValueError, OSError) as e:   # the library's SequenceFileError is a ValueError
+            self.message.emit(f"Couldn't open {path.name}: {e}")
+            return False
+        self._set_sequence(opened.sequence, opened.path)
+        self._dirty = path.suffix.lower() != ".xml"     # an import isn't saved until Save
+        self.message.emit(" · ".join([f"Opened {path.name}", *opened.notes]))
+        return True
 
     @pyqtSlot()
     def newSequence(self):

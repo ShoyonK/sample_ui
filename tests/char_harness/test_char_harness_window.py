@@ -97,7 +97,7 @@ def test_the_release_folder_field_edits_the_sequence(qapp, qtbot, tmp_path):
         field.editingFinished.emit()
         assert backend.releaseDir == "C:/releases/char_5594"
         assert "<release_dir>C:/releases/char_5594</release_dir>" in backend.generateXml()
-        assert not any("release_dir" in m.text for m in backend._seq.validate())
+        assert not any("release_dir" in m["text"] for m in backend.validation)
     finally:
         for window in engine.rootObjects():
             window.close()
@@ -110,9 +110,10 @@ def test_xml_errors_are_reported_not_raised(qapp, tmp_path):
     messages: list = []
     backend.message.connect(messages.append)
     assert backend.generateXml().startswith("Can't generate the XML")
-    backend._write(tmp_path / "s.yaml")
-    assert any(m.startswith("Couldn't save") for m in messages)
-    assert not (tmp_path / "s.yaml").exists()
+    assert any("can't be written" in m["text"] for m in backend.validation if m["level"] == "error")
+    backend._write(tmp_path / "s.xml")
+    assert messages[-1] == "Fix validation errors before saving"
+    assert not (tmp_path / "s.xml").exists()
 
 
 def test_a_new_sequence_keeps_the_release_folder(qapp):
@@ -126,7 +127,7 @@ def test_ctrl_s_saves_the_release_folder_being_typed(qapp, qtbot, tmp_path):
     from PyQt5.QtCore import QObject, Qt
 
     backend = Backend()
-    backend._path = tmp_path / "s.yaml"   # saves there, with no Save As dialog
+    backend._path = tmp_path / "s.xml"   # saves there, with no Save As dialog
     engine = create_engine(backend, [], Preferences(tmp_path / "prefs.json"))
     try:
         window = engine.rootObjects()[0]
@@ -142,3 +143,55 @@ def test_ctrl_s_saves_the_release_folder_being_typed(qapp, qtbot, tmp_path):
         for w in engine.rootObjects():
             w.close()
         engine.deleteLater()
+
+
+# ---------------------------------------------------------------- tests come from the workspace (C-1, C-7)
+from char_sample import AVG, RX, plan   # noqa: E402
+from harness_api.demo import demo_instances   # noqa: E402
+
+
+def test_add_test_offers_the_workspace_instances_not_yet_in_the_sequence(qapp):
+    backend = Backend()
+    offered = [i["name"] for i in backend.instanceChoices]
+    in_workspace = [s.name for s in demo_instances()[0]]
+    assert offered == [n for n in in_workspace if n not in backend.testNames] and offered
+    assert backend.workspaceRoot
+
+
+def test_an_added_test_gets_its_instances_inputs_and_description(qapp):
+    backend = Backend()
+    name = backend.instanceChoices[0]["name"]
+    assert backend.addTest(name, "rx", "")
+    test = backend._seq.test(name)
+    assert test.description and AVG in [p.path for p in test.props]
+    assert not backend.addTest("T.NoSuchTest.01.LPW.0001.0000.0000.0000", "rx", "")
+
+
+def test_cell_settings_are_typed_by_the_instance_file(qapp):
+    backend = Backend()
+    messages: list = []
+    backend.message.connect(messages.append)
+    backend.selectCell(RX, "hot", "replace")
+    rows = {p["key"]: p for s in backend.cellPanel["sections"] for p in s["props"]}
+    assert rows[AVG]["value"] == "20" and "Int32" in rows[AVG]["hint"]
+    assert not backend.setCellProperty(AVG, "lots", "cells") and messages
+    assert backend.setCellProperty(AVG, "40", "cells")
+    assert backend._seq.cell_value(RX, "hot", AVG) == "40"
+
+
+def test_a_test_the_workspace_hasnt_got_is_flagged(qapp):
+    backend = Backend()
+    backend._seq.add_test("T.GoneTest.01.LPW.0001.0000.0000.0000", "rx")
+    assert any("T.GoneTest.01.LPW.0001.0000.0000.0000 isn't in the workspace" in m["text"]
+               for m in backend.validation)
+
+
+def test_save_then_open_brings_back_the_plan_and_the_inputs(qapp, tmp_path):
+    backend = Backend()
+    backend.setReleaseDir("C:/releases/x")
+    backend._write(tmp_path / "s.xml")
+    assert (tmp_path / "s.xml").exists() and (tmp_path / "s.plan.json").exists() and not backend.dirty
+    again = Backend()
+    assert again.openFile(tmp_path / "s.xml")
+    assert plan(again._seq) == plan(backend._seq)
+    assert again._seq.test(RX).props == backend._seq.test(RX).props

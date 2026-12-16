@@ -20,16 +20,15 @@ from PyQt5.QtQml import QQmlApplicationEngine
 from PyQt5.QtWidgets import QApplication
 
 from bench_kit.qt.wheel_zoom import WheelZoom
+from harness_api.demo import DemoWorkspace
 
 if __package__ in (None, ""):
     # Run as a plain script (e.g. PyCharm "Run app.py"): make the package importable.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from char_harness.backend import Backend
-    from char_harness.model import Sequence
     from char_harness.preferences import Preferences
 else:
     from .backend import Backend
-    from .model import Sequence
     from .preferences import Preferences
 
 TIMER.mark("imports")
@@ -74,8 +73,10 @@ def main() -> int:
     app.setApplicationName("Sequence Editor")
     TIMER.mark("QApplication")
 
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    backend = Backend(Sequence.load(path), path) if path else Backend()
+    # The station's workspace: the in-memory demo one until protocol 3's client exists (HARNESS_API.md)
+    backend = Backend(workspace=DemoWorkspace())
+    if len(sys.argv) > 1:
+        backend.openFile(sys.argv[1])
 
     smoke = os.environ.get(SMOKE_TEST_ENV) == "1"
     warnings: list[str] = []

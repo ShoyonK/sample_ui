@@ -6,7 +6,7 @@ import QtQuick 2.15
 // Main.qml binds the forms to `backend` instead and this data is unused.
 QtObject {
     readonly property string sequenceName: "Debug_Sequence"
-    readonly property string filePath: "master_sequences/debug/Debug_Sequence.yaml"
+    readonly property string filePath: "master_sequences/debug/Debug_Sequence.xml"
     readonly property bool dirty: true
     readonly property string startupInfo: "Started in 2.4 s (unpack 1.2 s · load 1.2 s)"
     readonly property string statusText: "✓ Valid · 1 warning"
@@ -15,7 +15,7 @@ QtObject {
     readonly property string releaseDir: "C:/releases/char_5594"
 
     readonly property var defaults: [
-        { key: "soak_s", label: "Soak", value: "300", unit: "s" },
+        { key: "soak_min", label: "Soak", value: "5", unit: "min" },
         { key: "dut_position", label: "DUT pos", value: "1", unit: "" },
         { key: "VDD_DIG", label: "VDD_DIG", value: "1.8", unit: "V" },
         { key: "VDD_VREG", label: "VDD_VREG", value: "3", unit: "V" },
@@ -29,14 +29,14 @@ QtObject {
         {"name": "cold", "label": "cold", "isSweep": false, "temp": "-40 °C", "overrides": [], "selected": false},
         {"name": "sweep:s1", "label": "Sweep", "isSweep": true, "temp": "-30 → -14 °C · step 2 · 9 temps", "overrides": ["IO 3 V"], "selected": false},
         {"name": "rt", "label": "rt", "isSweep": false, "temp": "25 °C", "overrides": [], "selected": false},
-        {"name": "50C", "label": "", "isSweep": false, "temp": "50 °C", "overrides": ["Soak 1 s", "DIG 1 V", "VREG 1 V", "IO 1 V", "PA 1 V", "RF 1 V", "ANA 1 V", "DEC 1 V"], "selected": true},
+        {"name": "50C", "label": "", "isSweep": false, "temp": "50 °C", "overrides": ["Soak 1 min", "DIG 1 V", "VREG 1 V", "IO 1 V", "PA 1 V", "RF 1 V", "ANA 1 V", "DEC 1 V"], "selected": true},
         {"name": "hot", "label": "hot", "isSweep": false, "temp": "85 °C", "overrides": [], "selected": false},
         {"name": "hot_low_io", "label": "hot_low_io", "isSweep": false, "temp": "85 °C", "overrides": ["IO 3 V"], "selected": false}
     ]
     readonly property string selectedCondition: "50C"
     readonly property var conditionDetail: [
         {"key": "Temperature", "value": "50 °C", "override": true},
-        {"key": "Soak", "value": "1 s", "override": true},
+        {"key": "Soak", "value": "1 min", "override": true},
         {"key": "VDD_DIG", "value": "1 V", "override": true},
         {"key": "VDD_VREG", "value": "1 V", "override": true},
         {"key": "VDD_IO", "value": "1 V", "override": true},
@@ -66,7 +66,7 @@ QtObject {
         {"name": "-16C", "label": "", "temp": "-16 °C", "ovr": [{"key": "IO", "value": "3 V"}], "gridCols": 1, "span": 1.0, "colSelected": false},
         {"name": "-14C", "label": "", "temp": "-14 °C", "ovr": [{"key": "IO", "value": "3 V"}], "gridCols": 1, "span": 1.0, "colSelected": false},
         {"name": "rt", "label": "rt", "temp": "25 °C", "ovr": [], "gridCols": 1, "span": 1.0, "colSelected": false},
-        {"name": "50C", "label": "", "temp": "50 °C", "ovr": [{"key": "Soak", "value": "1 s"}, {"key": "DIG", "value": "1 V"}, {"key": "VREG", "value": "1 V"}, {"key": "IO", "value": "1 V"}, {"key": "PA", "value": "1 V"}, {"key": "RF", "value": "1 V"}, {"key": "ANA", "value": "1 V"}, {"key": "DEC", "value": "1 V"}], "gridCols": 2, "span": 1.8, "colSelected": false},
+        {"name": "50C", "label": "", "temp": "50 °C", "ovr": [{"key": "Soak", "value": "1 min"}, {"key": "DIG", "value": "1 V"}, {"key": "VREG", "value": "1 V"}, {"key": "IO", "value": "1 V"}, {"key": "PA", "value": "1 V"}, {"key": "RF", "value": "1 V"}, {"key": "ANA", "value": "1 V"}, {"key": "DEC", "value": "1 V"}], "gridCols": 2, "span": 1.8, "colSelected": false},
         {"name": "hot", "label": "hot", "temp": "85 °C", "ovr": [], "gridCols": 1, "span": 1.0, "colSelected": true},
         {"name": "hot_low_io", "label": "hot_low_io", "temp": "85 °C", "ovr": [{"key": "IO", "value": "3 V"}], "gridCols": 1, "span": 1.0, "colSelected": false}
     ]
@@ -85,13 +85,13 @@ QtObject {
         { temp: "85 °C", step: "step 2", text: "hot → rx_sens, rx_blocking, tx_power, active_current\nhot_low_io → rx_sens, rx_blocking, active_current" },
         { temp: "-40 °C", step: "step 3", text: "cold → rx_sens, tx_power" }
     ]
-    readonly property var cellPanel: {"empty": false, "title": "rx_sens  @  hot", "subtitle": "85 °C · runs on splits A–F", "idle": "", "sections": [{"name": "TEST_PROPERTIES", "props": [{"name": "PowerSupply", "value": "QuadRole", "mixed": false, "overridden": false, "hint": "default QuadRole · text"}, {"name": "supply_voltage_list", "value": "[3.3, 3.4, 3.3]", "mixed": false, "overridden": true, "hint": "default [3.0, 3.1, 3.0] · list"}, {"name": "trim_list", "value": "['trim1', 'trim2', 'trim3']", "mixed": false, "overridden": false, "hint": "default ['trim1', 'trim2', 'trim3'] · list"}, {"name": "volt_trim_dict", "value": "{'trim1': 3.0, 'trim2': 3.1, 'trim3': 3.5}", "mixed": false, "overridden": false, "hint": "default {'trim1': 3.0, 'trim2': 3.1, 'trim3': 3.5} · dict"}, {"name": "vsm_switch", "value": "SWITCH_NAME", "mixed": false, "overridden": false, "hint": "default SWITCH_NAME · text"}]}, {"name": "MEAS_SETTINGS", "props": [{"name": "averaging", "value": "16", "mixed": false, "overridden": true, "hint": "default 4 · number"}, {"name": "rbw_khz", "value": "100.0", "mixed": false, "overridden": false, "hint": "default 100.0 · number"}, {"name": "ref_level_dbm", "value": "-20.0", "mixed": false, "overridden": false, "hint": "default -20.0 · number"}]}], "rowLabel": "rx_sens at every condition"}
+    readonly property var cellPanel: {"empty": false, "title": "T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000  @  hot", "subtitle": "85 °C · runs on splits A–F", "idle": "", "sections": [{"name": "MEAS_SETTINGS", "props": [{"name": "DMM_AutoRange", "key": "MEAS_SETTINGS.DMM_AutoRange", "value": "True", "mixed": false, "overridden": false, "hint": "default True · Boolean"}, {"name": "DC_meas_AvgNum", "key": "MEAS_SETTINGS.DC_meas_AvgNum", "value": "40", "mixed": false, "overridden": true, "hint": "default 20 · Int32"}]}, {"name": "RADIO", "props": [{"name": "PHY", "key": "RADIO.PHY", "value": "PHY_Bluetooth_1M_prod", "mixed": false, "overridden": false, "hint": "default PHY_Bluetooth_1M_prod · String"}, {"name": "DUT_Frequency_Hz", "key": "RADIO.DUT_Frequency_Hz", "value": "[2402e6, 2440e6, 2480e6]", "mixed": false, "overridden": false, "hint": "default [2402e6, 2440e6, 2480e6] · List[Double]"}]}], "rowLabel": "T.RxLpwAdcSnrTest.01.LPW.0001.0000.0000.0000 at every condition"}
     readonly property var conditionChoices: [{"id": "sweep:s1", "label": "Sweep -30 → -14 °C · step 2 (whole sweep)"}, {"id": "cold", "label": "cold"}, {"id": "-30C", "label": "-30 °C"}, {"id": "-28C", "label": "-28 °C"}, {"id": "-26C", "label": "-26 °C"}, {"id": "-24C", "label": "-24 °C"}, {"id": "-22C", "label": "-22 °C"}, {"id": "-20C", "label": "-20 °C"}, {"id": "-18C", "label": "-18 °C"}, {"id": "-16C", "label": "-16 °C"}, {"id": "-14C", "label": "-14 °C"}, {"id": "rt", "label": "rt"}, {"id": "50C", "label": "50 °C"}, {"id": "hot", "label": "hot"}, {"id": "hot_low_io", "label": "hot_low_io"}]
     readonly property string selectedConditionLabel: "50 °C"
     readonly property string coverageInfo: "7 tests"
     readonly property string coverageEmpty: ""
     readonly property bool selectedIsSweep: false
-    readonly property var headerSample: {"name": "50C", "label": "", "temp": "50 °C", "ovr": [{"key": "Soak", "value": "1 s"}, {"key": "DIG", "value": "1 V"}, {"key": "VREG", "value": "1 V"}, {"key": "IO", "value": "1 V"}, {"key": "PA", "value": "1 V"}, {"key": "RF", "value": "1 V"}, {"key": "ANA", "value": "1 V"}, {"key": "DEC", "value": "1 V"}], "gridCols": 2, "span": 1.8, "colSelected": false}
+    readonly property var headerSample: {"name": "50C", "label": "", "temp": "50 °C", "ovr": [{"key": "Soak", "value": "1 min"}, {"key": "DIG", "value": "1 V"}, {"key": "VREG", "value": "1 V"}, {"key": "IO", "value": "1 V"}, {"key": "PA", "value": "1 V"}, {"key": "RF", "value": "1 V"}, {"key": "ANA", "value": "1 V"}, {"key": "DEC", "value": "1 V"}], "gridCols": 2, "span": 1.8, "colSelected": false}
     readonly property var validation: [
         { level: "ok", text: "All tests have at least one condition and one split" },
         { level: "ok", text: "Rail values within DUT limits" },
@@ -101,10 +101,15 @@ QtObject {
     readonly property var conditionNames: ["rt", "cold", "hot", "hot_low_io"]
     readonly property var testNames: ["rx_sens", "rx_blocking", "tx_power", "active_current"]
     readonly property var tagNames: ["debug", "power", "rx", "tx"]
+    readonly property string workspaceRoot: "C:\\bench\\workspaces\\six_rf_workspace"
+    readonly property var instanceChoices: [
+        { name: "T.RxLpwAgcOptimizeTest.01.LPW.0001.0000.0000.0000", testClass: "RxLpwAgcOptimizeTest", description: "AGC optimize" },
+        { name: "T.RxLpwGroupDelayTest.01.LPW.0001.0000.0000.0000", testClass: "RxLpwGroupDelayTest", description: "Group delay" }
+    ]
     readonly property var splitLetters: ["A", "B", "C", "D", "E", "F"]
     readonly property var railNames: ["VDD_DIG", "VDD_VREG", "VDD_IO", "VDD_PA", "VDD_RF", "VDD_ANA", "VDD_DEC"]
     readonly property var overrideFields: [
-        { key: "soak_s", label: "Soak (s)" }, { key: "VDD_DIG", label: "VDD_DIG (V)" },
+        { key: "soak_min", label: "Soak (min)" }, { key: "VDD_DIG", label: "VDD_DIG (V)" },
         { key: "VDD_VREG", label: "VDD_VREG (V)" }, { key: "VDD_IO", label: "VDD_IO (V)" },
         { key: "VDD_PA", label: "VDD_PA (V)" }, { key: "VDD_RF", label: "VDD_RF (V)" },
         { key: "VDD_ANA", label: "VDD_ANA (V)" }, { key: "VDD_DEC", label: "VDD_DEC (V)" }

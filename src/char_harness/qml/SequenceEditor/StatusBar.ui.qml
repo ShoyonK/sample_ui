@@ -31,7 +31,7 @@ Rectangle {
             color: Theme.textMuted
         }
         Text {
-            text: "Schema v2"
+            text: "TestSequenceLibrary.xsd 1.2"
             font.pixelSize: Theme.fontSmall
             color: Theme.textMuted
         }
@@ -43,7 +43,7 @@ Rectangle {
             color: Theme.textFaint
         }
         Text {
-            text: root.dirty ? "Unsaved — XML regenerates on save" : "Generated XML up to date"
+            text: root.dirty ? "Unsaved changes" : "Saved: XML and plan"
             font.pixelSize: Theme.fontSmall
             color: Theme.textMuted
         }

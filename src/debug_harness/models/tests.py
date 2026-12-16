@@ -5,38 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+# The workspace types are the harness API's, shared with the characterization harness
+from harness_api.workspace import UNCHANGED_FILE, InstanceFile, InstanceSummary, Issue, Workspace
+
 PASSED, FAILED, ERROR, SKIPPED, CANCELLED, INTERRUPTED = (
     "passed", "failed", "error", "skipped", "cancelled", "interrupted")
 SUCCEEDED, COMPLETED_WITH_FAILURES, RUN_FAILED, RUN_CANCELLED, RUN_INTERRUPTED = (
     "succeeded", "completed_with_failures", "failed", "cancelled", "interrupted")
-
-
-@dataclass(frozen=True)
-class Issue:
-    path: str
-    code: str
-    message: str
-    severity: str = "error"      # error | warning | info
-    line: int = 0                # for a file: the 1-based line, 0 when it has none
-
-
-@dataclass(frozen=True)
-class InstanceSummary:
-    name: str                    # TestInstanceName, e.g. T.GpPmonTest.01.LPW.0001.0000.0000.0000
-    test_class: str
-    suite: str                   # the suite folder it's in, e.g. gp_test_suite
-    group: str                   # the folder under the suite, e.g. lpw ("" when the class sits in the suite)
-    dut_name: str
-    description: str
-    path: str                    # where it is, for display
-
-
-@dataclass(frozen=True)
-class Workspace:
-    root: str
-    ok: bool
-    instances: Tuple[InstanceSummary, ...]
-    issues: Tuple[Issue, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -132,17 +107,4 @@ class RunResult:
     dropped_output_lines: int = 0
     setup_failure: str = ""      # the set-up step that failed, when the outcome is "failed"
 
-
-@dataclass(frozen=True)
-class InstanceFile:
-    """An instance file's text, its SHA-256 (H-XML-4) and the problems the library found in it (HARNESS_API.md
-    section 4)."""
-    name: str
-    text: str
-    issues: Tuple[Issue, ...] = ()
-    sha256: str = ""
-
-
-# save_instance refused because the file changed since it was read: wrong_state with this `missing` tag, and the
-# file's SHA-256 on disk as `sha256` (HARNESS_API.md A-12)
-UNCHANGED_FILE = "unchanged_file"
+__all__ = ["UNCHANGED_FILE", "InstanceFile", "InstanceSummary", "Issue", "Workspace"]

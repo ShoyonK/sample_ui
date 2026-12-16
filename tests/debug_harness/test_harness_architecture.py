@@ -53,8 +53,8 @@ def test_only_the_kits_qt_folder_uses_qt():
 
 
 def test_models_import_only_the_standard_library_and_each_other():
-    allowed = ("debug_harness.models", "station_protocol.errors")
-    assert _offenders(_py(HARNESS, "models"), lambda m: m.split(".")[0] in ("debug_harness", "bench_kit", "PyQt5",
+    allowed = ("debug_harness.models", "station_protocol.errors", "harness_api.workspace")
+    assert _offenders(_py(HARNESS, "models"), lambda m: m.split(".")[0] in ("debug_harness", "bench_kit", "PyQt5", "harness_api",
                                                                           "station_protocol", "station_client")
                       and not m.startswith(allowed)) == []
 

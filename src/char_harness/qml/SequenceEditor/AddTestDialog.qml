@@ -6,6 +6,8 @@ import QtQuick.Controls 2.15
 Popup {
     id: dlg
     property var tagNames: []
+    property var instances: []
+    property string workspaceRoot: ""
     property alias error: form.error
     signal submitted(string name, string tag, string description)
 
@@ -21,23 +23,24 @@ Popup {
     contentItem: AddTestDialogForm {
         id: form
         tagNames: dlg.tagNames
+        instances: dlg.instances
+        workspaceRoot: dlg.workspaceRoot
 
         cancelButton.onClicked: dlg.close()
         okButton.onClicked: dlg.submit()
-        nameField.onAccepted: dlg.submit()
     }
 
     function submit() {
         var tag = form.tagCombo.editText !== "" ? form.tagCombo.editText : form.tagCombo.currentText
-        dlg.submitted(form.nameField.text, tag, form.descriptionField.text)
+        dlg.submitted(form.instanceCombo.currentText, tag, form.descriptionField.text)
     }
 
     onOpened: {
         form.error = ""
-        form.nameField.text = ""
+        form.instanceCombo.currentIndex = instances.length > 0 ? 0 : -1
         form.descriptionField.text = ""
         form.tagCombo.currentIndex = tagNames.length > 0 ? 0 : -1
         form.tagCombo.editText = tagNames.length > 0 ? tagNames[0] : ""
-        form.nameField.forceActiveFocus()
+        form.instanceCombo.forceActiveFocus()
     }
 }

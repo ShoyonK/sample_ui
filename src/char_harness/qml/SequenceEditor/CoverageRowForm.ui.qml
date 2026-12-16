@@ -7,7 +7,8 @@ import SequenceEditor 1.0
 Item {
     id: root
     implicitWidth: scrollRow.implicitWidth
-    implicitHeight: Theme.rowHeight
+    // a long instance name wraps, and its row grows to fit it
+    implicitHeight: Math.max(Theme.rowHeight, nameText.implicitHeight + 12)
 
     readonly property int frozenWidth: Theme.removeCol + Theme.nameCol + Theme.tagCol
 
@@ -37,6 +38,7 @@ Item {
         Repeater {
             model: root.cells
             CoverageCell {
+                height: scrollRow.height
                 panel: root.panel
                 testName: root.testName
                 cond: modelData.cond
@@ -108,15 +110,16 @@ Item {
                 }
             }
             Text {
+                id: nameText
                 width: Theme.nameCol
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
                 text: root.testName
+                wrapMode: Text.WrapAnywhere
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontBody
                 font.bold: root.rowSelected
                 color: root.rowSelected ? Theme.accentText : Theme.text
-                elide: Text.ElideRight
             }
             Text {
                 width: Theme.tagCol
